@@ -1,0 +1,44 @@
+# Manual de uso para el negocio
+
+Este manual está pensado para quien recibe y prepara los pedidos. No hace falta saber programar ni instalar nada en el ordenador: basta con el navegador y las credenciales que proporciona el responsable técnico.
+
+## 1. Entrar en el panel
+
+Abre la dirección web del servicio e introduce tus credenciales. Hay dos secciones: **Pedidos** y **Revisiones**. En Pedidos encontrarás los pedidos abiertos primero y enlaces para consultar más páginas. El contador indica también si hay mensajes pendientes de procesar.
+
+El programa recibe mensajes nuevos de WhatsApp, pero no responde al cliente ni confirma existencias. Sigue utilizando el canal habitual para aclarar dudas.
+
+## 2. Revisar una propuesta
+
+1. Abre **Revisiones** y selecciona el pedido pendiente.
+2. Lee todos los mensajes originales y las incidencias que señala el programa. Si hay un pedido abierto, comprueba también sus líneas anteriores.
+3. Corrige los productos, cantidades y fecha de entrega cuando sea necesario. La unidad viene determinada por el catálogo. Para quitar una línea, deja vacíos tanto el producto como la cantidad.
+4. Selecciona la acción adecuada:
+
+| Botón | Cuándo utilizarlo |
+| --- | --- |
+| Guardar pedido | Las líneas y la fecha representan lo que el cliente ha solicitado. |
+| Ignorar mensajes | Son un saludo, una consulta u otro mensaje que no modifica el pedido. |
+| Cancelar pedido completo | El cliente ha cancelado todo su pedido abierto. |
+| Cerrar anterior y crear otro | El cliente solicita un nuevo pedido independiente del anterior. |
+
+Ejemplo: si pide 3 kg de tomate y después escribe «mejor 5 kg», el pedido final debe contener 5 kg, no 8 kg. Si no está claro qué quiere, consulta al cliente antes de confirmar.
+
+## 3. Cerrar y exportar pedidos
+
+En **Pedidos**, pulsa **Cerrar** cuando un pedido se haya entregado al flujo comercial acordado. Un pedido cerrado sigue apareciendo en las exportaciones; cerrarlo permite que el siguiente pedido del cliente sea independiente.
+
+Para generar el archivo, selecciona opcionalmente una fecha de entrega y pulsa **Descargar**. Se incluyen los pedidos abiertos y cerrados no cancelados. Si no hay fecha de entrega, el pedido aparece en la exportación sin filtro.
+
+**Importante:** la descarga contiene una fotografía del estado actual. No vuelvas a importar el mismo listado en otro programa sin comprobar qué pedidos ya se han tramitado. Si un cliente modifica un pedido que ya has exportado, avisa a la persona que gestiona su entrega.
+
+## 4. Si algo no funciona
+
+| Situación | Qué hacer |
+| --- | --- |
+| El mensaje aún no aparece | Espera a que se procese el lote y actualiza la página. Revisa los contadores. |
+| No puedo descargar el Excel | Resuelve las revisiones y mensajes pendientes. Si sigue fallando, contacta con soporte. |
+| El modelo se equivoca | Corrige la propuesta antes de guardarla y comunica el ejemplo al responsable técnico. |
+| Se cae el servicio | Continúa gestionando los pedidos manualmente y avisa al responsable técnico. |
+
+No compartas credenciales, archivos Excel ni datos de clientes con personas no autorizadas. La decisión comercial final sigue siendo del negocio, incluso cuando el sistema propone una interpretación válida.

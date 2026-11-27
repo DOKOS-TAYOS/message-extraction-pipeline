@@ -1,0 +1,45 @@
+# Security review and operating limits
+
+Review date: 2026-11-27. Scope: inbound HTTP, source configuration, HMAC/authentication/CSRF, privacy boundary, provider response, deterministic validation, worker/SQLite, Excel/JSON, maintenance, package/deployment configuration and existing tests. This is a targeted defensive code review, not a penetration test, comprehensive CVE scan or GDPR certification.
+
+## Findings and changes
+
+| ID | Severity | Finding and impact | Change / verification |
+| --- | --- | --- | --- |
+| BUG-01 | HIGH | FastAPI 0.128.2 affected by published query/form parameter DoS ([GHSA-f56c-v883-vx8r](https://github.com/fastapi/fastapi/security/advisories/GHSA-f56c-v883-vx8r)). | Pinned to the upstream fix, 0.163.2. The clean installation and regression suite passed. |
+| BUG-02 | HIGH | python-multipart 0.0.29 affected by [CVE-2026-53539](https://github.com/advisories/GHSA-5rvq-cxj2-64vf); form limits also relied on Starlette parsing. | Remove dependency and accept only bounded URL-encoded forms. Tests reject oversized/multipart/excess-field requests. Scan resolved Starlette version separately. |
+| BUG-03 | HIGH | `domain.propose` could accept a quantity not present in the supplied evidence or a new date not expressed in the source. | Explicit numeric quantity and unit check; multiple conflicting same-unit amounts, signed or ambiguous-separator amounts, and new non-ISO dates require review. Regression tests; does not guarantee semantics or detect every hallucination. |
+| BUG-04 | HIGH | Repeated spaces in IBAN and plausible mistyped CIF check characters could leak; custom numeric context could send obvious phone IDs. | Conservative patterns broadened, fail on recognizable numeric identifiers; instructions also masked. Regression tests; other PII can still leak. |
+| BUG-05 | MEDIUM | Non-ASCII inputs to string `compare_digest` could raise instead of deny. Untrusted Meta fields were coerced (`None` → string, fractional timestamp truncated). | Byte comparison; strict field checks; regression tests. |
+| BUG-06 | MEDIUM | Late completion/failure from a previous processing attempt could overwrite a recovered job. | Transactional state/attempt guard, stale completions rejected; regression tests. Single-worker constraint remains. |
+| BUG-07 | MEDIUM | Optional fallback failure discarded a useful primary proposal and retried it. | Preserve proposal in manual review and log only exception type; regression test. |
+| BUG-08 | HIGH | Case-insensitive Excel column collisions could overwrite another mapped field; merged input cells not rejected early. | Validate physical column indices for both catalog and export, disallow merged mapped cells; regression tests. |
+| BUG-09 | LOW | Compact ISO dates accepted by parser but did not match stored canonical dates in export filter. | Require canonical ISO format; regression test. |
+| BUG-10 | MEDIUM | Backup was initially created with ambient permissions; failed backup could be left on disk. | Create private target first, remove failed backup; existing backup/retention test. Added ignore rules for common environment, logs, database and evaluation files. |
+| BUG-11 | MEDIUM | Provider HTTP clients could follow redirects when a custom client was supplied. | Explicitly disable redirects on each built-in provider call; existing mock-provider tests. |
+
+## Residual risks and pre-production gates
+
+- **Inference safety:** a schema, evidence quote and numeric checks cannot prove intent, negation, operation type or full extraction. An LLM can misclassify an actual order as non-order. The default remains `AUTO_ACCEPT=0`. Test real vocabulary and failures before accepting anything automatically.
+- **Privacy:** regexes do not identify all names, addresses, unusual formatting or obfuscated identifiers. They are intentionally conservative and may mask some SKUs. Raw messages, order snapshots and identifiers remain local and sensitive; use protected disks and backups, access control and retention procedures. Do not put sensitive data in schema metadata or keys. No claim of anonymization is made.
+- **Authentication and abuse:** single Basic Auth credential over HTTPS, no built-in per-user roles, MFA, rate limiting or lockout. Use strong secrets, provider firewall, restrict access to operator routes via VPN/identity proxy where practical, monitor abusive requests and provider spend. Preserve public signed webhook reachability. Signed ingestion credentials are trusted; rotate them if compromised. No anonymous sending or ERP write endpoint exists.
+- **Dependencies:** the pinned set passed a clean Python install and the regression suite. Prior dependency and image scans are summarized in the [publication audit](PUBLICATION.md). Rerun both scans in the intended environment and exercise the full Compose/TLS deployment before production.
+- **Operational safety:** one process and one worker only, SQLite on local disk, review blocks later messages for the same customer, export blocks for pending jobs. Snapshot export is not exactly-once dispatch; never import it twice without reconciliation. A single VPS is not high availability. Maintain off-host encrypted backups and test restoration.
+- **Integration:** live Meta/OpenAI/other providers, real catalog and template, real traffic/load, legal agreements and user workflows remain unvalidated. Native email adapters and ERP dispatch remain future extensions.
+
+See [VERIFICATION.md](VERIFICATION.md), [PRIVACY.md](PRIVACY.md), [INSTALLATION.md](INSTALLATION.md), [WHATSAPP.md](WHATSAPP.md), and [DEPENDENCIES.md](DEPENDENCIES.md).
+
+## Second review: additional regression cases
+
+This review covered user-visible order validation, signed input normalization, configuration, and operator navigation. No new runtime dependency or database migration is required.
+
+| ID | Severity | Defect and correction |
+| --- | --- | --- |
+| BUG-12 | HIGH | A quote such as `3 kg tomate pera` was accepted inside `13 kg tomate pera` or `1,3 kg tomate pera`. Require literal quote boundaries and route signed numeric evidence to review. |
+| BUG-13 | HIGH | Repeating an identical operation and its evidence could double a quantity. Reused evidence for the same SKU now requires review (including genuinely repeated identical quotes). |
+| BUG-14 | MEDIUM | The last-100-orders view could hide older open orders. Show open orders first and provide bounded pagination. |
+| BUG-15 | MEDIUM | Whitespace-only IDs and control characters in sender IDs could enter SQLite and break downstream exports. Reject invalid identifiers at the source boundary; check UTF-8 compatibility. |
+| BUG-16 | MEDIUM | Duplicate keys in the source configuration were silently overwritten by JSON parsing. Reject duplicate keys. |
+| BUG-17 | MEDIUM | Export row settings coerced strings or fractional values to integers. Require actual integer row bounds. |
+
+The 15 added regression cases include 12 failures on the unmodified baseline and three already rejected inputs. All 63 tests passed locally after the corrections. This does not demonstrate model accuracy or cover the entire dependency attack surface. See [VERIFICATION.md](VERIFICATION.md) for the clean-snapshot checks.

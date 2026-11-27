@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block content %}
+<section>
+  <b>{{ 'DEMO' if demo else 'Producción' }}</b> · {{ 'Automático' if auto else 'Revisión previa' }}
+  <p>Mensajes en cola: {{ pending }}{% for r in counts %} · {{ r.state }}: {{ r.n }}{% endfor %}</p>
+  <form action="/export" method="get">
+    <label>Fecha de entrega (opcional) <input type="date" name="delivery"></label>
+    <button>Descargar {{ filename }}</button>
+  </form>
+  <small>Sin fecha se exportan todos los pedidos no cancelados. La exportación se bloquea si hay mensajes sin resolver.</small>
+</section>
+{% if demo %}
+<section>
+  <h2>Simular mensaje</h2>
+  <p>Esta demostración permite probar la cola, revisión y exportación sin llamar a un modelo.</p>
+  <form action="/demo" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Cliente <input name="customer" required value="DEMO-01"></label>
+    <p><label>Mensaje <textarea name="message" required rows="3" cols="45"></textarea></label></p>
+    <button>Encolar</button>
+  </form>
+</section>
+{% endif %}
+<section>
+  <h2>Pedidos (abiertos primero)</h2>
+  <div class="scroll"><table>
+    <tr><th>ID</th><th>Cliente</th><th>Pedido</th><th>Estado</th><th>Acción</th></tr>
+    {% for r in orders %}
+    <tr>
+      <td>{{ r.id }}</td><td>{{ r.customer }} <small>({{ r.source }})</small></td>
+      <td>{% for l in r.order.lines %}{{ l.sku }}: {{ l.quantity }} {{ l.unit }}<br>{% endfor %}<small>{{ r.order.delivery_date or 'Sin fecha' }}</small></td>
+      <td>{{ r.status }}</td>
+      <td>{% if r.status == 'open' %}<form method="post" action="/orders/{{ r.id }}/close"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Cerrar</button></form>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="5">Todavía no hay pedidos.</td></tr>{% endfor %}
+  </table></div>
+  <nav aria-label="Páginas de pedidos">
+    {% if offset > 0 %}<a href="/?offset={{ [offset - 100, 0] | max }}">Anterior</a>{% endif %}
+    {% if has_next %}<a href="/?offset={{ offset + 100 }}">Siguiente</a>{% endif %}
+  </nav>
+</section>
+<section>
+  <h2>Consumo del mes (UTC)</h2>
+  <table><tr><th>Modelo</th><th>Llamadas registradas</th><th>Entrada</th><th>Salida</th></tr>
+  {% for r in usage %}<tr><td>{{ r.model }}</td><td>{{ r.calls }}</td><td>{{ r.input_tokens }}</td><td>{{ r.output_tokens }}</td></tr>
+  {% else %}<tr><td colspan="4">Sin consumo registrado.</td></tr>{% endfor %}</table>
+  <small>No sustituye la facturación del proveedor; fallos antes de recibir la respuesta pueden no quedar registrados.</small>
+</section>
+{% endblock %}

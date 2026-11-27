@@ -1,0 +1,16 @@
+{
+  "catalog": {
+    "sheet": "Catalogo",
+    "first_row": 2,
+    "columns": {"sku": "A", "name": "B", "unit": "C", "aliases": "D"}
+  },
+  "export": {
+    "sheet": "Pedidos",
+    "first_row": 2,
+    "last_row": 501,
+    "columns": {
+      "order_id": "A", "customer": "B", "sku": "C", "product": "D",
+      "quantity": "E", "unit": "F", "delivery_date": "G", "status": "H"
+    }
+  }
+}

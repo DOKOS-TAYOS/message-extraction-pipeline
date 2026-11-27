@@ -1,0 +1,28 @@
+# Use your own Excel files
+
+The supplied `config/mapping.json` is a sample, not a description of the client's real workbook. Both workbooks must be ordinary `.xlsx` files. With `OUTPUT_FORMAT=json`, only the catalog is required. Keep them on the server; do not send workbooks to OpenAI. The catalog is loaded on startup.
+
+## Catalog (`data/catalog.xlsx`)
+
+| Logical field | Sample column | Requirement |
+| --- | --- | --- |
+| `sku` | A | Unique stable string, Excel text cells to preserve leading zeros |
+| `name` | B | Official product name |
+| `unit` | C | One canonical unit per SKU |
+| `aliases` | D | Optional text, `|` separated synonyms; remove ambiguous aliases |
+
+Set `catalog.sheet`, `first_row` and `columns` in the JSON. Omit `aliases` if the real workbook lacks it. SKU, name and unit must be nonempty strings. Preserve historical SKUs; the current model assumes a fixed catalog. Quantities are positive decimals with up to three fractional digits (unit conversion and packaging multipliers are not inferred). Customize this rule if the business has integer-only products, multiple package units, size limits or conversion rules.
+
+## Output (`data/template.xlsx`)
+
+`first_row` and `last_row` must be integer row numbers, not decimals, strings or Boolean values.
+
+Map logical fields to columns. Required in the sample software contract: `order_id`, `customer`, `sku`, `quantity`. Optional: `product`, `unit`, `delivery_date`, `status`, `source` (stable configured source name). The customer field is the external sender ID (WhatsApp phone number or bridge sender such as email). For multiple sources, add `source` to the mapping if the destination must retain source provenance. If the existing Excel requires a separate client/account code, implement a trusted lookup mapping from that ID; never ask the LLM to invent one.
+
+Set `export.sheet`, `first_row`, `last_row`, `columns`. Each line item is one row. Reserve blank unmerged preformatted cells in the mapped columns (unique physical column for each field), including sufficient capacity; unmapped formula columns are left unchanged. The application refuses to overwrite any nonempty mapped cell and fails if capacity is exceeded. It copies the template on export, does not overwrite the original, writes numeric quantities and real Excel dates, and forces string fields to text to avoid formula injection. Formulas are preserved where supported by openpyxl, but are not evaluated by the service. Confirm recalculation in Excel. External workbook links are not retained. Complex templates with macros, shapes or unsupported objects need an explicit compatibility check or alternative writer.
+
+The default export includes all noncancelled orders (open and closed); use a delivery-date filter when appropriate. Closed orders are not automatically removed after export. If there is no delivery date, the record appears only in the unfiltered snapshot. The export blocks if any customer has unresolved messages. Agree whether the business needs a daily snapshot, per-delivery batch, or a separate dispatch ledger before changing this behavior.
+
+## Acceptance checks with the actual files
+
+Compare the original and generated workbook: sheet names, mapped values/types, styles, formulas, merged cells, number formats, print area, formulas recalculated in Excel, and downstream import. Verify capacity and that the real catalog names and units match the business vocabulary. No real workbook was provided for this initial package.

@@ -1,0 +1,117 @@
+# Dependencies and licensing
+
+The original application and its documentation use [MIT](../LICENSE).
+Third-party packages retain their own licenses. Installing them does not
+relicense them. MIT does not grant provider API rights or trademark rights.
+
+## Direct dependencies
+
+| Package | Pinned version | License | Purpose |
+| --- | --- | --- | --- |
+| [FastAPI](https://pypi.org/project/fastapi/0.163.2/) | 0.163.2 | MIT | HTTP |
+| [Uvicorn](https://pypi.org/project/uvicorn/0.48.0/) | 0.48.0 | BSD-3-Clause | ASGI |
+| [Pydantic](https://pypi.org/project/pydantic/2.13.5/) | 2.13.5 | MIT | Validation |
+| [HTTPX](https://pypi.org/project/httpx/0.28.1/) | 0.28.1 | BSD-3-Clause | HTTP client |
+| [openpyxl](https://pypi.org/project/openpyxl/3.1.5/) | 3.1.5 | MIT | Excel |
+| [RapidFuzz](https://pypi.org/project/RapidFuzz/3.14.3/) | 3.14.3 | MIT | Product matching |
+| [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSFL | XML |
+| [Jinja2](https://pypi.org/project/Jinja2/3.1.6/) | 3.1.6 | BSD-3-Clause | HTML |
+| [pytest](https://pypi.org/project/pytest/9.0.3/) | 9.0.3 | MIT | Dev only |
+
+## Indirect dependencies
+
+Clean Python 3.12 installs on Linux and Windows on 2026-11-27 resolved the
+versions below. Excluding pip, both used nine direct dependencies with the dev
+requirements installed. Linux used 19 indirect dependencies and Windows used
+20. The one platform difference was colorama. The table records an observed
+resolution and does not lock future installs.
+
+| Package | Resolved version | License family |
+| --- | --- | --- |
+| annotated-doc | 0.0.7 | MIT |
+| annotated-types | 0.8.0 | MIT |
+| anyio | 4.16.0 | MIT |
+| certifi | 2026.11.20 | MPL-2.0 |
+| click | 8.5.1 | BSD-3-Clause |
+| colorama (Windows) | 0.4.6 | BSD-3-Clause |
+| et-xmlfile | 2.0.0 | MIT |
+| h11 | 0.16.0 | MIT |
+| httpcore | 1.0.9 | BSD-3-Clause |
+| idna | 3.20 | BSD-3-Clause |
+| iniconfig | 2.3.1 | MIT |
+| MarkupSafe | 3.0.4 | BSD-3-Clause |
+| opentelemetry-api | 1.45.2 | Apache-2.0 |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
+| pluggy | 1.7.0 | MIT |
+| pydantic-core | 2.46.5 | MIT |
+| Pygments | 2.21.0 | BSD-2-Clause |
+| Starlette | 1.10.0 | BSD-3-Clause |
+| typing-extensions | 4.16.0 | PSF-2.0 |
+| typing-inspection | 0.4.5 | MIT |
+
+certifi uses file-level copyleft (MPL-2.0), not a ban on commercial use or
+a requirement to relicense separate application files. If redistributing
+certifi, retain its notices and make the corresponding MPL-covered source
+available as required by the license. See the [license](https://github.com/certifi/python-certifi/blob/master/LICENSE)
+and [Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
+Every installed distribution had a license file. The wheel review included
+bundled notices, such as et-xmlfile's Python license, packaging's SPDX code
+notice and the license files in the compiled MarkupSafe, pydantic-core and
+RapidFuzz wheels. The corresponding upstream sources were also inspected.
+RapidFuzz builds with MIT-licensed rapidfuzz-cpp and Taskflow. Taskflow's
+source archive also contains separately licensed material. The pydantic-core
+Rust lock includes build, test and platform dependencies with permissive or
+alternative license terms. For a binary release, verify which components are
+actually linked and include their license and attribution texts.
+
+## Reproduce the inventory
+
+In a clean activated virtual environment, install production requirements
+(or requirements-dev.txt to include test dependencies):
+
+```sh
+python -m pip install -r requirements.txt
+python -m pip check
+python -m scripts.dependency_licenses
+python -m pip inspect --local > dependency-inventory.json
+python -m pip freeze > resolved-versions.txt
+```
+
+CI prints the installed license inventory. Platform markers and resolver
+changes affect the result. Keep the exact resolver output and record which
+license and notice files ship with each artifact before redistribution.
+
+## Infrastructure and external services
+
+Python uses the [PSF license and bundled notices](https://docs.python.org/3/license.html);
+SQLite is [public domain](https://www.sqlite.org/copyright.html).
+[Caddy](https://github.com/caddyserver/caddy/blob/master/LICENSE) is Apache-2.0.
+The Python and Caddy images also contain OS packages under separate terms,
+including GPL and LGPL components. Their tags are mutable. Before distributing
+wheels, executables or images, record the exact artifact digests and produce
+an SBOM. Preserve copyright, license and applicable NOTICE files, including
+bundled code and OS components. Provide corresponding source or a compliant
+offer where required, meet applicable LGPL relinking terms, and tell recipients
+how to obtain the exact MPL-covered certifi source. Review the actual contents
+of both images and the Python and Caddy builds they include.
+Docker Engine/Compose on Linux and Docker Desktop have different licensing terms.
+GitHub Actions tooling is external to the runtime package set.
+Meta and OpenAI API usage is governed by service contracts, privacy terms and fees.
+
+No third-party source, wheels, model weights, client spreadsheets or images
+are vendored in the audited source. The initial release scope is MIT-licensed
+source code only. Dependencies installed separately retain their own terms.
+
+## Dependency security
+
+FastAPI is pinned to 0.163.2 for
+[GHSA-f56c-v883-vx8r](https://github.com/fastapi/fastapi/security/advisories/GHSA-f56c-v883-vx8r).
+The former python-multipart dependency was removed
+([CVE-2026-53539](https://github.com/advisories/GHSA-5rvq-cxj2-64vf)).
+pytest 9.0.3 fixes [GHSA-6w46-j5rx-g56g](https://github.com/advisories/GHSA-6w46-j5rx-g56g).
+pip-audit found no known vulnerabilities in the resolved Linux and Windows
+application and dev dependencies after that update. Run it from a separate
+environment against the exact resolved requirements. Scan images separately,
+including the OS and the bundled pip. See the [publication audit](PUBLICATION.md).
+
+Reviewed: 2026-11-27.

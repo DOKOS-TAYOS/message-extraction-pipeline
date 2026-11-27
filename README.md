@@ -1,0 +1,134 @@
+# Message Extraction Pipeline
+
+Extract structured data from incoming messages with a modular, privacy-aware AI pipeline. Local pseudonymization and deterministic validation surround the model call. The included order workflow accepts WhatsApp messages or signed JSON and exports reviewed orders as Excel or JSON.
+
+**Status:** pilot software. The application has automated tests with synthetic messages and simulated APIs. The real business catalog, Excel template, WhatsApp account, model accuracy and production deployment still need validation. Human approval is enabled by default.
+
+## What it does
+
+Suppose a customer sends these three messages:
+
+> Ponme 3 kg de tomate pera.
+> Y 2 cajas de leche entera.
+> Mejor 5 kg de tomate pera.
+
+The service groups the messages, asks the model to interpret them, checks the result against the product catalog and presents a proposed order for review. The operator can correct it before saving and exporting it.
+
+| Product | Quantity | Unit |
+| --- | ---: | --- |
+| Tomate pera | 5 | kg |
+| Leche entera | 2 | caja |
+
+This is an illustrative result, not a measured model prediction.
+
+The service also handles queries that are not orders, modifications, cancellations, duplicate deliveries and ambiguous messages. It does not send replies to customers or check stock.
+
+## Try it on your computer (free)
+
+You need Python 3.12 or 3.13 and access to the repository. No Meta account, API key or GPU is required.
+
+```sh
+gh repo clone DOKOS-TAYOS/message-extraction-pipeline
+cd message-extraction-pipeline
+python -m venv .venv
+```
+
+Activate the environment:
+
+```sh
+# Linux / macOS
+source .venv/bin/activate
+```
+
+```powershell
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+```
+
+Install, test and launch:
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+python -m scripts.demo
+```
+
+1. Open <http://127.0.0.1:8000> and log in with the credentials printed in the terminal.
+2. Enter a synthetic message and open **Revisiones** after a few seconds.
+3. Select the products and quantities, save the order and download the Excel from **Pedidos**.
+
+The demo generates example workbooks and uses manual interpretation; it never calls an AI provider. Stop it with Ctrl+C. Keep real customer data out of the demo.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[WhatsApp / signed JSON bridge] --> B[Durable SQLite inbox]
+    B --> C[Group messages by source and customer]
+    C --> D[Local pseudonymization]
+    D --> E[Task and AI provider]
+    E --> F[Local restoration and validation]
+    F --> G[Operator review when needed]
+    G --> H[SQLite orders]
+    H --> I[Excel or JSON export]
+```
+
+Messages are stored before the webhook is acknowledged. One worker groups them (45 seconds of inactivity by default), sends a bounded request to the AI provider, and validates the structured result. When automatic acceptance is explicitly enabled, eligible proposals may skip manual review.
+
+Sensitive identifiers such as DNI, CIF, IBAN and email are replaced locally with opaque tokens. The mapping never reaches the provider. Pattern-based masking does **not** guarantee removal of all personal information.
+
+The design uses FastAPI, SQLite, openpyxl and a small HTML interface. Docker Compose runs the application and Caddy (HTTPS) on a single VPS. No GPU, Redis, agents, frontend build or separate database service is required. Run only one application worker against each database.
+
+## Which guide should I read?
+
+| I want to… | Read |
+| --- | --- |
+| Install the software, locally or on a VPS | [Installation](docs/INSTALLATION.md) |
+| Connect WhatsApp Business from scratch | [WhatsApp setup](docs/WHATSAPP.md) |
+| Review orders and download the Excel | [Operator manual (Spanish)](docs/OPERADOR.md) |
+| Use my own catalog and template | [Excel configuration](docs/EXCEL.md) |
+| Compare AI models and measure errors/cost | [Evaluation](docs/EVALUATION.md) |
+| Add email sources, change providers or extend the task | [Developer guide](docs/EXTENDING.md) |
+| Maintain, back up or troubleshoot the server | [Operations](docs/DEPLOYMENT.md) |
+| Understand data protection and production requirements | [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md) |
+| Check tests and licenses | [Verification](docs/VERIFICATION.md) · [Dependencies](docs/DEPENDENCIES.md) |
+
+Recommended order for a new installation: demo → Excel mapping → paid model evaluation → VPS installation → WhatsApp test number → supervised pilot. Do not migrate the business's existing number before verifying its onboarding/coexistence options.
+
+## Where to change the code
+
+| Component | File |
+| --- | --- |
+| HTTP endpoints and operator pages | `app/main.py`, `app/templates/` |
+| New input source or webhook | `app/sources.py`, `app/meta.py` |
+| Privacy rules | `app/privacy.py` |
+| Reusable AI pipeline and provider adapters | `app/pipeline.py`, `app/providers.py` |
+| Prompt, context and response schema | `app/order_task.py`, `app/domain.py` |
+| Deterministic order rules | `app/domain.py` |
+| Queue, retries and order storage | `app/worker.py`, `app/store.py` |
+| Output formats and Excel mapping | `app/outputs.py`, `app/excel.py`, `config/mapping.json` |
+| Environment and configuration | `app/settings.py`, `.env.example` |
+| Demo, evaluation and backups | `scripts/` |
+| Regression tests | `tests/` |
+
+The generic inference pipeline is reusable for other tasks. The order database, review interface and commercial rules are intentionally order-specific. See the developer guide for extension contracts and examples.
+
+## Important operating limits
+
+- One open order per source/customer pair. Close it at handoff. References to closed orders, simultaneous deliveries and missing conversational context need human handling.
+- Incoming text only. Native Gmail and Microsoft Graph connectors, historical chats, attachments and outgoing messages are not implemented. Multiple WhatsApp numbers under one Meta app and signed JSON bridges are supported.
+- The model proposes changes; it can still miss orders or misunderstand meaning. Approximate matches, unsupported quantities/dates and repeated evidence require review. Keep `AUTO_ACCEPT=0` until a representative pilot passes the agreed quality gate.
+- Excel/JSON downloads are **snapshots**, not exactly-once dispatch records. Exports include noncancelled orders and block while messages remain unresolved. Avoid importing the same snapshot twice. The template must have an empty mapped input area; complex Excel features need separate compatibility tests.
+- One business, one operator credential, one worker. No built-in MFA, roles, high availability, automated ERP dispatch or complete data-erasure workflow.
+
+## Costs and privacy
+
+The default model is `gpt-6-luna`; use an API model ID available to your project. The optional fallback is disabled by default. Requests contain the current batch, current order and up to 25 catalog candidates, not the complete workbook or history. The panel shows recorded token usage, not the provider's final bill. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and the privacy guide before using real data.
+
+## License and contributions
+
+Original code and documentation: [MIT License](LICENSE). Third-party dependencies retain their licenses; see [dependency inventory](docs/DEPENDENCIES.md).
+
+This is an independent project, not affiliated with or endorsed by Meta, WhatsApp, Microsoft or OpenAI. Product names identify integrated services; no trademark rights are granted.
+
+See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and [publication checklist](docs/PUBLICATION.md). Production deployment still requires a full dependency/image vulnerability review and applicable privacy checks.

@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<section>
+  <b>Cliente: {{ customer }} ({{ source }})</b>
+  <h2>Mensajes</h2>
+  {% for m in messages %}<small>{{ m.date }}</small><pre>{{ m.text }}</pre>{% endfor %}
+  <h2>Incidencias</h2>
+  <p class="notice">{{ issues | join('; ') or 'Sin incidencias detectadas' }}</p>
+  {% if current %}<h2>Pedido anterior</h2>
+  <ul>{% for line in current.lines %}<li>{{ line.sku }}: {{ line.quantity }} {{ line.unit }}</li>{% endfor %}</ul>
+  <p>Entrega: {{ current.delivery_date or 'Sin fecha' }}</p>{% endif %}
+</section>
+<section>
+  <h2>Pedido consolidado</h2>
+  <p>Compruebe todos los mensajes. Vacíe producto y cantidad para eliminar una línea. El botón ignorar no modifica el pedido anterior.</p>
+  <form method="post" action="/reviews/{{ jid }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Entrega <input type="date" name="delivery" value="{{ proposal.delivery_date or '' }}"></label>
+    <div class="scroll"><table><tr><th>Producto</th><th>Cantidad (unidad del catálogo)</th></tr>
+      {% for line in lines %}
+      <tr><td><select name="sku" aria-label="Producto {{ loop.index }}">
+        <option value="">Sin producto</option>
+        {% for p in products %}<option value="{{ p.sku }}" {% if line and p.sku == line.sku %}selected{% endif %}>{{ p.sku }} · {{ p.name }} ({{ p.unit }})</option>{% endfor %}
+      </select></td><td><input name="qty" inputmode="decimal" aria-label="Cantidad {{ loop.index }}" value="{{ line.quantity if line else '' }}"></td></tr>
+      {% endfor %}
+    </table></div>
+    <p><button name="action" value="apply">Guardar pedido</button><button class="secondary" name="action" value="ignore">Ignorar mensajes</button>
+      {% if current %}<button class="secondary" name="action" value="cancel">Cancelar pedido completo</button><button class="secondary" name="action" value="new">Cerrar anterior y crear otro</button>{% endif %}</p>
+  </form>
+</section>
+{% endblock %}

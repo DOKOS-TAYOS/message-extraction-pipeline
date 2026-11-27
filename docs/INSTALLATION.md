@@ -1,0 +1,127 @@
+# Installation from an empty machine
+
+Choose the local trial if you only want to see the application working. Use the server instructions only when you are ready to receive real webhooks. You do not need a GPU in either case.
+
+## Local development or trial (no API calls)
+
+Requirements: Git, Python 3.12 or 3.13, and access to this repository. For private access, run `gh auth login` first. Clone with GitHub CLI or a configured SSH key:
+
+```sh
+gh repo clone DOKOS-TAYOS/message-extraction-pipeline
+cd message-extraction-pipeline
+python -m venv .venv
+```
+
+Activate `.venv` with `source .venv/bin/activate` on Linux/macOS or `.venv\Scripts\Activate.ps1` in Windows PowerShell. Then:
+
+```sh
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m pytest -q
+python -m scripts.demo
+```
+
+Open `http://127.0.0.1:8000` using the random credentials printed by the demo. Enter a synthetic message, wait briefly, open Revisiones, select or correct the product and quantity, save and download. The demo never calls an LLM; it generates synthetic Excel files and stores state in `demo-data/`. Stop with Ctrl+C. Use a fresh demo directory if you want a clean dataset; never delete production data to reset a demo. Windows may need IANA time-zone data if `ZoneInfo('Europe/Madrid')` fails (`python -m pip install tzdata` in the local environment); the Linux server uses its OS time-zone database.
+
+## Optional paid evaluation before deployment
+
+Create a dedicated API project and scoped key on <https://platform.openai.com/>; enable billing, set alerts/limits appropriate to the project and check actual model availability. ChatGPT subscriptions do not include API billing. Use environment variables rather than a command-line argument for secrets. On Linux/macOS Bash:
+
+```sh
+read -rs -p 'OpenAI key: ' OPENAI_API_KEY; echo
+export OPENAI_API_KEY
+export DATA_DIR=demo-data
+python -m scripts.evaluate approved_cases.jsonl --model gpt-6-luna --allow-paid-api
+unset OPENAI_API_KEY
+```
+
+Use a different supported model ID if the project does not have the default. See [EVALUATION.md](EVALUATION.md) for the JSONL schema. On Windows, set the environment through a secure local mechanism and run the same Python module. `.env` is automatically passed by Compose, **not** loaded by standalone Python commands. Keep the dataset de-identified and do not commit it. `--allow-paid-api` deliberately enables external calls; no live benchmark was executed in development.
+
+## Production server (CPU only)
+
+### 1. Prepare the VPS
+
+Provision a Linux VPS in an approved region (Ubuntu LTS or Debian stable; initially 1–2 vCPUs, 2 GB RAM, SSD; not a measured sizing guarantee). The business laptop only needs a browser. Set up SSH key authentication, OS updates, firewall and an authorized non-root administration account. Restrict SSH; allow HTTPS and HTTP for certificate issuance. Docker-published ports may bypass some host firewall rules: enforce the provider firewall and do not publish port 8000.
+
+### 2. Install Docker
+
+Install Docker Engine and the Compose v2 plugin using the official package instructions for [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) or [Debian](https://docs.docker.com/engine/install/debian/). The Docker group is effectively root-equivalent; grant it only to a trusted administrator or use `sudo docker` for commands. These instructions use `docker compose` and assume the administrator has permission.
+
+```sh
+docker version
+docker compose version
+```
+
+### 3. Configure DNS
+
+Set the DNS A record for `orders.example.com` to the VPS IP; add AAAA only if IPv6 is correctly routed. Ensure the domain is under the business's control, and ports 80/443 are not already occupied.
+
+### 4. Configure the application
+
+Clone the private repository on the VPS using an authorized read-only deploy key or other appropriate GitHub credential. Do not copy your personal access token into files or Git remotes. From the repository directory create the private settings and data directory:
+
+```sh
+umask 077
+cp .env.example .env
+mkdir -p data
+chmod 600 .env
+```
+
+Edit `.env` locally on the server. Set `DOMAIN`, `DEMO_MODE=0`, `AUTO_ACCEPT=0`, a strong unique admin password, `CSRF_SECRET` (32+ characters), API key/model/provider and the source configuration. Generate independent random secrets with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. For Meta values see [WHATSAPP.md](WHATSAPP.md); for email bridges and other providers see [EXTENDING.md](EXTENDING.md). Do not reuse example values or commit `.env`. If sending sensitive data to a regional model endpoint, verify account eligibility and legal/contractual configuration first.
+
+### 5. Supply the catalog and template
+
+Copy the trusted `catalog.xlsx` and blank `template.xlsx` to `data/` securely (JSON output does not require the latter). Adjust `config/mapping.json` to match the actual sheets, columns, row range and input capacity. Back up originals. See [EXCEL.md](EXCEL.md). The application container runs as UID/GID 10001; give it access to the dedicated data directory, not the rest of the host.
+
+```sh
+sudo chown -R 10001:10001 data
+sudo chmod 700 data
+sudo chmod 600 data/catalog.xlsx
+# Run only when using XLSX output:
+sudo chmod 600 data/template.xlsx
+```
+
+### 6. Start the application
+
+Run:
+
+```sh
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=100 app
+docker compose logs --tail=100 caddy
+curl -fsS https://orders.example.com/health
+```
+
+Do not run bare `docker compose config` in shared logs, as it can expose secrets. Caddy serves HTTPS on the domain and proxies to the internal application. `/health` checks database access only. Open the domain in a browser and confirm the dashboard requests credentials. Validate login, real Excel compatibility, a signed test webhook, queue/review, export and backup before connecting production traffic. Protect the operator dashboard with MFA at an external identity proxy or VPN where appropriate, leaving only signed webhook routes accessible for Meta/bridges; built-in authentication is HTTP Basic over TLS.
+
+
+### 7. Connect and test WhatsApp
+
+Connect the test source and later the production source following [WHATSAPP.md](WHATSAPP.md). Follow the quality gate in [PRIVACY.md](PRIVACY.md) and [EVALUATION.md](EVALUATION.md). Do not enable `AUTO_ACCEPT=1` without a documented pilot.
+
+## Before switching to real messages
+
+- [ ] The test number delivers a signed webhook and a proposal appears in the review panel.
+- [ ] The real catalog and template have passed the checks in [EXCEL.md](EXCEL.md).
+- [ ] A backup was created and a restoration was tested.
+- [ ] The legal/privacy review and quality gate have been completed.
+- [ ] The operator knows how to correct, cancel and export orders; `AUTO_ACCEPT=0`.
+
+## Update and rollback
+
+Keep a record of the deployed commit and dependencies. During a maintenance window, preserve the existing `.env`, catalog, template, mapping and encrypted off-host database backups. Confirm no unresolved work will be lost. Fetch and review the desired Git commit, run tests and a dependency audit in an isolated environment, then rebuild:
+
+```sh
+docker compose exec -T app python -m scripts.maintenance backup /data/backups
+git status --short
+git pull --ff-only
+docker compose up -d --build
+docker compose ps
+```
+
+Check for changes to config, dependency compatibility and migrations before updating. Recreate rather than only restart when `.env` changes: `docker compose up -d --force-recreate app`. Do not run two app replicas on the same SQLite database. Keep the previous verified commit and image available. If rollback is needed, stop ingestion/application in a coordinated maintenance window, restore the matching software/configuration, restore the database **only** if necessary after reconciling newer orders, and verify with the operator. Never overwrite the database during an active worker. See [DEPLOYMENT.md](DEPLOYMENT.md) for recovery, monitoring and backup retention.
+
+The container build, external TLS, live Meta account, and paid inference commands have not been run in the development environment. Treat those checks as deployment acceptance requirements, not as evidence that setup is already working.

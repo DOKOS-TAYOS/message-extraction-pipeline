@@ -1,0 +1,96 @@
+"""Environment configuration; secrets never have production defaults."""
+from dataclasses import dataclass, field
+import os
+from urllib.parse import urlsplit
+from pathlib import Path
+from app.sources import source_configs
+
+@dataclass(frozen=True)
+class Settings:
+    data: Path = Path('data')
+    config: Path = Path('config/mapping.json')
+    demo: bool = True
+    auto_accept: bool = False
+    admin_user: str = 'admin'
+    admin_password: str = field(default='', repr=False)
+    csrf_secret: str = field(default='', repr=False)
+    meta_secret: str = field(default='', repr=False)
+    meta_verify: str = field(default='', repr=False)
+    meta_phone_id: str = ''
+    whatsapp_sources: str = '{}'
+    json_sources: str = '{}'
+    output_format: str = 'xlsx'
+    ai_provider: str = 'openai'
+    ai_base_url: str = ''
+    ai_api_key: str = field(default='', repr=False)
+    api_key: str = field(default='', repr=False)
+    model: str = 'gpt-6-luna'
+    fallback: str = ''
+    api_base: str = 'https://api.openai.com/v1'
+    debounce: int = 45
+    max_wait: int = 180
+    max_messages: int = 30
+    max_chars: int = 18000
+    max_output_tokens: int = 2000
+    max_attempts: int = 3
+    worker_interval: float = 2.0
+    timezone: str = 'Europe/Madrid'
+
+    @classmethod
+    def from_env(cls) -> 'Settings':
+        e = os.environ
+        return cls(data=Path(e.get('DATA_DIR','data')), config=Path(e.get('MAPPING_FILE','config/mapping.json')),
+                   demo=e.get('DEMO_MODE','1')=='1', auto_accept=e.get('AUTO_ACCEPT','0')=='1',
+                   admin_user=e.get('ADMIN_USER','admin'), admin_password=e.get('ADMIN_PASSWORD',''),
+                   csrf_secret=e.get('CSRF_SECRET',''), meta_secret=e.get('META_APP_SECRET',''),
+                   meta_verify=e.get('META_VERIFY_TOKEN',''), meta_phone_id=e.get('META_PHONE_ID',''),
+                   whatsapp_sources=e.get('WHATSAPP_SOURCES','{}'), json_sources=e.get('JSON_SOURCES','{}'),
+                   output_format=e.get('OUTPUT_FORMAT','xlsx'), ai_provider=e.get('AI_PROVIDER','openai'),
+                   ai_base_url=e.get('AI_BASE_URL',''), ai_api_key=e.get('AI_API_KEY',''),
+                   api_key=e.get('OPENAI_API_KEY',''), model=e.get('AI_MODEL') or e.get('OPENAI_MODEL','gpt-6-luna'),
+                   fallback=e.get('OPENAI_FALLBACK_MODEL',''), api_base=e.get('OPENAI_BASE_URL','https://api.openai.com/v1'),
+                   debounce=int(e.get('DEBOUNCE_SECONDS','45')), max_wait=int(e.get('MAX_WAIT_SECONDS','180')),
+                   timezone=e.get('TIMEZONE','Europe/Madrid'))
+
+    def validate(self, *, custom_provider: bool = False) -> None:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(self.timezone)
+        if not self.admin_user or len(self.admin_password)<16 or len(self.csrf_secret)<32:
+            raise ValueError('Set ADMIN_PASSWORD (16+ characters) and CSRF_SECRET (32+ characters).')
+        phones = source_configs(self.whatsapp_sources)
+        bridges = source_configs(self.json_sources)
+        if set(phones) & set(bridges) or 'whatsapp' in phones or 'whatsapp' in bridges:
+            raise ValueError('Duplicate or reserved source name.')
+        if len(set(phones.values())) != len(phones) or self.meta_phone_id in phones.values():
+            raise ValueError('Duplicate WhatsApp phone ID.')
+        if any(len(os.environ.get(key,'')) < 32 for key in bridges.values()):
+            raise ValueError('Each JSON source requires an environment secret of 32+ characters.')
+        if len(set(bridges.values())) != len(bridges) or len({os.environ[key] for key in bridges.values()}) != len(bridges):
+            raise ValueError('Use an independent secret per JSON source.')
+        if self.output_format not in {'xlsx','json'}:
+            raise ValueError('Unknown output format.')
+        if not self.demo and not (self.meta_phone_id or phones or bridges):
+            raise ValueError('Production requires at least one source.')
+        if not self.demo and (self.meta_phone_id or phones) and (not self.meta_secret or not self.meta_verify):
+            raise ValueError('WhatsApp requires Meta app secret and verification token.')
+        if self.demo and self.auto_accept:
+            raise ValueError('Demo mode cannot auto-accept.')
+        if not custom_provider:
+            self.validate_provider(require_key=not self.demo)
+        if not 0 <= self.debounce <= self.max_wait <= 3600:
+            raise ValueError('Invalid debounce/max wait settings.')
+
+    def validate_provider(self, *, require_key: bool = True) -> None:
+        if self.ai_provider == 'openai':
+            if self.api_base not in {'https://api.openai.com/v1','https://eu.api.openai.com/v1'}:
+                raise ValueError('Use an approved OpenAI HTTPS endpoint.')
+            if require_key and not self.api_key:
+                raise ValueError('OpenAI credentials required.')
+        elif self.ai_provider == 'chat_completions':
+            url = urlsplit(self.ai_base_url)
+            if url.scheme != 'https' or not url.hostname or url.username or url.password or url.query or url.fragment:
+                raise ValueError('Configure an explicit HTTPS API base URL.')
+            if require_key and not self.ai_api_key:
+                raise ValueError('AI provider credentials required.')
+        else:
+            raise ValueError('Unknown AI provider.')

@@ -12,6 +12,7 @@ on:
       - '.dockerignore'
       - 'requirements*.txt'
       - 'constraints.txt'
+      - 'docs/DEPENDENCIES.md'
       - '.github/workflows/security.yml'
   pull_request:
     paths: *security_paths
@@ -69,12 +70,6 @@ jobs:
           }
           scan app message-pipeline:audit
           scan caddy "$caddy"
-      - name: Store software bills of materials
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-sboms
-          path: ${{ runner.temp }}/sboms/*.cdx.json
-          retention-days: 7
       - name: Enforce container vulnerability policy
         run: |
           # Keep reported residuals tied to the reviewed Caddy image.
@@ -90,3 +85,14 @@ jobs:
                  (.VulnerabilityID == "CVE-2026-116587" and .PkgName == "github.com/go-jose/go-jose/v3" and .InstalledVersion == "v3.0.5"))) | not)
             ] | length == 0
           ' "$RUNNER_TEMP/app.json" "$RUNNER_TEMP/caddy.json"
+      - name: Store software bills of materials
+        id: upload-sboms
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-sboms
+          path: ${{ runner.temp }}/sboms/*.cdx.json
+          retention-days: 7
+      - name: Report unavailable SBOM storage
+        if: steps.upload-sboms.outcome == 'failure'
+        run: echo "::warning::SBOMs were generated, but GitHub artifact storage did not accept the upload. Rebuild them locally using Trivy."

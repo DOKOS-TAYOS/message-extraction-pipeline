@@ -49,7 +49,7 @@ The 15 added regression cases include 12 failures on the unmodified baseline and
 Pushes and PRs run Python 3.12 and 3.13 on Linux and Windows, Ruff and a redacted
 Gitleaks scan. The dependency and image workflow runs for relevant PRs and
 main changes, weekly and on demand. It audits resolved Python dependencies
-with pip-audit, scans both images with Trivy, and retains only CycloneDX SBOMs.
+with pip-audit, scans both images with Trivy, and generates inventory-only CycloneDX SBOMs. GitHub stores them when artifact quota is available. Storage failures produce a warning. The vulnerability gate still runs.
 
 New high or critical image findings fail CI. Two reviewed high findings remain
 visible in the counts for the current pinned Caddy image:

@@ -4,9 +4,11 @@ Este manual está pensado para quien recibe y prepara los pedidos. No hace falta
 
 ## 1. Entrar en el panel
 
-Abre la dirección web del servicio e introduce tus credenciales. Hay dos secciones: **Pedidos** y **Revisiones**. En Pedidos encontrarás los pedidos abiertos primero y enlaces para consultar más páginas. El contador indica también si hay mensajes pendientes de procesar.
+Abre la dirección web del servicio e introduce tus credenciales. Hay cuatro secciones: **Pedidos**, **Flujo**, **Revisiones** y **Estado**. En Pedidos encontrarás los pedidos abiertos primero y enlaces para consultar más páginas. El contador indica también si hay mensajes pendientes de procesar.
 
 El programa recibe mensajes nuevos de WhatsApp, pero no responde al cliente ni confirma existencias. Sigue utilizando el canal habitual para aclarar dudas.
+
+El panel tiene modo oscuro por defecto y un selector de tema. En **Flujo** puedes observar la recepción y seleccionar un lote para ver su cronología real, los tipos de datos pseudonimizados, los tiempos y el resultado. En **Estado** puedes comprobar la disponibilidad del worker y la cola. Ambas vistas permiten pausar la actualización automática. El historial antiguo puede carecer de trazas. No confundas una propuesta con un pedido ya guardado.
 
 ## 2. Revisar una propuesta
 

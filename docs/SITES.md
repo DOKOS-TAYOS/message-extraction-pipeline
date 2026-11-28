@@ -68,6 +68,8 @@ Every response has a generated X-Request-ID for diagnostics.
 | Method | Path | Result |
 | --- | --- | --- |
 | GET | /api/v1/status | Worker heartbeat, database, last observed provider status, queue, recent safe events |
+| GET | /api/v1/flow | Pending receipts, recent batches and observed_at |
+| GET | /api/v1/flow/{jid} | Per-batch safe trace, receipts, usage, proposal and decisions |
 | GET | /api/v1/catalog | Product SKU/name/unit/aliases |
 | GET | /api/v1/orders?offset=0 | Up to 100 records in items and has_next |
 | GET | /api/v1/reviews | Up to 100 pending review IDs with attempts and creation time |
@@ -94,8 +96,9 @@ ask the operator to reconcile uncertain results.
 Create a new private Site using the supported Sites creation workflow. Use
 the API contract above as the integration specification. Build status first,
 then read-only screens and finally explicit review/close/export controls.
-Keep the visual layout similar to the existing Pedidos, Revisiones and
-Estado tabs. Preserve approval; display offline/degraded states distinctly.
+Use the existing dark operator console (Pedidos, Flujo, Revisiones and Estado)
+as the visual reference. See [FLOW.md](FLOW.md) for the full trace contract and
+[the Work creation prompt](SITES_PROMPT.md) for a copyable integration brief. Preserve approval; display offline/degraded states distinctly.
 Require confirmation on cancel, close and new-order actions. Show stale
 state on 409, refresh after mutations, and display the request ID on errors.
 Never fabricate live metrics when the backend cannot be reached.
@@ -106,6 +109,29 @@ Do not enable real-data access before checking actual Site hosting region,
 privacy agreements, access controls, retention and recovery. No Site is
 created, deployed or connected by this repository; this is a portable
 integration boundary and the live Site acceptance checklist.
+
+## Connect a synthetic Site to the backend
+
+1. Update the local repository and run the backend with the saved private
+   configuration. Generate a separate random SITE_API_TOKEN locally; enable
+   SITE_API_ALLOW_ORDERS=1 only on the synthetic demo. Restart the backend.
+2. Keep the temporary Cloudflare tunnel running, or use the VPS HTTPS URL.
+   Test the public /health endpoint without including any credentials in its URL.
+3. In ChatGPT web or desktop, select Work, use @Sites, and paste the creation
+   brief in [SITES_PROMPT.md](SITES_PROMPT.md). Give the builder access to the
+   private repository or provide the cited source files without secrets.
+4. Set MEP_BACKEND_URL and MEP_SITE_API_TOKEN in the Site runtime environment
+   or secrets settings, never in generated browser code or the chat prompt.
+   Use the base HTTPS address without /webhook or /api/v1. Follow the current
+   Site publish flow to apply runtime configuration; confirm a private preview.
+5. Test the server-side status call, flow list/detail and a synthetic review.
+   Keep the Site private. Confirm the offline warning by stopping the local
+   backend and then restarting it. If the temporary tunnel changes, update
+   the Site backend URL and the Meta callback separately.
+
+These instructions are an integration checklist, not evidence that a Site has
+already been deployed or connected. Actual runtime outbound HTTPS support and
+access controls must be verified during Site creation.
 
 ## Full-hosted feasibility gate
 

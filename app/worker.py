@@ -10,7 +10,7 @@ from typing import Callable
 import httpx
 
 from app.domain import Catalog, Extraction, Order
-from app.flow import record
+from app.flow import record as record_flow
 from app.llm import PROMPT_VERSION, extract, prepare
 from app.observability import Telemetry, failure_code
 from app.order_task import build_request, validate_result
@@ -45,7 +45,7 @@ def process_one(
     role = "primary"
 
     def observe(phase: str, data: dict) -> None:
-        record(store, job, phase, {"role": role, **data})
+        record_flow(store, job, phase, {"role": role, **data})
 
     observe("claimed", {})
     if telemetry:
@@ -198,7 +198,7 @@ def process_one(
                 state = "ignored"
             elif proposal is not None:
                 state = "applied"
-        record(store, job, "stored", {"state": state, "issues": len(issues)})
+        record_flow(store, job, "stored", {"state": state, "issues": len(issues)})
         if telemetry:
             telemetry.event("job_finished", job=job["id"], state=state)
     except Exception as exc:

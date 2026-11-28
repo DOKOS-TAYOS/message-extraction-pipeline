@@ -40,7 +40,10 @@
       if (!replacement || !current) throw new Error("Invalid view");
       const open = new Set([...current.querySelectorAll("details[open]")].map(el => el.dataset.key));
       replacement.querySelectorAll("details").forEach(el => { el.open = open.has(el.dataset.key); });
+      const scrollTop = current.querySelector(".job-list")?.scrollTop ?? 0;
       current.replaceWith(replacement);
+      const list = replacement.querySelector(".job-list");
+      if (list) list.scrollTop = scrollTop;
       status.textContent = "Actualizado a las " + new Date().toLocaleTimeString("es-ES");
       status.className = "ok";
     } catch {

@@ -92,6 +92,7 @@ The design uses FastAPI, SQLite, openpyxl and a small HTML interface. Docker Com
 | Add email sources, change providers or extend the task | [Developer guide](docs/EXTENDING.md) |
 | Monitor failures, readiness and operational logs | [Observability](docs/OPERATIONS.md) |
 | Connect a separately hosted panel, including ChatGPT Sites | [Sites integration](docs/SITES.md) |
+| Inspect live per-batch processing and privacy-safe traces | [Flow](docs/FLOW.md) |
 | Maintain, back up or troubleshoot the server | [Operations](docs/DEPLOYMENT.md) |
 | Understand data protection and production requirements | [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md) |
 | Check tests and licenses | [Verification](docs/VERIFICATION.md) · [Dependencies](docs/DEPENDENCIES.md) |

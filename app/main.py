@@ -53,7 +53,7 @@ TEMPLATES = Environment(
 def utc_time(value: float | None) -> str:
     if value is None:
         return "—"
-    return datetime.fromtimestamp(value, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.fromtimestamp(value, timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
 
 TEMPLATES.filters["utc_time"] = utc_time

@@ -53,7 +53,7 @@
           {% if event.phase == 'masked' %}
             <p>{{ event.data.unique_pseudonyms }} pseudónimos distintos en la petición.</p>
             {% for kind, count in event.data.kinds.items() %}<span class="badge">{{ kind }} × {{ count }}</span> {% endfor %}
-            <p><small>Tipos detectados realmente; no son los valores originales. Cero no garantiza ausencia de información personal.</small></p>
+            <p><small>Tipos detectados en toda la petición; se sustituyen por etiquetas opacas, por ejemplo [PII_EMAIL_…]. No son los valores originales. Cero no garantiza ausencia de información personal.</small></p>
           {% endif %}
           {% if event.data | length %}
             <details data-key="event-{{ loop.index }}"><summary>Datos de la etapa</summary><pre>{{ event.data | tojson(indent=2) }}</pre></details>

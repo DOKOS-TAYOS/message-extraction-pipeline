@@ -280,7 +280,9 @@ def test_review_shortcuts_and_next(config: Settings) -> None:
             assert f'href="/reviews/{jid}"' in inbox.text
         flow = client.get("/flow?job=1", auth=auth)
         assert flow.status_code == 200 and 'href="/reviews/2"' in flow.text
-        first = client.get("/reviews?next_review=true", auth=auth, follow_redirects=False)
+        first = client.get(
+            "/reviews?next_review=true", auth=auth, follow_redirects=False
+        )
         assert first.headers["location"] == "/reviews/1"
         page = client.get("/reviews/1", auth=auth)
         assert page.status_code == 200 and "Guardar y siguiente" in page.text
@@ -304,7 +306,9 @@ def test_review_shortcuts_and_next(config: Settings) -> None:
         )
         assert saved.status_code == 303
         assert saved.headers["location"] == "/reviews?next_review=true"
-        next_page = client.get(saved.headers["location"], auth=auth, follow_redirects=False)
+        next_page = client.get(
+            saved.headers["location"], auth=auth, follow_redirects=False
+        )
         assert next_page.headers["location"] == "/reviews/2"
         assert store.list_rows("SELECT state FROM jobs ORDER BY id") == [
             {"state": "applied"},

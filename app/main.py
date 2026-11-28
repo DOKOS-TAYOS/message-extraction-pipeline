@@ -450,7 +450,9 @@ def create_app(
             current=current,
             proposal=proposal,
             has_proposal=job["proposed"] is not None,
-            previous_lines={line.sku: line for line in current.lines} if current else {},
+            previous_lines={line.sku: line for line in current.lines}
+            if current
+            else {},
             proposed_skus={line.sku for line in proposal.lines},
             lines=[*proposal.lines, *([None] * 5)],
             products=catalog.products.values(),

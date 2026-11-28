@@ -15,7 +15,10 @@ def probe(base_url: str) -> bool:
         or url.password
         or url.query
         or url.fragment
-        or (url.scheme == "http" and url.hostname not in {"localhost", "127.0.0.1", "::1"})
+        or (
+            url.scheme == "http"
+            and url.hostname not in {"localhost", "127.0.0.1", "::1"}
+        )
     ):
         raise ValueError("Use an HTTPS base URL or loopback HTTP, without credentials.")
     try:

@@ -2,28 +2,28 @@
 {% block content %}
 <section>
   <h2>Disponibilidad</h2>
-  <p><b>{{ 'Disponible' if status.ready else 'Degradado / no preparado' }}</b></p>
+  <p><b>{{ 'Disponible' if ops.ready else 'Degradado / no preparado' }}</b></p>
   <table>
-    <tr><th>Base de datos</th><td>{{ status.database }}</td></tr>
-    <tr><th>Worker</th><td>{{ status.worker }} · último pulso: {{ status.heartbeat_age_seconds }} s</td></tr>
-    <tr><th>IA (última observación)</th><td>{{ status.provider }}</td></tr>
-    <tr><th>Tiempo activo</th><td>{{ status.uptime_seconds }} s</td></tr>
+    <tr><th>Base de datos</th><td>{{ ops.database }}</td></tr>
+    <tr><th>Worker</th><td>{{ ops.worker }} · último pulso: {{ ops.heartbeat_age_seconds }} s</td></tr>
+    <tr><th>IA (última observación)</th><td>{{ ops.provider }}</td></tr>
+    <tr><th>Tiempo activo</th><td>{{ ops.uptime_seconds }} s</td></tr>
   </table>
   <small>Disponible indica que la base de datos y el worker responden; una incidencia de IA puede degradar el procesamiento sin detener la recepción. No se realizan llamadas de prueba de pago. El estado de IA es desconocido hasta observar una llamada.</small>
 </section>
-{% if status.queue %}
+{% if ops.queue %}
 <section>
   <h2>Cola persistente</h2>
-  <p>Mensajes pendientes: {{ status.queue.pending_messages }} · Reintentos pendientes: {{ status.queue.retry_waiting }}</p>
-  <p>Antigüedad del mensaje más antiguo: {{ status.queue.oldest_pending_seconds }} s · trabajo no resuelto: {{ status.queue.oldest_unresolved_job_seconds }} s</p>
-  {% for key, value in status.queue.jobs.items() %}<p>{{ key }}: {{ value }}</p>{% endfor %}
+  <p>Mensajes pendientes: {{ ops.queue.pending_messages }} · Reintentos pendientes: {{ ops.queue.retry_waiting }}</p>
+  <p>Antigüedad del mensaje más antiguo: {{ ops.queue.oldest_pending_seconds }} s · trabajo no resuelto: {{ ops.queue.oldest_unresolved_job_seconds }} s</p>
+  {% for key, value in ops.queue.jobs.items() %}<p>{{ key }}: {{ value }}</p>{% endfor %}
 </section>
 {% endif %}
 <section>
   <h2>Eventos recientes (desde el último arranque)</h2>
   <div class="scroll"><table>
     <tr><th>Tiempo UTC</th><th>Evento</th><th>Detalle operativo</th></tr>
-    {% for event in status.recent|reverse %}
+    {% for event in ops.recent|reverse %}
     <tr><td>{{ event.at }}</td><td>{{ event.event }}</td><td><small>{% for key,value in event.items() if key not in ['ts','at','event'] %}{{ key }}={{ value }} · {% endfor %}</small></td></tr>
     {% else %}<tr><td colspan="3">Todavía no hay eventos.</td></tr>{% endfor %}
   </table></div>

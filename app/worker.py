@@ -73,7 +73,9 @@ def process_one(
         )
         if telemetry:
             telemetry.event(
-                "provider_ok", job=job["id"], seconds=round(time.monotonic() - started, 3)
+                "provider_ok",
+                job=job["id"],
+                seconds=round(time.monotonic() - started, 3),
             )
         stage = "storage"
         store.usage(job["id"], settings.model, usage)
@@ -161,9 +163,7 @@ def process_one(
         log.warning("Job %s failed (%s)", job["id"], type(exc).__name__)
         if telemetry:
             if stage == "provider":
-                telemetry.event(
-                    "provider_error", job=job["id"], code=failure_code(exc)
-                )
+                telemetry.event("provider_error", job=job["id"], code=failure_code(exc))
             telemetry.event(
                 "job_failed",
                 job=job["id"],

@@ -95,7 +95,8 @@ class Settings:
             len(self.site_api_token) < 32
             or not self.site_api_token.isascii()
             or any(c.isspace() for c in self.site_api_token)
-            or self.site_api_token in {
+            or self.site_api_token
+            in {
                 self.admin_password,
                 self.csrf_secret,
                 self.meta_secret,
@@ -104,7 +105,9 @@ class Settings:
                 self.ai_api_key,
             }
         ):
-            raise ValueError("Set an independent SITE_API_TOKEN (32+ ASCII characters).")
+            raise ValueError(
+                "Set an independent SITE_API_TOKEN (32+ ASCII characters)."
+            )
         if self.site_api_allow_orders and not self.site_api_token:
             raise ValueError("Order API requires SITE_API_TOKEN.")
         phones = source_configs(self.whatsapp_sources)

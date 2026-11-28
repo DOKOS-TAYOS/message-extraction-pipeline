@@ -56,7 +56,9 @@ def test_dotenv_precedence_and_secret_repr(
 
 
 def test_save_env_never_overwrites(
-    config: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    config: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture,
 ) -> None:
     monkeypatch.setenv("ADMIN_PASSWORD", config.admin_password)
@@ -76,7 +78,9 @@ def test_save_env_never_overwrites(
     assert path.read_text(encoding="utf-8") == content
 
 
-def test_readiness_and_privacy(config: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_readiness_and_privacy(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
     app = create_app(config, start_worker=False)
     with TestClient(app) as client:
         assert client.get("/health").json() == {"status": "ok"}
@@ -98,9 +102,10 @@ def test_readiness_and_privacy(config: Settings, monkeypatch: pytest.MonkeyPatch
         monkeypatch.setattr(app.state.store, "operational_counts", unavailable)
         assert client.get("/health").status_code == 503
         assert client.get("/ready").status_code == 503
-        assert "sensitive failure detail" not in client.get(
-            "/status", auth=("admin", config.admin_password)
-        ).text
+        assert (
+            "sensitive failure detail"
+            not in client.get("/status", auth=("admin", config.admin_password)).text
+        )
 
 
 def test_site_api_is_opt_in(config: Settings) -> None:
@@ -109,20 +114,29 @@ def test_site_api_is_opt_in(config: Settings) -> None:
     headers = {"Authorization": "Bearer " + settings.site_api_token}
     with TestClient(app) as client:
         assert client.get("/api/v1/status").status_code == 401
-        assert client.get(
-            "/api/v1/status", headers={"Authorization": "Bearer bad"}
-        ).status_code == 401
+        assert (
+            client.get(
+                "/api/v1/status", headers={"Authorization": "Bearer bad"}
+            ).status_code
+            == 401
+        )
         response = client.get("/api/v1/status", headers=headers)
         assert response.status_code == 200
         assert "queue" in response.json()
         assert settings.site_api_token not in response.text
         assert client.get("/api/v1/orders", headers=headers).status_code == 403
-        assert client.post(
-            "/api/v1/reviews/1/resolve", headers=headers, json={"action": "ignore"}
-        ).status_code == 403
-        assert "access-control-allow-origin" not in client.options(
-            "/api/v1/status", headers={"Origin": "https://example.invalid"}
-        ).headers
+        assert (
+            client.post(
+                "/api/v1/reviews/1/resolve", headers=headers, json={"action": "ignore"}
+            ).status_code
+            == 403
+        )
+        assert (
+            "access-control-allow-origin"
+            not in client.options(
+                "/api/v1/status", headers={"Origin": "https://example.invalid"}
+            ).headers
+        )
     with pytest.raises(ValueError, match="SITE_API_TOKEN"):
         replace(config, site_api_allow_orders=True).validate()
 
@@ -131,37 +145,66 @@ def test_operator_api_roundtrip_and_conflicts(config: Settings) -> None:
     settings = replace(config, site_api_token="s" * 40, site_api_allow_orders=True)
     app = create_app(settings, start_worker=False)
     store = app.state.store
-    store.ingest([("message-1", "synthetic-customer", "2 kg de patata", int(time.time()))])
+    store.ingest(
+        [("message-1", "synthetic-customer", "2 kg de patata", int(time.time()))]
+    )
     job = store.claim(0, 0, 30)
     order = Order(lines=[Line(sku="P002", quantity="2", unit="kg")], delivery_date=None)
     store.finish(job, order, [], "", False, False)
     headers = {"Authorization": "Bearer " + settings.site_api_token}
     with TestClient(app) as client:
         assert client.get("/api/v1/catalog", headers=headers).status_code == 200
-        assert client.get("/api/v1/reviews", headers=headers).json()[0]["id"] == job["id"]
+        assert (
+            client.get("/api/v1/reviews", headers=headers).json()[0]["id"] == job["id"]
+        )
         path = f"/api/v1/reviews/{job['id']}"
-        assert client.get(path, headers=headers).json()["proposed"] == order.model_dump()
+        assert (
+            client.get(path, headers=headers).json()["proposed"] == order.model_dump()
+        )
         assert client.get("/api/v1/export", headers=headers).status_code == 409
-        assert client.post(
-            path + "/resolve", headers=headers, json={"action": "apply", "order": {}}
-        ).status_code == 400
-        assert client.post(
-            path + "/resolve", headers=headers, json={"action": "apply", "order": order.model_dump()}
-        ).status_code == 200
-        assert client.post(
-            path + "/resolve", headers=headers, json={"action": "ignore"}
-        ).status_code == 409
+        assert (
+            client.post(
+                path + "/resolve",
+                headers=headers,
+                json={"action": "apply", "order": {}},
+            ).status_code
+            == 400
+        )
+        assert (
+            client.post(
+                path + "/resolve",
+                headers=headers,
+                json={"action": "apply", "order": order.model_dump()},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                path + "/resolve", headers=headers, json={"action": "ignore"}
+            ).status_code
+            == 409
+        )
         item = client.get("/api/v1/orders", headers=headers).json()["items"][0]
         assert item["order"] == order.model_dump()
-        assert client.get("/api/v1/export", headers=headers).json()[0]["lines"] == order.model_dump()["lines"]
-        assert client.post(f"/api/v1/orders/{item['id']}/close", headers=headers).status_code == 200
+        assert (
+            client.get("/api/v1/export", headers=headers).json()[0]["lines"]
+            == order.model_dump()["lines"]
+        )
+        assert (
+            client.post(
+                f"/api/v1/orders/{item['id']}/close", headers=headers
+            ).status_code
+            == 200
+        )
         assert client.get("/", auth=("admin", config.admin_password)).status_code == 200
 
 
 def test_provider_outage_records_retry_without_leaking(config: Settings) -> None:
     settings = replace(config, demo=False, api_key="mock", meta_phone_id="test")
     store = Store(settings.data / "orders.sqlite3")
-    catalog = read_catalog(settings.data / "catalog.xlsx", read_mapping(settings.config))
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
     store.ingest([("msg", "customer", "private-message", int(time.time()))])
     telemetry = Telemetry()
 
@@ -172,9 +215,7 @@ def test_provider_outage_records_retry_without_leaking(config: Settings) -> None
         assert process_one(store, settings, catalog, client, telemetry=telemetry)
     snapshot = telemetry.snapshot()
     assert snapshot["provider"] == "last_error"
-    assert any(
-        event.get("code") == "http_429" for event in snapshot["recent"]
-    )
+    assert any(event.get("code") == "http_429" for event in snapshot["recent"])
     assert "private-" not in json.dumps(snapshot)
     assert store.operational_counts()["retry_waiting"] == 1
 

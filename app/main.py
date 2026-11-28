@@ -174,11 +174,21 @@ def create_app(
         try:
             response = await call_next(request)
         except Exception as exc:
-            telemetry.event("http_error", request_id=request_id, code=failure_code(exc))
-            response = JSONResponse({"detail": "Internal service error"}, status_code=500)
+            telemetry.event(
+                "http_error",
+                request_id=request_id,
+                code=failure_code(exc),
+                kind=type(exc).__name__,
+            )
+            response = JSONResponse(
+                {"detail": "Internal service error"}, status_code=500
+            )
         route = request.scope.get("route")
         path = getattr(route, "path", "unmatched")
-        if path not in {"/health", "/ready", "/status", "/api/v1/status"} or response.status_code >= 400:
+        if (
+            path not in {"/health", "/ready", "/status", "/api/v1/status"}
+            or response.status_code >= 400
+        ):
             telemetry.event(
                 "http_request",
                 request_id=request_id,
@@ -231,7 +241,7 @@ def create_app(
     @app.get("/status", response_class=HTMLResponse)
     def status_page(actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
         status = operational_status()
-        return page("status.html", "Estado del sistema", status=status)
+        return page("status.html", "Estado del sistema", ops=status)
 
     app.include_router(operator_router(s, store, catalog, output, operational_status))
 

@@ -99,7 +99,10 @@ def operator_router(
 
     @router.post("/reviews/{jid}/resolve", dependencies=[Depends(orders_allowed)])
     async def api_resolve(jid: int, request: Request) -> dict:
-        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        if (
+            request.headers.get("content-type", "").split(";", 1)[0]
+            != "application/json"
+        ):
             raise HTTPException(415)
         body = bytearray()
         async for chunk in request.stream():
@@ -148,7 +151,9 @@ def operator_router(
         return Response(
             blob,
             media_type=output.media_type,
-            headers={"Content-Disposition": f'attachment; filename="{output.filename}"'},
+            headers={
+                "Content-Disposition": f'attachment; filename="{output.filename}"'
+            },
         )
 
     return router

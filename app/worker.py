@@ -3,12 +3,14 @@
 import json
 import logging
 import threading
+import time
 from typing import Callable
 
 import httpx
 
 from app.domain import Catalog, Extraction, Order
 from app.llm import PROMPT_VERSION, extract, prepare
+from app.observability import Telemetry, failure_code
 from app.order_task import build_request, validate_result
 from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
@@ -26,6 +28,7 @@ def process_one(
     client: httpx.Client,
     *,
     provider: Provider | None = None,
+    telemetry: Telemetry | None = None,
     task: Callable[
         [list[dict], Order | None, Catalog], StructuredRequest
     ] = build_request,
@@ -36,6 +39,10 @@ def process_one(
     job = store.claim(settings.debounce, settings.max_wait, settings.max_messages)
     if job is None:
         return False
+    stage = "storage"
+    if telemetry:
+        telemetry.tick("processing")
+        telemetry.event("job_started", job=job["id"], attempt=job["attempts"])
     try:
         current, raw = store.context(job)
         sender = sender_of(job["customer"])
@@ -48,7 +55,11 @@ def process_one(
                 else "Lote demasiado largo: revisión manual"
             )
             store.finish(job, None, [reason], "", False, False)
+            if telemetry:
+                telemetry.event("job_finished", job=job["id"], state="review")
             return True
+        stage = "provider"
+        started = time.monotonic()
         result, usage = extract(
             client,
             settings,
@@ -60,12 +71,20 @@ def process_one(
             provider=provider,
             task=task,
         )
+        if telemetry:
+            telemetry.event(
+                "provider_ok", job=job["id"], seconds=round(time.monotonic() - started, 3)
+            )
+        stage = "storage"
         store.usage(job["id"], settings.model, usage)
+        stage = "validation"
         proposal, issues = validator(result, current, source, catalog)
+        stage = "storage"
         model = settings.model
         late = store.is_late(job)
         if issues and settings.fallback and settings.fallback != model:
             try:
+                started = time.monotonic()
                 other, usage = extract(
                     client,
                     settings,
@@ -77,6 +96,13 @@ def process_one(
                     provider=provider,
                     task=task,
                 )
+                if telemetry:
+                    telemetry.event(
+                        "provider_ok",
+                        job=job["id"],
+                        fallback=True,
+                        seconds=round(time.monotonic() - started, 3),
+                    )
                 store.usage(job["id"], settings.fallback, usage)
                 other_proposal, other_issues = validator(
                     other, current, source, catalog
@@ -93,6 +119,10 @@ def process_one(
                 log.warning(
                     "Job %s fallback failed (%s)", job["id"], type(exc).__name__
                 )
+                if telemetry:
+                    telemetry.event(
+                        "fallback_error", job=job["id"], code=failure_code(exc)
+                    )
                 issues.append(
                     "Modelo alternativo no disponible; comprobar propuesta principal"
                 )
@@ -118,9 +148,29 @@ def process_one(
             result.intent == "non_order",
             settings.auto_accept,
         )
+        if telemetry:
+            state = "review"
+            if settings.auto_accept and not issues:
+                if result.intent == "non_order":
+                    state = "ignored"
+                elif proposal is not None:
+                    state = "applied"
+            telemetry.event("job_finished", job=job["id"], state=state)
     except Exception as exc:
         # Do not log exception bodies: providers can echo personal data or credentials.
         log.warning("Job %s failed (%s)", job["id"], type(exc).__name__)
+        if telemetry:
+            if stage == "provider":
+                telemetry.event(
+                    "provider_error", job=job["id"], code=failure_code(exc)
+                )
+            telemetry.event(
+                "job_failed",
+                job=job["id"],
+                attempt=job["attempts"],
+                stage=stage,
+                code=failure_code(exc),
+            )
         store.fail(
             job, f"Error de procesamiento: {type(exc).__name__}", settings.max_attempts
         )
@@ -134,6 +184,7 @@ def run_worker(
     stop: threading.Event,
     *,
     provider: Provider | None = None,
+    telemetry: Telemetry | None = None,
     task: Callable[
         [list[dict], Order | None, Catalog], StructuredRequest
     ] = build_request,
@@ -144,18 +195,36 @@ def run_worker(
     with httpx.Client(
         timeout=httpx.Timeout(35, connect=10), follow_redirects=False
     ) as client:
-        while not stop.is_set():
-            try:
-                if not process_one(
-                    store,
-                    settings,
-                    catalog,
-                    client,
-                    provider=provider,
-                    task=task,
-                    validator=validator,
-                ):
-                    stop.wait(settings.worker_interval)
-            except Exception as exc:
-                log.error("Worker error (%s)", type(exc).__name__)
-                stop.wait(5)
+        recover = False
+        try:
+            while not stop.is_set():
+                try:
+                    if recover:
+                        store.recover()
+                        recover = False
+                        if telemetry:
+                            telemetry.event("worker_recovered")
+                    if telemetry:
+                        telemetry.tick("idle")
+                    if not process_one(
+                        store,
+                        settings,
+                        catalog,
+                        client,
+                        provider=provider,
+                        telemetry=telemetry,
+                        task=task,
+                        validator=validator,
+                    ):
+                        stop.wait(settings.worker_interval)
+                except Exception as exc:
+                    log.error("Worker error (%s)", type(exc).__name__)
+                    recover = True
+                    if telemetry:
+                        telemetry.tick("degraded")
+                        telemetry.event("worker_error", code=failure_code(exc))
+                    stop.wait(5)
+        finally:
+            if telemetry:
+                telemetry.tick("stopped")
+                telemetry.event("worker_stopped")

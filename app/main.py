@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import (
     HTMLResponse,
+    JSONResponse,
     PlainTextResponse,
     RedirectResponse,
     Response,
@@ -30,6 +31,8 @@ from starlette.datastructures import FormData
 from app.domain import Catalog, Extraction, Line, Order, check_order
 from app.excel import read_catalog, read_mapping
 from app.meta import valid_signature
+from app.observability import Telemetry, failure_code
+from app.operator_api import operator_router
 from app.order_task import build_request, validate_result
 from app.outputs import ExcelOutput, JsonOutput, Output
 from app.providers import Provider, StructuredRequest
@@ -84,16 +87,24 @@ def create_app(
     }
     store = Store(s.data / "orders.sqlite3")
     stop = threading.Event()
+    telemetry = Telemetry()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if start_worker:
             store.recover()
             stop.clear()
+            telemetry.tick("starting")
+            telemetry.event("worker_started")
             thread = threading.Thread(
                 target=run_worker,
                 args=(store, s, catalog, stop),
-                kwargs={"provider": provider, "task": task, "validator": validator},
+                kwargs={
+                    "provider": provider,
+                    "telemetry": telemetry,
+                    "task": task,
+                    "validator": validator,
+                },
                 daemon=True,
             )
             thread.start()
@@ -106,6 +117,7 @@ def create_app(
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
+    app.state.telemetry = telemetry
     auth = HTTPBasic()
 
     def operator(credentials: Annotated[HTTPBasicCredentials, Depends(auth)]) -> str:
@@ -157,7 +169,24 @@ def create_app(
 
     @app.middleware("http")
     async def headers(request: Request, call_next: Any) -> Response:
-        response = await call_next(request)
+        request_id = uuid4().hex
+        started = time.monotonic()
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            telemetry.event("http_error", request_id=request_id, code=failure_code(exc))
+            response = JSONResponse({"detail": "Internal service error"}, status_code=500)
+        route = request.scope.get("route")
+        path = getattr(route, "path", "unmatched")
+        if path not in {"/health", "/ready", "/status", "/api/v1/status"} or response.status_code >= 400:
+            telemetry.event(
+                "http_request",
+                request_id=request_id,
+                route=path,
+                status=response.status_code,
+                milliseconds=round((time.monotonic() - started) * 1000, 1),
+            )
+        response.headers["X-Request-ID"] = request_id
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -168,10 +197,43 @@ def create_app(
         )
         return response
 
+    def operational_status() -> dict:
+        result = telemetry.snapshot()
+        try:
+            result["queue"] = store.operational_counts()
+            result["database"] = "ok"
+        except Exception:
+            result["queue"] = None
+            result["database"] = "unavailable"
+        result["ready"] = result["database"] == "ok" and result["worker_ready"]
+        return result
+
     @app.get("/health")
-    def health() -> dict:
-        store.list_rows("SELECT 1")
-        return {"status": "ok"}
+    def health() -> Response:
+        try:
+            store.list_rows("SELECT 1")
+        except Exception:
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "ok"})
+
+    @app.get("/ready")
+    def ready() -> Response:
+        try:
+            store.list_rows("SELECT 1")
+            ok = telemetry.snapshot()["worker_ready"]
+        except Exception:
+            ok = False
+        return JSONResponse(
+            {"status": "ready" if ok else "unavailable"},
+            status_code=200 if ok else 503,
+        )
+
+    @app.get("/status", response_class=HTMLResponse)
+    def status_page(actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
+        status = operational_status()
+        return page("status.html", "Estado del sistema", status=status)
+
+    app.include_router(operator_router(s, store, catalog, output, operational_status))
 
     @app.get("/webhook")
     def verify(request: Request) -> PlainTextResponse:
@@ -207,7 +269,8 @@ def create_app(
             ]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(400, "Invalid webhook payload") from None
-        await run_in_threadpool(store.ingest, messages)
+        accepted = await run_in_threadpool(store.ingest, messages)
+        telemetry.event("ingest", received=len(messages), accepted=accepted)
         return {"status": "ok"}
 
     @app.post("/ingest/{name}")
@@ -228,7 +291,8 @@ def create_app(
             messages = source.messages(json.loads(body))
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(400, "Invalid source payload") from None
-        await run_in_threadpool(store.ingest, messages)
+        accepted = await run_in_threadpool(store.ingest, messages)
+        telemetry.event("ingest", received=len(messages), accepted=accepted)
         return {"status": "ok"}
 
     @app.get("/", response_class=HTMLResponse)

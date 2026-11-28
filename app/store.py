@@ -355,6 +355,41 @@ class Store:
         with self.tx() as db:
             return [dict(row) for row in db.execute(sql, args)]
 
+    def operational_counts(self) -> dict:
+        with self.tx() as db:
+            states = {
+                row["state"]: row["n"]
+                for row in db.execute(
+                    "SELECT state, COUNT(*) AS n FROM jobs GROUP BY state"
+                )
+            }
+            inbox = db.execute(
+                "SELECT COUNT(*) AS n, MIN(received) AS oldest FROM messages WHERE job_id IS NULL"
+            ).fetchone()
+            oldest = db.execute(
+                """SELECT MIN(created) FROM jobs
+                WHERE state IN ('queued','processing','review')"""
+            ).fetchone()[0]
+            retries = db.execute(
+                "SELECT COUNT(*) FROM jobs WHERE state='queued' AND attempts>0"
+            ).fetchone()[0]
+            now = time.time()
+            return {
+                "jobs": states,
+                "pending_messages": inbox["n"],
+                "oldest_pending_seconds": (
+                    max(0, round(now - inbox["oldest"])) if inbox["oldest"] else None
+                ),
+                "oldest_unresolved_job_seconds": (
+                    max(0, round(now - oldest)) if oldest else None
+                ),
+                "retry_waiting": retries,
+                "last_message_received_at": db.execute(
+                    "SELECT MAX(received) FROM messages"
+                ).fetchone()[0],
+                "last_usage_at": db.execute("SELECT MAX(ts) FROM usage").fetchone()[0],
+            }
+
     def export_rows(self, delivery: str | None) -> list[dict]:
         with self.tx() as db:
             pending = db.execute("""

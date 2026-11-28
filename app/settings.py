@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from dotenv import load_dotenv
+
 from app.sources import source_configs
 
 
@@ -38,9 +40,16 @@ class Settings:
     max_attempts: int = 3
     worker_interval: float = 2.0
     timezone: str = "Europe/Madrid"
+    site_api_token: str = field(default="", repr=False)
+    site_api_allow_orders: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
+        env_file = Path(os.environ.get("MEP_ENV_FILE", ".env"))
+        if "MEP_ENV_FILE" in os.environ and not env_file.is_file():
+            raise ValueError("Configured MEP_ENV_FILE does not exist.")
+        if env_file.is_file():
+            load_dotenv(env_file, override=False, interpolate=False)
         e = os.environ
         return cls(
             data=Path(e.get("DATA_DIR", "data")),
@@ -66,6 +75,8 @@ class Settings:
             debounce=int(e.get("DEBOUNCE_SECONDS", "45")),
             max_wait=int(e.get("MAX_WAIT_SECONDS", "180")),
             timezone=e.get("TIMEZONE", "Europe/Madrid"),
+            site_api_token=e.get("SITE_API_TOKEN", ""),
+            site_api_allow_orders=e.get("SITE_API_ALLOW_ORDERS", "0") == "1",
         )
 
     def validate(self, *, custom_provider: bool = False) -> None:
@@ -80,6 +91,22 @@ class Settings:
             raise ValueError(
                 "Set ADMIN_PASSWORD (16+ characters) and CSRF_SECRET (32+ characters)."
             )
+        if self.site_api_token and (
+            len(self.site_api_token) < 32
+            or not self.site_api_token.isascii()
+            or any(c.isspace() for c in self.site_api_token)
+            or self.site_api_token in {
+                self.admin_password,
+                self.csrf_secret,
+                self.meta_secret,
+                self.meta_verify,
+                self.api_key,
+                self.ai_api_key,
+            }
+        ):
+            raise ValueError("Set an independent SITE_API_TOKEN (32+ ASCII characters).")
+        if self.site_api_allow_orders and not self.site_api_token:
+            raise ValueError("Order API requires SITE_API_TOKEN.")
         phones = source_configs(self.whatsapp_sources)
         bridges = source_configs(self.json_sources)
         if set(phones) & set(bridges) or "whatsapp" in phones or "whatsapp" in bridges:

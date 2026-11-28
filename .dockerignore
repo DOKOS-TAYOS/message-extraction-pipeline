@@ -23,3 +23,5 @@ pedidos.json
 *.db-*
 dependency-inventory.json
 resolved-versions.txt
+logs
+*.log.*

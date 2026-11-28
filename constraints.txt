@@ -55,6 +55,8 @@ pydantic==2.13.5
     #   fastapi
 pydantic-core==2.46.5
     # via pydantic
+python-dotenv==1.2.4
+    # via -r requirements.txt
 pygments==2.21.0
     # via pytest
 pytest==9.0.3

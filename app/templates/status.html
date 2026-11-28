@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<section>
+  <h2>Disponibilidad</h2>
+  <p><b>{{ 'Disponible' if status.ready else 'Degradado / no preparado' }}</b></p>
+  <table>
+    <tr><th>Base de datos</th><td>{{ status.database }}</td></tr>
+    <tr><th>Worker</th><td>{{ status.worker }} · último pulso: {{ status.heartbeat_age_seconds }} s</td></tr>
+    <tr><th>IA (última observación)</th><td>{{ status.provider }}</td></tr>
+    <tr><th>Tiempo activo</th><td>{{ status.uptime_seconds }} s</td></tr>
+  </table>
+  <small>No se realizan llamadas de prueba de pago. El estado de IA es desconocido hasta observar una llamada.</small>
+</section>
+{% if status.queue %}
+<section>
+  <h2>Cola persistente</h2>
+  <p>Mensajes pendientes: {{ status.queue.pending_messages }} · Reintentos pendientes: {{ status.queue.retry_waiting }}</p>
+  <p>Antigüedad del mensaje más antiguo: {{ status.queue.oldest_pending_seconds }} s · trabajo no resuelto: {{ status.queue.oldest_unresolved_job_seconds }} s</p>
+  {% for key, value in status.queue.jobs.items() %}<p>{{ key }}: {{ value }}</p>{% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>Eventos recientes (desde el último arranque)</h2>
+  <div class="scroll"><table>
+    <tr><th>Tiempo UTC (Unix)</th><th>Evento</th><th>Detalle operativo</th></tr>
+    {% for event in status.recent|reverse %}
+    <tr><td>{{ event.ts }}</td><td>{{ event.event }}</td><td><small>{% for key,value in event.items() if key not in ['ts','event'] %}{{ key }}={{ value }} · {% endfor %}</small></td></tr>
+    {% else %}<tr><td colspan="3">Todavía no hay eventos.</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endblock %}

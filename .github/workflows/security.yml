@@ -62,7 +62,8 @@ jobs:
             local name=$1 image=$2 report="$RUNNER_TEMP/$1.json"
             "$trivy" image --skip-db-update --no-progress --image-src docker \
               --scanners vuln,license --list-all-pkgs --format json --output "$report" "$image"
-            "$trivy" convert --format cyclonedx --output "$RUNNER_TEMP/sboms/$name.cdx.json" "$report"
+            "$trivy" convert --format cyclonedx "$report" |
+              jq 'del(.vulnerabilities)' > "$RUNNER_TEMP/sboms/$name.cdx.json"
             echo "$name vulnerability counts"
             jq '[.Results[].Vulnerabilities[]?] | group_by(.Severity) | map({severity: .[0].Severity, records: length})' "$report"
           }

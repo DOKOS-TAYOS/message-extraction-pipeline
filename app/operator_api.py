@@ -85,9 +85,16 @@ def operator_router(
 
     @router.get("/reviews", dependencies=[Depends(orders_allowed)])
     def api_reviews() -> list[dict]:
-        return store.list_rows(
-            "SELECT id,attempts,created FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
+        rows = store.list_rows(
+            "SELECT * FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
         )
+        return [
+            {
+                **{key: row[key] for key in ("id", "attempts", "created", "context_job", "review_revision")},
+                "gate": store.review_gate(row),
+            }
+            for row in rows
+        ]
 
     @router.get("/reviews/{jid}", dependencies=[Depends(orders_allowed)])
     def api_review(jid: int) -> dict:
@@ -101,6 +108,9 @@ def operator_router(
         source, customer = identity(job["customer"])
         return {
             "id": jid,
+            "gate": store.review_gate(job),
+            "context_job": job["context_job"],
+            "review_revision": job["review_revision"],
             "source": source,
             "customer": customer,
             "messages": [{"text": m["text"], "ts": m["ts"]} for m in messages],
@@ -123,10 +133,13 @@ def operator_router(
                 raise HTTPException(413)
         try:
             data = json.loads(body)
-            if not isinstance(data, dict) or not set(data) <= {"action", "order"}:
+            if not isinstance(data, dict) or not set(data) <= {"action", "order", "revision"}:
                 raise ValueError("Invalid action")
             action = data.get("action")
-            if action == "ignore" and data.get("order") is None:
+            revision = data.get("revision")
+            if revision is not None and (type(revision) is not int or revision < 0):
+                raise ValueError("Invalid revision")
+            if action in ("ignore", "reprocess") and data.get("order") is None:
                 order = None
             elif action == "cancel" and data.get("order") is None:
                 order = Order(lines=[], delivery_date=None)
@@ -139,7 +152,10 @@ def operator_router(
         except (ValueError, TypeError):
             raise HTTPException(400, "Invalid review action or order") from None
         try:
-            await run_in_threadpool(store.resolve, jid, order, "site", action == "new")
+            if action == "reprocess":
+                await run_in_threadpool(store.reprocess, jid, revision, "site")
+            else:
+                await run_in_threadpool(store.resolve, jid, order, "site", action == "new", revision)
         except ValueError:
             raise HTTPException(409, "Review no longer applicable") from None
         return {"status": "ok"}

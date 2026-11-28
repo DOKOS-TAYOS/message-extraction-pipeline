@@ -162,7 +162,7 @@ def test_uncertain_proposals(setup, product, qty, unit, evidence):
     assert issues
 
 
-def test_review_blocks_following_messages_and_export(setup):
+def test_review_does_not_block_inference_but_blocks_export(setup):
     s, c, db = setup
     text = "Ponme 3 kg de tomte pera"
     ingest(db, "m1", text)
@@ -170,7 +170,10 @@ def test_review_blocks_following_messages_and_export(setup):
         process_one(db, s, c, client)
     assert state(db) == "review"
     ingest(db, "m2", "gracias")
-    assert db.claim(0, 0, 30) is None
+    second = db.claim(0, 0, 30)
+    assert second["context_job"] == 1
+    db.finish(second, None, [], "", True, True)
+    assert db.review_gate(second)["state"] == "blocked"
     with pytest.raises(ValueError):
         db.export_rows(None)
     db.resolve(
@@ -178,7 +181,8 @@ def test_review_blocks_following_messages_and_export(setup):
         Order(lines=[Line(sku="P001", quantity="3", unit="kg")], delivery_date=None),
         "operator",
     )
-    assert db.claim(0, 0, 30) is not None
+    assert db.claim(0, 0, 30) is None
+    assert db.list_rows("SELECT state FROM jobs WHERE id=2")[0]["state"] == "review"
 
 
 def test_non_order_and_cancel(setup):

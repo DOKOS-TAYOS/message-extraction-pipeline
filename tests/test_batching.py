@@ -1,0 +1,83 @@
+"""Receipt-time grouping and transactional provisional-context checks."""
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from app.domain import Line, Order
+from app.store import Store
+
+
+def order(quantity: str) -> Order:
+    return Order(
+        lines=[Line(sku="P002", quantity=quantity, unit="kg")], delivery_date=None
+    )
+
+
+def message(store: Store, mid: str, received: float, customer: str = "a") -> None:
+    store.ingest([(mid, customer, mid, 1000)])
+    with store.tx(True) as db:
+        db.execute("UPDATE messages SET received=? WHERE id=?", (received, mid))
+
+
+def test_gap_even_with_backlog(tmp_path: Path) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    for mid, received in (("one", 100), ("two", 103), ("three", 108), ("four", 110)):
+        message(store, mid, received)
+    first = store.claim(5, 60, 30)
+    assert len(store.context(first)[1]) == 2
+    store.finish(first, order("2"), [], "", False, False)
+    second = store.claim(5, 60, 30)
+    assert len(store.context(second)[1]) == 2
+    assert second["context_job"] == first["id"]
+    assert store.context(second)[0] == order("2")
+    store.finish(second, order("5"), [], "", False, True)
+    assert store.review_gate(second)["state"] == "blocked"
+    with pytest.raises(ValueError):
+        store.resolve(second["id"], order("5"), "operator")
+    store.resolve(first["id"], order("2"), "operator")
+    assert store.review_gate(second)["state"] == "ready"
+    store.resolve(second["id"], order("5"), "operator")
+    assert store.export_rows(None)[0]["version"] == 2
+
+
+@pytest.mark.parametrize("ignore", [False, True])
+def test_changed_predecessor_requires_reprocessing(tmp_path: Path, ignore: bool) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    message(store, "one", 100)
+    first = store.claim(5, 60, 30)
+    store.finish(first, order("2"), [], "", False, False)
+    message(store, "two", 110)
+    second = store.claim(5, 60, 30)
+    store.finish(second, order("5"), [], "", False, False)
+    store.resolve(first["id"], None if ignore else order("3"), "operator")
+    assert store.review_gate(second)["state"] == "stale"
+    with pytest.raises(ValueError):
+        store.resolve(second["id"], order("5"), "operator")
+    store.reprocess(second["id"], 0, "operator")
+    resumed = Store(store.path)
+    job = resumed.claim(5, 60, 30)
+    assert job["id"] == second["id"] and job["review_revision"] == 1
+    assert resumed.context(job)[0] == (None if ignore else order("3"))
+    resumed.finish(job, order("6"), [], "", False, False)
+    with pytest.raises(ValueError):
+        resumed.resolve(job["id"], order("5"), "operator", revision=0)
+    resumed.resolve(job["id"], order("6"), "operator", revision=1)
+    assert len(resumed.export_rows(None)) == 1
+
+
+def test_old_schema_migration(tmp_path: Path) -> None:
+    path = tmp_path / "db.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            """CREATE TABLE jobs(id INTEGER PRIMARY KEY, customer TEXT NOT NULL,
+            state TEXT NOT NULL, attempts INTEGER DEFAULT 0, next_attempt REAL DEFAULT 0,
+            base_order INTEGER, base_version INTEGER, proposed TEXT, issues TEXT,
+            result TEXT, created REAL NOT NULL, finished REAL)"""
+        )
+        db.execute("INSERT INTO jobs(customer,state,created) VALUES('a','review',100)")
+    store = Store(path)
+    job = store.list_rows("SELECT * FROM jobs")[0]
+    assert job["review_revision"] == 0 and job["base_snapshot"] is None
+    assert store.review_gate(job)["state"] == "ready"

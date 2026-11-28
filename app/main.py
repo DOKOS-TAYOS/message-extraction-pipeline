@@ -399,10 +399,11 @@ def create_app(
     @app.get("/reviews", response_class=HTMLResponse)
     def reviews(actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
         rows = store.list_rows(
-            "SELECT id,customer,issues FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
+            "SELECT * FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
         )
         for row in rows:
             row["issues"] = json.loads(row["issues"] or "[]")
+            row["gate"] = store.review_gate(row)
             row["source"], row["customer"] = identity(row["customer"])
         return page("reviews.html", "Revisión de pedidos", reviews=rows)
 
@@ -428,6 +429,9 @@ def create_app(
             "detail.html",
             f"Revisión #{jid}",
             jid=jid,
+            gate=store.review_gate(job),
+            revision=job['review_revision'],
+            context_job=job['context_job'],
             customer=identity(job["customer"])[1],
             source=identity(job["customer"])[0],
             messages=messages,
@@ -446,11 +450,14 @@ def create_app(
         f = await form(request, actor)
         action = f.get("action")
         try:
-            if action == "ignore":
-                await run_in_threadpool(store.resolve, jid, None, actor)
+            revision = int(f["revision"]) if "revision" in f else None
+            if action == "reprocess":
+                await run_in_threadpool(store.reprocess, jid, revision, actor)
+            elif action == "ignore":
+                await run_in_threadpool(store.resolve, jid, None, actor, False, revision)
             elif action == "cancel":
                 await run_in_threadpool(
-                    store.resolve, jid, Order(lines=[], delivery_date=None), actor
+                    store.resolve, jid, Order(lines=[], delivery_date=None), actor, False, revision
                 )
             elif action in {"apply", "new"}:
                 lines = []
@@ -468,7 +475,7 @@ def create_app(
                     Order(lines=lines, delivery_date=f.get("delivery") or None), catalog
                 )
                 await run_in_threadpool(
-                    store.resolve, jid, order, actor, action == "new"
+                    store.resolve, jid, order, actor, action == "new", revision
                 )
             else:
                 raise ValueError("Acción desconocida")

@@ -2,6 +2,8 @@
 {% block content %}
 <section>
   <div class="row"><b>Cliente: {{ customer }} ({{ source }})</b><a href="/flow?job={{ jid }}">Ver traza del lote</a></div>
+  {% if context_job %}<p class="notice">Contexto provisional del <a href="/flow?job={{ context_job }}">lote #{{ context_job }}</a>.</p>{% endif %}
+  {% if gate.state == 'blocked' %}<p class="notice">Resuelve primero <a href="/reviews/{{ gate.earlier_job }}">el lote #{{ gate.earlier_job }}</a>.</p>{% elif gate.state == 'stale' %}<p class="notice">Contexto desactualizado. Reprocesa antes de guardar.</p>{% endif %}
   <h2>Mensajes</h2>
   {% for m in messages %}<small>{{ m.date }}</small><pre>{{ m.text }}</pre>{% endfor %}
   <h2>Incidencias</h2>
@@ -15,6 +17,7 @@
   <p>Compruebe todos los mensajes. Vacíe producto y cantidad para eliminar una línea. El botón ignorar no modifica el pedido anterior.</p>
   <form method="post" action="/reviews/{{ jid }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
     <label>Entrega <input type="date" name="delivery" value="{{ proposal.delivery_date or '' }}"></label>
     <div class="scroll"><table><tr><th>Producto</th><th>Cantidad (unidad del catálogo)</th></tr>
       {% for line in lines %}
@@ -24,8 +27,10 @@
       </select></td><td><input name="qty" inputmode="decimal" aria-label="Cantidad {{ loop.index }}" value="{{ line.quantity if line else '' }}"></td></tr>
       {% endfor %}
     </table></div>
-    <p><button name="action" value="apply">Guardar pedido</button><button class="secondary" name="action" value="ignore">Ignorar mensajes</button>
-      {% if current %}<button class="secondary" name="action" value="cancel">Cancelar pedido completo</button><button class="secondary" name="action" value="new">Cerrar anterior y crear otro</button>{% endif %}</p>
+    <p>{% if gate.state == 'ready' %}<button name="action" value="apply">Guardar pedido</button>
+      {% if current %}<button class="secondary" name="action" value="cancel">Cancelar pedido completo</button><button class="secondary" name="action" value="new">Cerrar anterior y crear otro</button>{% endif %}{% endif %}
+      {% if gate.state != 'blocked' %}<button class="secondary" name="action" value="ignore">Ignorar mensajes</button>{% endif %}
+      {% if gate.state == 'stale' %}<button name="action" value="reprocess" title="Genera otra llamada al modelo">Reprocesar (nueva llamada)</button>{% endif %}</p>
   </form>
 </section>
 {% endblock %}

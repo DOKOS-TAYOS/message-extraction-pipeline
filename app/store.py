@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     next_attempt REAL NOT NULL DEFAULT 0,
     base_order INTEGER,
     base_version INTEGER,
+    base_snapshot TEXT,
+    context_job INTEGER,
+    review_revision INTEGER NOT NULL DEFAULT 0,
     proposed TEXT,
     issues TEXT,
     result TEXT,
@@ -82,6 +85,16 @@ class Store:
         try:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            # Additive migration; existing pending reviews retain their version checks.
+            columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
+            for name, definition in (
+                ("base_snapshot", "TEXT"),
+                ("context_job", "INTEGER"),
+                ("review_revision", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
+            db.commit()
         finally:
             db.close()
 
@@ -124,54 +137,104 @@ class Store:
             "base_version"
         ] == (current["version"] if current else None)
 
+    @staticmethod
+    def _snapshot(value: str | None) -> str:
+        if value:
+            order = Order.model_validate_json(value)
+            if order.lines:
+                return order.model_dump_json()
+        return "null"
+
+    @classmethod
+    def _capture(cls, db: sqlite3.Connection, jid: int, customer: str) -> None:
+        current = cls._open_order(db, customer)
+        previous = db.execute(
+            """SELECT id,proposed FROM jobs WHERE customer=? AND id<?
+            AND state='review' ORDER BY id DESC LIMIT 1""",
+            (customer, jid),
+        ).fetchone()
+        snapshot = current["snapshot"] if current else None
+        if previous and previous["proposed"] is not None:
+            snapshot = previous["proposed"]
+        db.execute(
+            """UPDATE jobs SET base_order=?,base_version=?,base_snapshot=?,context_job=?
+            WHERE id=?""",
+            (
+                current["id"] if current else None,
+                current["version"] if current else None,
+                cls._snapshot(snapshot),
+                previous["id"] if previous else None,
+                jid,
+            ),
+        )
+
+    @staticmethod
+    def _next_batch(
+        db: sqlite3.Connection, now: float, debounce: int, max_wait: int, limit: int
+    ) -> tuple[str, list[str]] | None:
+        # A review does not block inference. A pending retry still preserves
+        # processing order for that contact, but not for other contacts.
+        customers = db.execute(
+            """SELECT customer FROM messages m WHERE job_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.customer=m.customer
+            AND j.state IN ('queued','processing'))
+            GROUP BY customer ORDER BY MIN(received),customer"""
+        )
+        for row in customers:
+            customer = row["customer"]
+            messages = db.execute(
+                """SELECT id,received FROM messages WHERE customer=? AND job_id IS NULL
+                ORDER BY received,id LIMIT ?""",
+                (customer, limit),
+            ).fetchall()
+            first = last = messages[0]["received"]
+            ids = []
+            for message in messages:
+                received = message["received"]
+                if ids and (
+                    (debounce > 0 and received - last >= debounce)
+                    or (max_wait > 0 and received - first >= max_wait)
+                ):
+                    break
+                ids.append(message["id"])
+                last = received
+            if (
+                len(ids) < len(messages)
+                or len(ids) == limit
+                or now - last >= debounce
+                or now - first >= max_wait
+            ):
+                return customer, ids
+        return None
+
     def claim(self, debounce: int, max_wait: int, max_messages: int) -> dict | None:
         now = time.time()
         with self.tx(True) as db:
             job = db.execute(
-                "SELECT * FROM jobs WHERE state='queued' AND next_attempt<=? ORDER BY id LIMIT 1",
+                """SELECT * FROM jobs j WHERE state='queued' AND next_attempt<=?
+                AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.customer=j.customer
+                AND p.id<j.id AND p.state IN ('queued','processing'))
+                ORDER BY id LIMIT 1""",
                 (now,),
             ).fetchone()
             if job:
                 jid = job["id"]
+                # Reprocessing explicitly clears the captured context.
+                if job["base_snapshot"] is None and job["review_revision"]:
+                    self._capture(db, jid, job["customer"])
             else:
-                # A customer can have only one unresolved batch; review blocks only that customer.
-                row = db.execute(
-                    """
-                    SELECT customer FROM messages m
-                    WHERE job_id IS NULL AND NOT EXISTS (
-                        SELECT 1 FROM jobs j WHERE j.customer=m.customer
-                        AND j.state IN ('queued','processing','review')
-                    )
-                    GROUP BY customer
-                    HAVING MAX(received)<=? OR MIN(received)<=?
-                    ORDER BY MIN(received) LIMIT 1
-                """,
-                    (now - debounce, now - max_wait),
-                ).fetchone()
-                if not row:
+                batch = self._next_batch(db, now, debounce, max_wait, max_messages)
+                if batch is None:
                     return None
-                customer = row["customer"]
-                current = self._open_order(db, customer)
+                customer, ids = batch
                 jid = db.execute(
-                    """
-                    INSERT INTO jobs(customer, state, base_order, base_version, created)
-                    VALUES(?,'queued',?,?,?)
-                """,
-                    (
-                        customer,
-                        current["id"] if current else None,
-                        current["version"] if current else None,
-                        now,
-                    ),
+                    "INSERT INTO jobs(customer,state,created) VALUES(?,'queued',?)",
+                    (customer, now),
                 ).lastrowid
-                db.execute(
-                    """
-                    UPDATE messages SET job_id=? WHERE id IN (
-                        SELECT id FROM messages WHERE customer=? AND job_id IS NULL
-                        ORDER BY ts, received, id LIMIT ?
-                    )
-                """,
-                    (jid, customer, max_messages),
+                self._capture(db, jid, customer)
+                db.executemany(
+                    "UPDATE messages SET job_id=? WHERE id=?",
+                    ((jid, mid) for mid in ids),
                 )
             db.execute(
                 "UPDATE jobs SET state='processing', attempts=attempts+1 WHERE id=?",
@@ -181,16 +244,74 @@ class Store:
 
     def context(self, job: dict) -> tuple[Order | None, list[dict]]:
         with self.tx() as db:
-            record = db.execute(
-                "SELECT * FROM orders WHERE id=?", (job["base_order"],)
-            ).fetchone()
+            snapshot = job.get("base_snapshot")
+            if snapshot is None:
+                record = db.execute(
+                    "SELECT snapshot FROM orders WHERE id=?", (job["base_order"],)
+                ).fetchone()
+                snapshot = record["snapshot"] if record else "null"
             rows = db.execute(
                 "SELECT id, text, ts FROM messages WHERE job_id=? ORDER BY ts, received, id",
                 (job["id"],),
             ).fetchall()
-            return Order.model_validate_json(record["snapshot"]) if record else None, [
-                dict(row) for row in rows
-            ]
+            current = Order.model_validate_json(snapshot) if snapshot != "null" else None
+            return current, [dict(row) for row in rows]
+
+    @classmethod
+    def _review_gate(cls, db: sqlite3.Connection, job: dict) -> dict:
+        earlier = db.execute(
+            """SELECT id FROM jobs WHERE customer=? AND id<?
+            AND state IN ('queued','processing','review') ORDER BY id LIMIT 1""",
+            (job["customer"], job["id"]),
+        ).fetchone()
+        if earlier:
+            return {"state": "blocked", "earlier_job": earlier["id"]}
+        current = cls._open_order(db, job["customer"])
+        predecessor = job.get("context_job")
+        if predecessor is not None:
+            previous = db.execute(
+                "SELECT state FROM jobs WHERE id=?", (predecessor,)
+            ).fetchone()
+            actual = cls._snapshot(current["snapshot"] if current else None)
+            if (
+                previous is None
+                or previous["state"] != "applied"
+                or actual != job["base_snapshot"]
+            ):
+                return {"state": "stale", "earlier_job": predecessor}
+        elif not cls._same_base(job, current):
+            return {"state": "stale", "earlier_job": None}
+        return {"state": "ready", "earlier_job": None}
+
+    def review_gate(self, job: dict) -> dict:
+        with self.tx() as db:
+            return self._review_gate(db, job)
+
+    def reprocess(self, jid: int, revision: int | None, actor: str) -> None:
+        with self.tx(True) as db:
+            row = db.execute(
+                "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
+            ).fetchone()
+            if not row:
+                raise ValueError("La revisión ya no está pendiente.")
+            job = dict(row)
+            self._check_revision(job, revision)
+            if self._review_gate(db, job)["state"] == "blocked":
+                raise ValueError("Resuelve primero el lote anterior.")
+            db.execute(
+                """UPDATE jobs SET state='queued',next_attempt=0,base_snapshot=NULL,
+                context_job=NULL,proposed=NULL,issues=NULL,result=NULL,
+                review_revision=review_revision+1 WHERE id=?""",
+                (jid,),
+            )
+            self._audit(db, jid, None, "reprocess", actor, "")
+
+    @staticmethod
+    def _check_revision(job: dict, revision: int | None) -> None:
+        if revision != job["review_revision"] and (
+            revision is not None or job["review_revision"] != 0
+        ):
+            raise ValueError("La revisión ha cambiado; vuelve a abrirla.")
 
     def is_late(self, job: dict) -> bool:
         with self.tx() as db:
@@ -305,6 +426,13 @@ class Store:
             )
             if updated.rowcount != 1:
                 raise ValueError("Job is no longer being processed by this attempt.")
+            # A provisional context always requires human review, even if the
+            # predecessor was approved while inference was running.
+            auto = (
+                auto
+                and job.get("context_job") is None
+                and self._review_gate(db, job)["state"] == "ready"
+            )
             if auto and not issues and non_order:
                 self._ignore(db, job["id"], "system", "non_order")
             elif auto and not issues and proposal:
@@ -313,7 +441,12 @@ class Store:
                 db.execute("UPDATE jobs SET state='review' WHERE id=?", (job["id"],))
 
     def resolve(
-        self, jid: int, order: Order | None, actor: str, new_order: bool = False
+        self,
+        jid: int,
+        order: Order | None,
+        actor: str,
+        new_order: bool = False,
+        revision: int | None = None,
     ) -> None:
         with self.tx(True) as db:
             row = db.execute(
@@ -321,10 +454,22 @@ class Store:
             ).fetchone()
             if not row:
                 raise ValueError("Review is no longer pending.")
+            job = dict(row)
+            self._check_revision(job, revision)
+            gate = self._review_gate(db, job)
+            if gate["state"] == "blocked":
+                raise ValueError("Resuelve primero el lote anterior.")
             if order is None:
                 self._ignore(db, jid, actor, "manual")
                 return
-            job = dict(row)
+            if gate["state"] == "stale":
+                raise ValueError("Contexto desactualizado. Reprocesa el lote.")
+            if job["context_job"] is not None:
+                current = self._open_order(db, job["customer"])
+                job.update(
+                    base_order=current["id"] if current else None,
+                    base_version=current["version"] if current else None,
+                )
             if new_order:
                 current = self._open_order(db, job["customer"])
                 if not current or not self._same_base(job, current) or not order.lines:

@@ -3,7 +3,7 @@
 <section>
   <p>Pedidos pendientes (hasta 100).</p>
   {% for r in reviews %}
-  <p><a href="/reviews/{{ r.id }}">#{{ r.id }} · {{ r.customer }} ({{ r.source }})</a> · {{ r.issues | join('; ') or 'Revisión previa' }}</p>
+  <p><a href="/reviews/{{ r.id }}">#{{ r.id }} · {{ r.customer }} ({{ r.source }})</a> · {% if r.gate.state == 'blocked' %}Pendiente de lote #{{ r.gate.earlier_job }}{% elif r.gate.state == 'stale' %}Contexto desactualizado{% else %}{{ r.issues | join('; ') or 'Revisión previa' }}{% endif %}</p>
   {% else %}<p>No hay revisiones pendientes. <a href="/reviews">Actualizar</a></p>{% endfor %}
 </section>
 {% endblock %}

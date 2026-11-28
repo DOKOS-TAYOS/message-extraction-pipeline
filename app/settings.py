@@ -32,8 +32,8 @@ class Settings:
     model: str = "gpt-6-luna"
     fallback: str = ""
     api_base: str = "https://api.openai.com/v1"
-    debounce: int = 45
-    max_wait: int = 180
+    debounce: int = 5
+    max_wait: int = 60
     max_messages: int = 30
     max_chars: int = 18000
     max_output_tokens: int = 2000
@@ -72,8 +72,8 @@ class Settings:
             model=e.get("AI_MODEL") or e.get("OPENAI_MODEL", "gpt-6-luna"),
             fallback=e.get("OPENAI_FALLBACK_MODEL", ""),
             api_base=e.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-            debounce=int(e.get("DEBOUNCE_SECONDS", "45")),
-            max_wait=int(e.get("MAX_WAIT_SECONDS", "180")),
+            debounce=int(e.get("DEBOUNCE_SECONDS", "5")),
+            max_wait=int(e.get("MAX_WAIT_SECONDS", "60")),
             timezone=e.get("TIMEZONE", "Europe/Madrid"),
             site_api_token=e.get("SITE_API_TOKEN", ""),
             site_api_allow_orders=e.get("SITE_API_ALLOW_ORDERS", "0") == "1",

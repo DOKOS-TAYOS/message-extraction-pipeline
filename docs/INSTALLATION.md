@@ -16,13 +16,13 @@ Activate `.venv` with `source .venv/bin/activate` on Linux/macOS or `.venv\Scrip
 
 ```sh
 python -m pip install --upgrade pip
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt -c constraints.txt
 python -m pip check
 python -m pytest -q
 python -m scripts.demo
 ```
 
-Open `http://127.0.0.1:8000` using the random credentials printed by the demo. Enter a synthetic message, wait briefly, open Revisiones, select or correct the product and quantity, save and download. The demo never calls an LLM; it generates synthetic Excel files and stores state in `demo-data/`. Stop with Ctrl+C. Use a fresh demo directory if you want a clean dataset; never delete production data to reset a demo. Windows may need IANA time-zone data if `ZoneInfo('Europe/Madrid')` fails (`python -m pip install tzdata` in the local environment); the Linux server uses its OS time-zone database.
+Open `http://127.0.0.1:8000` using the random credentials printed by the demo. Enter a synthetic message, wait briefly, open Revisiones, select or correct the product and quantity, save and download. The demo never calls an LLM; it generates synthetic Excel files and stores state in `demo-data/`. Stop with Ctrl+C. Use a fresh demo directory if you want a clean dataset; never delete production data to reset a demo. Windows installs the pinned Python time-zone data automatically. The Docker build installs Alpine time-zone data.
 
 ## Optional paid evaluation before deployment
 

@@ -1,0 +1,91 @@
+name: Dependency and image security
+on:
+  push:
+    branches: [main]
+    paths: &security_paths
+      - 'app/**'
+      - 'scripts/**'
+      - 'config/**'
+      - 'Dockerfile'
+      - 'compose.yaml'
+      - 'Caddyfile'
+      - '.dockerignore'
+      - 'requirements*.txt'
+      - 'constraints.txt'
+      - '.github/workflows/security.yml'
+  pull_request:
+    paths: *security_paths
+  schedule:
+    - cron: '27 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Audit resolved Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-dev.txt -c constraints.txt
+          .venv/bin/python -m pip freeze > "$RUNNER_TEMP/resolved.txt"
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/python" -m pip install pip-audit==2.10.1
+          "$RUNNER_TEMP/audit/bin/python" -m pip_audit --no-deps --disable-pip --strict -r "$RUNNER_TEMP/resolved.txt"
+      - name: Install Trivy
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz \
+            -o "$RUNNER_TEMP/trivy.tar.gz"
+          echo "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+      - name: Build, scan and inventory both images
+        run: |
+          mkdir "$RUNNER_TEMP/sboms"
+          docker build --pull -t message-pipeline:audit .
+          caddy=$(docker compose --env-file .env.example config --no-env-resolution --images caddy)
+          docker pull "$caddy"
+          trivy="$RUNNER_TEMP/trivy"
+          "$trivy" image --download-db-only --no-progress --db-repository ghcr.io/aquasecurity/trivy-db:2
+          scan() {
+            local name=$1 image=$2 report="$RUNNER_TEMP/$1.json"
+            "$trivy" image --skip-db-update --no-progress --image-src docker \
+              --scanners vuln,license --list-all-pkgs --format json --output "$report" "$image"
+            "$trivy" convert --format cyclonedx --output "$RUNNER_TEMP/sboms/$name.cdx.json" "$report"
+            echo "$name vulnerability counts"
+            jq '[.Results[].Vulnerabilities[]?] | group_by(.Severity) | map({severity: .[0].Severity, records: length})' "$report"
+          }
+          scan app message-pipeline:audit
+          scan caddy "$caddy"
+      - name: Store software bills of materials
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-sboms
+          path: ${{ runner.temp }}/sboms/*.cdx.json
+          retention-days: 7
+      - name: Enforce container vulnerability policy
+        run: |
+          # Keep reported residuals tied to the reviewed Caddy image.
+          caddy=$(docker compose --env-file .env.example config --no-env-resolution --images caddy)
+          jq -e -s --arg caddy "$caddy" '
+            [to_entries[] | .key as $image |
+             .value.Results[].Vulnerabilities[]? |
+             select(.Severity == "CRITICAL" or .Severity == "HIGH") |
+             select(
+               ($image == 1 and
+                $caddy == "caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0" and
+                ((.VulnerabilityID == "CVE-2026-78661" and .PkgName == "golang.org/x/net" and .InstalledVersion == "v0.60.0") or
+                 (.VulnerabilityID == "CVE-2026-116587" and .PkgName == "github.com/go-jose/go-jose/v3" and .InstalledVersion == "v3.0.5"))) | not)
+            ] | length == 0
+          ' "$RUNNER_TEMP/app.json" "$RUNNER_TEMP/caddy.json"

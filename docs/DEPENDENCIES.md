@@ -23,8 +23,8 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 Clean Python 3.12 installs on Linux and Windows on 2026-11-27 resolved the
 versions below. Excluding pip, both used nine direct dependencies with the dev
 requirements installed. Linux used 19 indirect dependencies and Windows used
-20. The one platform difference was colorama. The table records an observed
-resolution and does not lock future installs.
+20. That baseline included colorama on Windows. The current Windows manifest also pins tzdata 2026.6 (Apache-2.0 with bundled IANA time-zone data). The table records the original audit
+resolution. Current installations use the repository constraints.
 
 | Package | Resolved version | License family |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ In a clean activated virtual environment, install production requirements
 (or requirements-dev.txt to include test dependencies):
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt -c constraints.txt
 python -m pip check
 python -m scripts.dependency_licenses
 python -m pip inspect --local > dependency-inventory.json
@@ -115,3 +115,22 @@ environment against the exact resolved requirements. Scan images separately,
 including the OS and the bundled pip. See the [publication audit](PUBLICATION.md).
 
 Reviewed: 2026-11-27.
+
+## Updating the constraints
+
+Use uv from a tooling environment. Change the direct pins in the requirements
+files when needed, then refresh the universal constraints for Python 3.12 and
+3.13. Prefer a targeted update with --upgrade-package NAME to limit churn.
+
+~~~sh
+uv pip compile --universal --python-version 3.12 requirements-dev.txt -o constraints.txt
+~~~
+
+Install with -c constraints.txt on Windows and Linux. The runtime image uses
+requirements.txt with the same constraints. Review resolved versions, new
+license notices and CI. The constraints pin versions across platforms.
+Each platform may select a different wheel for the same version.
+
+Dependabot tracks the direct Python manifests, Docker references and Actions.
+Review its suggestions and regenerate constraints in any PR that changes the
+resolution. Keep audit and formatting tools outside application requirements.

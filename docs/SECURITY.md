@@ -43,3 +43,26 @@ This review covered user-visible order validation, signed input normalization, c
 | BUG-17 | MEDIUM | Export row settings coerced strings or fractional values to integers. Require actual integer row bounds. |
 
 The 15 added regression cases include 12 failures on the unmodified baseline and three already rejected inputs. All 63 tests passed locally after the corrections. This does not demonstrate model accuracy or cover the entire dependency attack surface. See [VERIFICATION.md](VERIFICATION.md) for the clean-snapshot checks.
+
+## Continuous checks and residual container findings
+
+Pushes and PRs run Python 3.12 and 3.13 on Linux and Windows, Ruff and a redacted
+Gitleaks scan. The dependency and image workflow runs for relevant PRs and
+main changes, weekly and on demand. It audits resolved Python dependencies
+with pip-audit, scans both images with Trivy, and retains only CycloneDX SBOMs.
+
+New high or critical image findings fail CI. Two reviewed high findings remain
+visible in the counts for the current pinned Caddy image:
+
+- CVE-2026-78661 affects the bundled Go HTML parser. The fix is in x/net 0.62.0.
+  The reverse-proxy configuration does not parse HTML. Upgrade when the official
+  Caddy image incorporates the fix. [Go advisory](https://pkg.go.dev/vuln/GO-2026-6860).
+- CVE-2026-116587 affects parsing untrusted RSA keys in go-jose v3. There is no
+  v3 fix. The shipped Caddy configuration accepts no submitted JWKs. Reassess
+  if adding JWT/JWK features and update when the official image drops the
+  affected module. [Upstream advisory](https://github.com/advisories/GHSA-mgcc-cww5-fp2q).
+
+The CI exception applies only to those CVEs, package versions and Caddy digest.
+The pinned official release still contains both modules. Keep the supplied
+reverse-proxy configuration and request body limit, and review applicability
+again before any image release or production deployment.

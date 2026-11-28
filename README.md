@@ -48,7 +48,7 @@ source .venv/bin/activate
 Install, test and launch:
 
 ```sh
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt -c constraints.txt
 python -m pytest -q
 python -m scripts.demo
 ```
@@ -131,4 +131,4 @@ Original code and documentation: [MIT License](LICENSE). Third-party dependencie
 
 This is an independent project, not affiliated with or endorsed by Meta, WhatsApp, Microsoft or OpenAI. Product names identify integrated services; no trademark rights are granted.
 
-See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and [publication checklist](docs/PUBLICATION.md). Production deployment still requires a full dependency/image vulnerability review and applicable privacy checks.
+See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and [publication checklist](docs/PUBLICATION.md). The source-only launch, image redistribution and real-order pilot have separate gates in the publication checklist.

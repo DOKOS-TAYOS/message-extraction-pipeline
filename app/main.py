@@ -1,21 +1,27 @@
 """Single application: Meta webhook, operator panel, export and worker lifecycle."""
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+
 import hashlib
 import hmac
 import json
 import os
-from pathlib import Path
 import threading
 import time
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import parse_qsl
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
@@ -24,17 +30,17 @@ from starlette.datastructures import FormData
 from app.domain import Catalog, Extraction, Line, Order, check_order
 from app.excel import read_catalog, read_mapping
 from app.meta import valid_signature
-from app.sources import WhatsAppSource, JsonSource, source_configs, identity, Incoming
-from app.outputs import Output, ExcelOutput, JsonOutput
-from app.providers import Provider, StructuredRequest
 from app.order_task import build_request, validate_result
+from app.outputs import ExcelOutput, JsonOutput, Output
+from app.providers import Provider, StructuredRequest
 from app.settings import Settings
+from app.sources import Incoming, JsonSource, WhatsAppSource, identity, source_configs
 from app.store import Store
 from app.worker import run_worker
 
 TEMPLATES = Environment(
-    loader=FileSystemLoader(Path(__file__).with_name('templates')),
-    autoescape=select_autoescape(['html']),
+    loader=FileSystemLoader(Path(__file__).with_name("templates")),
+    autoescape=select_autoescape(["html"]),
 )
 
 
@@ -43,22 +49,40 @@ def page(template: str, title: str, status: int = 200, **context: Any) -> HTMLRe
     return HTMLResponse(html, status_code=status)
 
 
-def create_app(settings: Settings | None = None, *, start_worker: bool = True,
-               provider: Provider | None = None,
-               task: Callable[[list[dict],Order | None,Catalog],StructuredRequest] = build_request,
-               validator: Callable[[Extraction,Order | None,str,Catalog],tuple[Order | None,list[str]]] = validate_result,
-               output: Output | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    start_worker: bool = True,
+    provider: Provider | None = None,
+    task: Callable[
+        [list[dict], Order | None, Catalog], StructuredRequest
+    ] = build_request,
+    validator: Callable[
+        [Extraction, Order | None, str, Catalog], tuple[Order | None, list[str]]
+    ] = validate_result,
+    output: Output | None = None,
+) -> FastAPI:
     s = settings or Settings.from_env()
     s.validate(custom_provider=provider is not None)
     mapping = read_mapping(s.config)
-    catalog = read_catalog(s.data / 'catalog.xlsx', mapping)
-    output = output or (ExcelOutput(s.data / 'template.xlsx',mapping,catalog) if s.output_format=='xlsx' else JsonOutput())
+    catalog = read_catalog(s.data / "catalog.xlsx", mapping)
+    output = output or (
+        ExcelOutput(s.data / "template.xlsx", mapping, catalog)
+        if s.output_format == "xlsx"
+        else JsonOutput()
+    )
     output.render([])  # Fail fast on an incompatible output configuration.
-    whatsapp = [WhatsAppSource(name,phone) for name,phone in source_configs(s.whatsapp_sources).items()]
+    whatsapp = [
+        WhatsAppSource(name, phone)
+        for name, phone in source_configs(s.whatsapp_sources).items()
+    ]
     if s.meta_phone_id:
-        whatsapp.append(WhatsAppSource('whatsapp',s.meta_phone_id,legacy=True))
-    bridges = {name:(JsonSource(name),os.environ[key]) for name,key in source_configs(s.json_sources).items()}
-    store = Store(s.data / 'orders.sqlite3')
+        whatsapp.append(WhatsAppSource("whatsapp", s.meta_phone_id, legacy=True))
+    bridges = {
+        name: (JsonSource(name), os.environ[key])
+        for name, key in source_configs(s.json_sources).items()
+    }
+    store = Store(s.data / "orders.sqlite3")
     stop = threading.Event()
 
     @asynccontextmanager
@@ -66,7 +90,12 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = True,
         if start_worker:
             store.recover()
             stop.clear()
-            thread = threading.Thread(target=run_worker, args=(store, s, catalog, stop), kwargs={"provider":provider,"task":task,"validator":validator}, daemon=True)
+            thread = threading.Thread(
+                target=run_worker,
+                args=(store, s, catalog, stop),
+                kwargs={"provider": provider, "task": task, "validator": validator},
+                daemon=True,
+            )
             thread.start()
         try:
             yield
@@ -80,18 +109,29 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = True,
     auth = HTTPBasic()
 
     def operator(credentials: Annotated[HTTPBasicCredentials, Depends(auth)]) -> str:
-        ok_user = hmac.compare_digest(credentials.username.encode(), s.admin_user.encode())
-        ok_password = hmac.compare_digest(credentials.password.encode(), s.admin_password.encode())
+        ok_user = hmac.compare_digest(
+            credentials.username.encode(), s.admin_user.encode()
+        )
+        ok_password = hmac.compare_digest(
+            credentials.password.encode(), s.admin_password.encode()
+        )
         if not (ok_user and ok_password):
-            raise HTTPException(401, 'Invalid credentials', headers={'WWW-Authenticate': 'Basic'})
+            raise HTTPException(
+                401, "Invalid credentials", headers={"WWW-Authenticate": "Basic"}
+            )
         return s.admin_user
 
     def csrf(actor: str) -> str:
-        return hmac.new(s.csrf_secret.encode(), actor.encode(), hashlib.sha256).hexdigest()
+        return hmac.new(
+            s.csrf_secret.encode(), actor.encode(), hashlib.sha256
+        ).hexdigest()
 
     async def form(request: Request, actor: str) -> FormData:
         # The UI only submits URL-encoded forms; never parse file uploads.
-        if request.headers.get('content-type', '').split(';', 1)[0].lower() != 'application/x-www-form-urlencoded':
+        if (
+            request.headers.get("content-type", "").split(";", 1)[0].lower()
+            != "application/x-www-form-urlencoded"
+        ):
             raise HTTPException(415)
         body = bytearray()
         async for chunk in request.stream():
@@ -99,40 +139,55 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = True,
             if len(body) > 100_000:
                 raise HTTPException(413)
         try:
-            data = FormData(parse_qsl(body.decode('utf-8'), keep_blank_values=True,
-                                      max_num_fields=500, errors='strict'))
+            data = FormData(
+                parse_qsl(
+                    body.decode("utf-8"),
+                    keep_blank_values=True,
+                    max_num_fields=500,
+                    errors="strict",
+                )
+            )
         except (ValueError, UnicodeError):
-            raise HTTPException(400, 'Invalid form') from None
-        if not hmac.compare_digest(str(data.get('csrf', '')).encode(), csrf(actor).encode()):
-            raise HTTPException(403, 'Invalid CSRF token')
+            raise HTTPException(400, "Invalid form") from None
+        if not hmac.compare_digest(
+            str(data.get("csrf", "")).encode(), csrf(actor).encode()
+        ):
+            raise HTTPException(403, "Invalid CSRF token")
         return data
 
-    @app.middleware('http')
+    @app.middleware("http")
     async def headers(request: Request, call_next: Any) -> Response:
         response = await call_next(request)
-        response.headers['Cache-Control'] = 'no-store'
-        response.headers['X-Content-Type-Options'] = 'nosniff'
-        response.headers['Referrer-Policy'] = 'no-referrer'
-        response.headers['X-Frame-Options'] = 'DENY'
-        response.headers['Content-Security-Policy'] = (
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = (
             "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
             "frame-ancestors 'none'; base-uri 'none'"
         )
         return response
 
-    @app.get('/health')
+    @app.get("/health")
     def health() -> dict:
-        store.list_rows('SELECT 1')
-        return {'status': 'ok'}
+        store.list_rows("SELECT 1")
+        return {"status": "ok"}
 
-    @app.get('/webhook')
+    @app.get("/webhook")
     def verify(request: Request) -> PlainTextResponse:
         q = request.query_params
-        if s.demo or not whatsapp or q.get('hub.mode') != 'subscribe' or not hmac.compare_digest(q.get('hub.verify_token', '').encode(), s.meta_verify.encode()):
+        if (
+            s.demo
+            or not whatsapp
+            or q.get("hub.mode") != "subscribe"
+            or not hmac.compare_digest(
+                q.get("hub.verify_token", "").encode(), s.meta_verify.encode()
+            )
+        ):
             raise HTTPException(403)
-        return PlainTextResponse(q.get('hub.challenge', ''))
+        return PlainTextResponse(q.get("hub.challenge", ""))
 
-    @app.post('/webhook')
+    @app.post("/webhook")
     async def webhook(request: Request) -> dict:
         if s.demo or not whatsapp:
             raise HTTPException(403)
@@ -141,17 +196,21 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = True,
             body.extend(chunk)
             if len(body) > 1_000_000:
                 raise HTTPException(413)
-        if not valid_signature(bytes(body), request.headers.get('X-Hub-Signature-256', ''), s.meta_secret):
+        if not valid_signature(
+            bytes(body), request.headers.get("X-Hub-Signature-256", ""), s.meta_secret
+        ):
             raise HTTPException(403)
         try:
             payload = json.loads(body)
-            messages = [message for source in whatsapp for message in source.messages(payload)]
+            messages = [
+                message for source in whatsapp for message in source.messages(payload)
+            ]
         except (ValueError, KeyError, TypeError, AttributeError):
-            raise HTTPException(400, 'Invalid webhook payload') from None
+            raise HTTPException(400, "Invalid webhook payload") from None
         await run_in_threadpool(store.ingest, messages)
-        return {'status': 'ok'}
+        return {"status": "ok"}
 
-    @app.post('/ingest/{name}')
+    @app.post("/ingest/{name}")
     async def ingest_source(name: str, request: Request) -> dict:
         if s.demo or name not in bridges:
             raise HTTPException(404)
@@ -159,119 +218,209 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = True,
         body = bytearray()
         async for chunk in request.stream():
             body.extend(chunk)
-            if len(body)>1_000_000:
+            if len(body) > 1_000_000:
                 raise HTTPException(413)
-        if not valid_signature(bytes(body),request.headers.get('X-Source-Signature',''),secret):
+        if not valid_signature(
+            bytes(body), request.headers.get("X-Source-Signature", ""), secret
+        ):
             raise HTTPException(403)
         try:
             messages = source.messages(json.loads(body))
-        except (ValueError,KeyError,TypeError,AttributeError):
-            raise HTTPException(400,'Invalid source payload') from None
-        await run_in_threadpool(store.ingest,messages)
-        return {'status':'ok'}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise HTTPException(400, "Invalid source payload") from None
+        await run_in_threadpool(store.ingest, messages)
+        return {"status": "ok"}
 
-    @app.get('/', response_class=HTMLResponse)
-    def dashboard(actor: Annotated[str, Depends(operator)], offset: Annotated[int, Query(ge=0, le=2**63-1)] = 0) -> HTMLResponse:
-        counts = store.list_rows('SELECT state, COUNT(*) AS n FROM jobs GROUP BY state')
-        pending = store.list_rows('SELECT COUNT(*) AS n FROM messages WHERE job_id IS NULL')[0]['n']
-        orders = store.list_rows("SELECT * FROM orders ORDER BY (status='open') DESC, id DESC LIMIT 101 OFFSET ?", (offset,))
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard(
+        actor: Annotated[str, Depends(operator)],
+        offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+    ) -> HTMLResponse:
+        counts = store.list_rows("SELECT state, COUNT(*) AS n FROM jobs GROUP BY state")
+        pending = store.list_rows(
+            "SELECT COUNT(*) AS n FROM messages WHERE job_id IS NULL"
+        )[0]["n"]
+        orders = store.list_rows(
+            "SELECT * FROM orders ORDER BY (status='open') DESC, id DESC LIMIT 101 OFFSET ?",
+            (offset,),
+        )
         has_next = len(orders) > 100
         orders = orders[:100]
         for r in orders:
-            r['order'] = Order.model_validate_json(r['snapshot'])
-            r['source'],r['customer'] = identity(r['customer'])
-        month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        usage = store.list_rows('''SELECT model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens,
-            SUM(output_tokens) AS output_tokens FROM usage WHERE ts >= ? GROUP BY model''', (month_start.timestamp(),))
-        return page('dashboard.html', 'Gestión de pedidos', demo=s.demo, auto=s.auto_accept,
-                    counts=counts, pending=pending, orders=orders, csrf=csrf(actor), usage=usage, filename=output.filename,
-                    offset=offset, has_next=has_next)
+            r["order"] = Order.model_validate_json(r["snapshot"])
+            r["source"], r["customer"] = identity(r["customer"])
+        month_start = datetime.now(timezone.utc).replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        )
+        usage = store.list_rows(
+            """SELECT model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens,
+            SUM(output_tokens) AS output_tokens FROM usage WHERE ts >= ? GROUP BY model""",
+            (month_start.timestamp(),),
+        )
+        return page(
+            "dashboard.html",
+            "Gestión de pedidos",
+            demo=s.demo,
+            auto=s.auto_accept,
+            counts=counts,
+            pending=pending,
+            orders=orders,
+            csrf=csrf(actor),
+            usage=usage,
+            filename=output.filename,
+            offset=offset,
+            has_next=has_next,
+        )
 
-    @app.get('/reviews', response_class=HTMLResponse)
+    @app.get("/reviews", response_class=HTMLResponse)
     def reviews(actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
-        rows = store.list_rows("SELECT id,customer,issues FROM jobs WHERE state='review' ORDER BY id LIMIT 100")
+        rows = store.list_rows(
+            "SELECT id,customer,issues FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
+        )
         for row in rows:
-            row['issues'] = json.loads(row['issues'] or '[]')
-            row['source'],row['customer'] = identity(row['customer'])
-        return page('reviews.html', 'Revisión de pedidos', reviews=rows)
+            row["issues"] = json.loads(row["issues"] or "[]")
+            row["source"], row["customer"] = identity(row["customer"])
+        return page("reviews.html", "Revisión de pedidos", reviews=rows)
 
-    @app.get('/reviews/{jid}', response_class=HTMLResponse)
+    @app.get("/reviews/{jid}", response_class=HTMLResponse)
     def detail(jid: int, actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
-        rows = store.list_rows("SELECT * FROM jobs WHERE id=? AND state='review'", (jid,))
+        rows = store.list_rows(
+            "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
+        )
         if not rows:
             raise HTTPException(404)
         job = rows[0]
         current, messages = store.context(job)
-        proposal = Order.model_validate_json(job['proposed']) if job['proposed'] else current or Order(lines=[], delivery_date=None)
+        proposal = (
+            Order.model_validate_json(job["proposed"])
+            if job["proposed"]
+            else current or Order(lines=[], delivery_date=None)
+        )
         for m in messages:
-            m['date'] = datetime.fromtimestamp(m['ts'], ZoneInfo(s.timezone)).strftime('%d/%m/%Y %H:%M:%S')
-        return page('detail.html', f'Revisión #{jid}', jid=jid, customer=identity(job['customer'])[1], source=identity(job['customer'])[0],
-                    messages=messages, issues=json.loads(job['issues'] or '[]'), current=current,
-                    proposal=proposal, lines=[*proposal.lines, *([None] * 5)],
-                    products=catalog.products.values(), csrf=csrf(actor))
+            m["date"] = datetime.fromtimestamp(m["ts"], ZoneInfo(s.timezone)).strftime(
+                "%d/%m/%Y %H:%M:%S"
+            )
+        return page(
+            "detail.html",
+            f"Revisión #{jid}",
+            jid=jid,
+            customer=identity(job["customer"])[1],
+            source=identity(job["customer"])[0],
+            messages=messages,
+            issues=json.loads(job["issues"] or "[]"),
+            current=current,
+            proposal=proposal,
+            lines=[*proposal.lines, *([None] * 5)],
+            products=catalog.products.values(),
+            csrf=csrf(actor),
+        )
 
-    @app.post('/reviews/{jid}')
-    async def resolve(jid: int, request: Request, actor: Annotated[str, Depends(operator)]) -> Response:
+    @app.post("/reviews/{jid}")
+    async def resolve(
+        jid: int, request: Request, actor: Annotated[str, Depends(operator)]
+    ) -> Response:
         f = await form(request, actor)
-        action = f.get('action')
+        action = f.get("action")
         try:
-            if action == 'ignore':
+            if action == "ignore":
                 await run_in_threadpool(store.resolve, jid, None, actor)
-            elif action == 'cancel':
-                await run_in_threadpool(store.resolve, jid, Order(lines=[], delivery_date=None), actor)
-            elif action in {'apply', 'new'}:
+            elif action == "cancel":
+                await run_in_threadpool(
+                    store.resolve, jid, Order(lines=[], delivery_date=None), actor
+                )
+            elif action in {"apply", "new"}:
                 lines = []
-                for sku, qty in zip(f.getlist('sku'), f.getlist('qty'), strict=True):
+                for sku, qty in zip(f.getlist("sku"), f.getlist("qty"), strict=True):
                     if not sku and not qty:
                         continue
                     if sku not in catalog.products or not qty:
-                        raise ValueError('Producto y cantidad obligatorios')
-                    lines.append(Line(sku=sku, quantity=qty, unit=catalog.products[sku].unit))
+                        raise ValueError("Producto y cantidad obligatorios")
+                    lines.append(
+                        Line(sku=sku, quantity=qty, unit=catalog.products[sku].unit)
+                    )
                 if not lines:
-                    raise ValueError('Use cancelar para un pedido vacío.')
-                order = check_order(Order(lines=lines, delivery_date=f.get('delivery') or None), catalog)
-                await run_in_threadpool(store.resolve, jid, order, actor, action == 'new')
+                    raise ValueError("Use cancelar para un pedido vacío.")
+                order = check_order(
+                    Order(lines=lines, delivery_date=f.get("delivery") or None), catalog
+                )
+                await run_in_threadpool(
+                    store.resolve, jid, order, actor, action == "new"
+                )
             else:
-                raise ValueError('Acción desconocida')
+                raise ValueError("Acción desconocida")
         except (ValueError, TypeError) as exc:
-            return page('error.html', 'No se guardó', 409, message=str(exc), back=f'/reviews/{jid}')
-        return RedirectResponse('/reviews', 303)
+            return page(
+                "error.html",
+                "No se guardó",
+                409,
+                message=str(exc),
+                back=f"/reviews/{jid}",
+            )
+        return RedirectResponse("/reviews", 303)
 
-    @app.post('/orders/{oid}/close')
-    async def close(oid: int, request: Request, actor: Annotated[str, Depends(operator)]) -> Response:
+    @app.post("/orders/{oid}/close")
+    async def close(
+        oid: int, request: Request, actor: Annotated[str, Depends(operator)]
+    ) -> Response:
         await form(request, actor)
         try:
             await run_in_threadpool(store.close, oid, actor)
         except ValueError as exc:
-            return page('error.html', 'No se cerró el pedido', 409, message=str(exc), back='/')
-        return RedirectResponse('/', 303)
+            return page(
+                "error.html", "No se cerró el pedido", 409, message=str(exc), back="/"
+            )
+        return RedirectResponse("/", 303)
 
-    @app.get('/export')
-    def export(actor: Annotated[str, Depends(operator)], delivery: str = '') -> Response:
+    @app.get("/export")
+    def export(
+        actor: Annotated[str, Depends(operator)], delivery: str = ""
+    ) -> Response:
         try:
             if delivery:
                 if date.fromisoformat(delivery).isoformat() != delivery:
-                    raise ValueError('Fecha ISO no válida')
+                    raise ValueError("Fecha ISO no válida")
             blob = output.render(store.export_rows(delivery or None))
         except (ValueError, KeyError) as exc:
-            return page('error.html', 'No se pudo exportar', 409, message=str(exc), back='/')
-        return Response(blob, media_type=output.media_type,
-                        headers={'Content-Disposition': f'attachment; filename="{output.filename}"'})
+            return page(
+                "error.html", "No se pudo exportar", 409, message=str(exc), back="/"
+            )
+        return Response(
+            blob,
+            media_type=output.media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="{output.filename}"'
+            },
+        )
 
-    @app.post('/demo')
-    async def demo(request: Request, actor: Annotated[str, Depends(operator)]) -> Response:
+    @app.post("/demo")
+    async def demo(
+        request: Request, actor: Annotated[str, Depends(operator)]
+    ) -> Response:
         if not s.demo:
             raise HTTPException(404)
         f = await form(request, actor)
-        customer = str(f.get('customer', '')).strip()
-        message = str(f.get('message', '')).strip()
-        if customer.startswith('source:') or not customer or not message or len(customer) > 100 or len(message) > s.max_chars:
-            raise HTTPException(400, 'Invalid demo message')
+        customer = str(f.get("customer", "")).strip()
+        message = str(f.get("message", "")).strip()
+        if (
+            customer.startswith("source:")
+            or not customer
+            or not message
+            or len(customer) > 100
+            or len(message) > s.max_chars
+        ):
+            raise HTTPException(400, "Invalid demo message")
         try:
-            item = Incoming(id=str(uuid4()), sender=customer, text=message, timestamp=int(time.time()))
+            item = Incoming(
+                id=str(uuid4()),
+                sender=customer,
+                text=message,
+                timestamp=int(time.time()),
+            )
         except ValueError:
-            raise HTTPException(400, 'Invalid demo message') from None
-        await run_in_threadpool(store.ingest, [(item.id, item.sender, item.text, item.timestamp)])
-        return RedirectResponse('/', 303)
+            raise HTTPException(400, "Invalid demo message") from None
+        await run_in_threadpool(
+            store.ingest, [(item.id, item.sender, item.text, item.timestamp)]
+        )
+        return RedirectResponse("/", 303)
 
     return app

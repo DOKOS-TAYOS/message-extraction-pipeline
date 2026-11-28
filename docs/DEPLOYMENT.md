@@ -30,4 +30,19 @@ Additional source names, signed JSON bridges, provider selection and JSON output
 
 ## Remaining deployment work
 
-The application and Caddy images were scanned separately. The complete Compose/TLS deployment with live credentials still needs validation. See the [publication audit](PUBLICATION.md) for the image findings. Review package and image vulnerabilities (including transitive dependencies and base images), pin a tested image digest if needed, run the CI and Docker build in the intended environment, then complete the real end-to-end pilot. The application uses a single HTTP Basic credential over HTTPS; for higher sensitivity, place the operator interface behind a VPN or identity proxy with MFA without restricting `/webhook`. Implement a documented access and rotation policy.
+Isolated Compose verification covers local HTTPS, health, data persistence and restore. The full deployment and supervised pilot still need validation on the intended server. See the [publication audit](PUBLICATION.md) for the image findings. Review package and image vulnerabilities (including transitive dependencies and base images), pin a tested image digest if needed, run the CI and Docker build in the intended environment, then complete the real end-to-end pilot. The application uses a single HTTP Basic credential over HTTPS; for higher sensitivity, place the operator interface behind a VPN or identity proxy with MFA without restricting `/webhook`. Implement a documented access and rotation policy.
+
+## Image maintenance
+
+The application uses the digest-pinned official Python Alpine image and Caddy
+uses a digest-pinned official Caddy image. Update each tag and digest together,
+build with docker compose build --pull --no-cache app, then pull Caddy and
+scan both exact images. The no-cache rebuild refreshes the Alpine Kerberos, OpenSSL and zlib patches and time-zone data. Review the [image audit](VERIFICATION.md) and CI
+SBOMs before deployment. The application runs as UID 10001. Both root
+filesystems are read-only and only Caddy retains the low-port capability.
+Keep the application data and Caddy certificate volumes writable.
+
+Restore into a separate data directory first. Start an isolated stack and
+verify health and a known export before a production restore. Stop the live
+app before replacing its database. Retain the pre-restore database and
+sidecar files together for rollback.

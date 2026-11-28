@@ -1,36 +1,69 @@
 {% extends 'base.html' %}
+{% block header_actions %}
+<div class="toolbar"><a class="action-link secondary-link" href="/reviews">‹ Revisiones</a><a class="action-link secondary-link" href="/flow?job={{ jid }}">{{ icon('flow') }} Traza</a></div>
+{% endblock %}
 {% block content %}
-<section>
-  <div class="row"><b>Cliente: {{ customer }} ({{ source }})</b><a href="/flow?job={{ jid }}">Ver traza del lote</a></div>
-  {% if context_job %}<p class="notice">Contexto provisional del <a href="/flow?job={{ context_job }}">lote #{{ context_job }}</a>.</p>{% endif %}
-  {% if gate.state == 'blocked' %}<p class="notice">Resuelve primero <a href="/reviews/{{ gate.earlier_job }}">el lote #{{ gate.earlier_job }}</a>.</p>{% elif gate.state == 'stale' %}<p class="notice">Contexto desactualizado. Reprocesa antes de guardar.</p>{% endif %}
-  <h2>Mensajes</h2>
-  {% for m in messages %}<small>{{ m.date }}</small><pre>{{ m.text }}</pre>{% endfor %}
-  <h2>Incidencias</h2>
-  <p class="notice">{{ issues | join('; ') or 'Sin incidencias detectadas' }}</p>
-  {% if current %}<h2>Pedido anterior</h2>
-  <ul>{% for line in current.lines %}<li>{{ line.sku }}: {{ line.quantity }} {{ line.unit }}</li>{% endfor %}</ul>
-  <p>Entrega: {{ current.delivery_date or 'Sin fecha' }}</p>{% endif %}
-</section>
-<section>
-  <h2>Pedido consolidado</h2>
-  <p>Compruebe todos los mensajes. Vacíe producto y cantidad para eliminar una línea. El botón ignorar no modifica el pedido anterior.</p>
-  <form method="post" action="/reviews/{{ jid }}">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="revision" value="{{ revision }}">
-    <label>Entrega <input type="date" name="delivery" value="{{ proposal.delivery_date or '' }}"></label>
-    <div class="scroll"><table><tr><th>Producto</th><th>Cantidad (unidad del catálogo)</th></tr>
-      {% for line in lines %}
-      <tr><td><select name="sku" aria-label="Producto {{ loop.index }}">
-        <option value="">Sin producto</option>
-        {% for p in products %}<option value="{{ p.sku }}" {% if line and p.sku == line.sku %}selected{% endif %}>{{ p.sku }} · {{ p.name }} ({{ p.unit }})</option>{% endfor %}
-      </select></td><td><input name="qty" inputmode="decimal" aria-label="Cantidad {{ loop.index }}" value="{{ line.quantity if line else '' }}"></td></tr>
-      {% endfor %}
-    </table></div>
-    <p>{% if gate.state == 'ready' %}<button name="action" value="apply">Guardar pedido</button>
-      {% if current %}<button class="secondary" name="action" value="cancel">Cancelar pedido completo</button><button class="secondary" name="action" value="new">Cerrar anterior y crear otro</button>{% endif %}{% endif %}
-      {% if gate.state != 'blocked' %}<button class="secondary" name="action" value="ignore">Ignorar mensajes</button>{% endif %}
-      {% if gate.state == 'stale' %}<button name="action" value="reprocess" title="Genera otra llamada al modelo">Reprocesar (nueva llamada)</button>{% endif %}</p>
-  </form>
-</section>
+{% set states = {'ready':'Lista para revisar','blocked':'En espera','stale':'Contexto desactualizado'} %}
+<div class="review-banner">
+  <div class="review-identity"><span class="review-symbol">{{ icon('review') }}</span><div><b>{{ customer }}</b><small>{{ source }} · {{ messages | length }} mensaje(s) · {{ issues | length }} incidencia(s)</small></div></div>
+  <span class="badge gate-{{ gate.state }}">{{ states[gate.state] }}</span>
+</div>
+{% if gate.state == 'blocked' %}<p class="notice">Resuelve primero <a href="/reviews/{{ gate.earlier_job }}">el lote #{{ gate.earlier_job }}</a>.</p>{% elif gate.state == 'stale' %}<p class="notice">El contexto ha cambiado. Reprocesa antes de guardar.</p>{% endif %}
+<div class="review-workspace">
+  <div class="review-evidence">
+    <section>
+      <div class="row"><h2>{{ icon('receipt') }} Mensajes originales</h2><small>{{ messages | length }}</small></div>
+      <div class="message-stack">{% for m in messages %}<article class="message-bubble"><small>{{ m.date }}</small><p>{{ m.text }}</p></article>{% endfor %}</div>
+    </section>
+    <section>
+      <div class="row"><h2>Incidencias</h2><span class="badge {{ 'warning' if issues else 'ok' }}">{{ issues | length }}</span></div>
+      {% if issues %}<ul class="issue-list">{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% else %}<p class="ok">Sin incidencias detectadas</p>{% endif %}
+    </section>
+    <section>
+      <h2>Contexto anterior</h2>
+      {% if context_job %}<small>Provisional · <a href="/flow?job={{ context_job }}">Lote #{{ context_job }}</a></small>{% endif %}
+      {% if current %}
+      <div class="scroll"><table><tr><th>Producto</th><th>Cantidad</th></tr>
+      {% for line in current.lines %}<tr><td>{{ line.sku }}</td><td>{{ line.quantity }} {{ line.unit }}{% if has_proposal and line.sku not in proposed_skus %} <span class="badge danger" title="No figura en la propuesta original">Retirado</span>{% endif %}</td></tr>{% endfor %}</table></div>
+      <small>Entrega: {{ current.delivery_date or 'Sin fecha' }}</small>
+      {% else %}<p class="muted">Sin pedido de referencia</p>{% endif %}
+    </section>
+  </div>
+  <section class="review-editor">
+    <div class="row"><h2>{{ icon('orders') }} {{ 'Propuesta de pedido' if has_proposal else 'Edición manual' }}</h2>{% if gate.state == 'ready' %}<span class="badge ok">Editable</span>{% endif %}</div>
+    {% if not has_proposal %}<p class="notice">El modelo no dejó una propuesta. Se muestra el contexto anterior, si existe, para corregirlo manualmente.</p>{% endif %}
+    <form method="post" action="/reviews/{{ jid }}" id="review-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="revision" value="{{ revision }}">
+      <input type="hidden" name="continue" value="1">
+      <fieldset class="review-fields" {% if gate.state != 'ready' %}disabled{% endif %}>
+        <label class="delivery-field">Fecha de entrega <input type="date" name="delivery" value="{{ proposal.delivery_date or '' }}"></label>
+        <div class="scroll"><table class="review-table"><thead><tr><th>Producto / unidad</th><th>Antes</th><th>Propuesta</th><th></th></tr></thead><tbody>
+          {% for line in lines %}
+          <tr class="editor-row" {% if not line %}data-empty="true"{% endif %}>
+            <td><select name="sku" aria-label="Producto {{ loop.index }}">
+              <option value="">Sin producto</option>
+              {% for p in products %}<option value="{{ p.sku }}" {% if line and p.sku == line.sku %}selected{% endif %}>{{ p.sku }} · {{ p.name }} ({{ p.unit }})</option>{% endfor %}
+            </select></td>
+            <td class="previous-quantity" data-previous>{% if line and line.sku in previous_lines %}{{ previous_lines[line.sku].quantity }}{% else %}—{% endif %}</td>
+            <td><input name="qty" inputmode="decimal" aria-label="Cantidad {{ loop.index }}" value="{{ line.quantity if line else '' }}"></td>
+            <td><button type="button" class="secondary remove-line" title="Quitar línea" aria-label="Quitar línea {{ loop.index }}" hidden>×</button></td>
+          </tr>
+          {% endfor %}
+        </tbody></table></div>
+        <button type="button" class="secondary" id="add-line" hidden>+ Añadir producto</button>
+        <details class="review-help"><summary>Cómo editar</summary><small>Comprueba las líneas y la fecha. Para quitar una línea, borra tanto producto como cantidad. La unidad procede del catálogo.</small></details>
+      </fieldset>
+      <div class="review-actions">
+        {% if gate.state == 'ready' %}<button class="save-review" name="action" value="apply">Guardar y siguiente {{ icon('validation') }}</button>{% endif %}
+        {% if gate.state != 'blocked' %}<button class="secondary" name="action" value="ignore" data-confirm="¿Ignorar estos mensajes sin modificar el pedido?">Ignorar mensajes</button>{% endif %}
+        {% if gate.state == 'stale' %}<button name="action" value="reprocess" data-confirm="¿Reprocesar con el contexto actualizado? Puede consumir otra llamada a la API.">Reprocesar</button>{% endif %}
+      </div>
+      {% if gate.state == 'ready' and current %}
+      <details class="review-help"><summary>Otras acciones</summary><div class="row"><button class="secondary danger-action" name="action" value="cancel" data-confirm="¿Cancelar todo el pedido?">Cancelar pedido completo</button><button class="secondary" name="action" value="new" data-confirm="¿Cerrar el pedido anterior y crear otro independiente?">Cerrar anterior y crear otro</button></div></details>
+      {% endif %}
+    </form>
+    <div id="previous-values" hidden>{% for sku,line in previous_lines.items() %}<span data-sku="{{ sku }}" data-quantity="{{ line.quantity }}"></span>{% endfor %}</div>
+  </section>
+</div>
 {% endblock %}

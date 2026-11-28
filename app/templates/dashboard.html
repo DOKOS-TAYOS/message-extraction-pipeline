@@ -2,7 +2,7 @@
 {% block content %}
 <section>
   <b>{{ 'DEMO' if demo else 'Producción' }}</b> · {{ 'Automático' if auto else 'Revisión previa' }}
-  <div class="grid"><div class="kpi"><small>Mensajes en cola</small><strong>{{ pending }}</strong></div>{% for r in counts %}<div class="kpi"><small>{{ {'queued':'En cola','processing':'Procesando','review':'Revisión','applied':'Aplicados','ignored':'Ignorados'}.get(r.state,r.state) }}</small><strong>{{ r.n }}</strong></div>{% endfor %}</div>
+  <div class="grid"><div class="kpi"><small>Mensajes en cola</small><strong>{{ pending }}</strong></div>{% for r in counts %}{% if r.state == 'review' %}<a class="kpi review-filter-link" href="/reviews">{% else %}<div class="kpi">{% endif %}<small>{{ {'queued':'En cola','processing':'Procesando','review':'Revisión','applied':'Aplicados','ignored':'Ignorados'}.get(r.state,r.state) }}</small><strong>{{ r.n }}</strong>{% if r.state == 'review' %}</a>{% else %}</div>{% endif %}{% endfor %}</div>
   <p><a href="/flow">Inspeccionar flujo en directo</a> · <a href="/status">Estado del servicio</a></p>
   <form action="/export" method="get">
     <label>Fecha de entrega (opcional) <input type="date" name="delivery"></label>

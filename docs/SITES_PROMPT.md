@@ -53,6 +53,16 @@ provisional context_job, gate.state and earlier_job. Block approval of
 blocked/stale reviews, expose explicit reprocess for stale reviews after
 confirmation of another inference/cost, and send the current review_revision
 as revision on every resolve request. Never invent or override these gates.
+Make review navigation one-click: the pending-review KPI links to the inbox,
+each review-state batch has a direct Revisar action, and the entire review
+card is an accessible link. Design the review workspace with original message
+bubbles, validation issues, prior context on one side and the editable order
+on the other. Show previous quantities for the selected SKU, explicit date,
+add/remove product controls, and distinguish absent model proposals from
+actual proposals. Use Guardar y siguiente to save once then open the first
+non-blocked review (never auto-approve the next). Confirm ignore, cancel,
+new-order and reprocess actions. Keep unsaved review edits out of polling.
+Use the existing API and preserve all gate and revision checks.
 Do not duplicate extraction or persistence, relax
 validation or automatically retry uncertain writes; refresh on HTTP 409,
 explain conflicts and show X-Request-ID for errors. Do not publish publicly.

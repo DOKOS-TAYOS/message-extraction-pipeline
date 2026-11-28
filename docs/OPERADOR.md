@@ -23,17 +23,19 @@ generar una propuesta con el contexto actualizado; puede consumir otra llamada
 a la API. No se guarda automáticamente. Si el mensaje no corresponde a ningún
 pedido, puedes ignorarlo cuando ya no tenga lotes anteriores pendientes.
 
-1. Abre **Revisiones** y selecciona el pedido pendiente.
+1. Pulsa **Revisar** directamente en un lote del flujo o entra en **Revisiones** desde el contador. Las tarjetas de revisión son enlaces completos; **Siguiente revisión** abre la primera que no esté bloqueada.
 2. Lee todos los mensajes originales y las incidencias que señala el programa. Si hay un pedido abierto, comprueba también sus líneas anteriores.
-3. Corrige los productos, cantidades y fecha de entrega cuando sea necesario. La unidad viene determinada por el catálogo. Para quitar una línea, deja vacíos tanto el producto como la cantidad.
+3. Compara el contexto anterior y la propuesta editable en la misma pantalla. La columna Antes muestra la cantidad del producto seleccionado en el contexto. Corrige productos, cantidades y fecha; usa **Añadir producto** o **×** para modificar líneas. Sin JavaScript, utiliza las filas vacías y borra producto y cantidad para eliminar una línea.
 4. Selecciona la acción adecuada:
 
 | Botón | Cuándo utilizarlo |
 | --- | --- |
-| Guardar pedido | Las líneas y la fecha representan lo que el cliente ha solicitado. |
+| Guardar y siguiente | Las líneas y la fecha representan lo que el cliente ha solicitado. |
 | Ignorar mensajes | Son un saludo, una consulta u otro mensaje que no modifica el pedido. |
 | Cancelar pedido completo | El cliente ha cancelado todo su pedido abierto. |
 | Cerrar anterior y crear otro | El cliente solicita un nuevo pedido independiente del anterior. |
+
+Tras guardar o ignorar, se abre la primera revisión no bloqueada entre las 100 mostradas, o vuelve al listado si no queda ninguna disponible. Reprocesar vuelve al listado. No se aprueba automáticamente ninguna revisión posterior.
 
 Ejemplo: si pide 3 kg de tomate y después escribe «mejor 5 kg», el pedido final debe contener 5 kg, no 8 kg. Si no está claro qué quiere, consulta al cliente antes de confirmar.
 

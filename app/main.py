@@ -402,7 +402,9 @@ def create_app(
         )
 
     @app.get("/reviews", response_class=HTMLResponse)
-    def reviews(actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
+    def reviews(
+        actor: Annotated[str, Depends(operator)], next_review: bool = False
+    ) -> Response:
         rows = store.list_rows(
             "SELECT * FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
         )
@@ -410,6 +412,10 @@ def create_app(
             row["issues"] = json.loads(row["issues"] or "[]")
             row["gate"] = store.review_gate(row)
             row["source"], row["customer"] = identity(row["customer"])
+        if next_review:
+            candidate = next((r for r in rows if r["gate"]["state"] != "blocked"), None)
+            if candidate:
+                return RedirectResponse(f"/reviews/{candidate['id']}", 303)
         return page("reviews.html", "Revisión de pedidos", reviews=rows)
 
     @app.get("/reviews/{jid}", response_class=HTMLResponse)
@@ -443,6 +449,9 @@ def create_app(
             issues=json.loads(job["issues"] or "[]"),
             current=current,
             proposal=proposal,
+            has_proposal=job["proposed"] is not None,
+            previous_lines={line.sku: line for line in current.lines} if current else {},
+            proposed_skus={line.sku for line in proposal.lines},
             lines=[*proposal.lines, *([None] * 5)],
             products=catalog.products.values(),
             csrf=csrf(actor),
@@ -499,7 +508,12 @@ def create_app(
                 message=str(exc),
                 back=f"/reviews/{jid}",
             )
-        return RedirectResponse("/reviews", 303)
+        target = (
+            "/reviews?next_review=true"
+            if f.get("continue") == "1" and action != "reprocess"
+            else "/reviews"
+        )
+        return RedirectResponse(target, 303)
 
     @app.post("/orders/{oid}/close")
     async def close(

@@ -1,6 +1,7 @@
 """Offline tests for operational readiness, recovery and authenticated APIs."""
 
 import json
+import re
 import threading
 import time
 from dataclasses import replace
@@ -261,3 +262,52 @@ def test_external_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not check_health.probe("https://example.invalid")
     with pytest.raises(ValueError):
         check_health.probe("http://example.invalid")
+
+
+def test_review_shortcuts_and_next(config: Settings) -> None:
+    app = create_app(config, start_worker=False)
+    store = app.state.store
+    order = Order(lines=[Line(sku="P002", quantity="2", unit="kg")], delivery_date=None)
+    for mid, customer in (("one", "a"), ("two", "a"), ("three", "b")):
+        store.ingest([(mid, customer, "2 kg de patata", int(time.time()))])
+        job = store.claim(0, 0, 30)
+        store.finish(job, order, [], "", False, False)
+    auth = (config.admin_user, config.admin_password)
+    with TestClient(app) as client:
+        inbox = client.get("/reviews", auth=auth)
+        assert inbox.status_code == 200 and 'class="review-card"' in inbox.text
+        for jid in (1, 2, 3):
+            assert f'href="/reviews/{jid}"' in inbox.text
+        flow = client.get("/flow?job=1", auth=auth)
+        assert flow.status_code == 200 and 'href="/reviews/2"' in flow.text
+        first = client.get("/reviews?next_review=true", auth=auth, follow_redirects=False)
+        assert first.headers["location"] == "/reviews/1"
+        page = client.get("/reviews/1", auth=auth)
+        assert page.status_code == 200 and "Guardar y siguiente" in page.text
+        assert "Mensajes originales" in page.text
+        blocked = client.get("/reviews/2", auth=auth)
+        assert "Guardar y siguiente" not in blocked.text
+        assert "Resuelve primero" in blocked.text
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+        saved = client.post(
+            "/reviews/1",
+            auth=auth,
+            data={
+                "csrf": csrf,
+                "revision": "0",
+                "continue": "1",
+                "action": "apply",
+                "sku": "P002",
+                "qty": "2",
+            },
+            follow_redirects=False,
+        )
+        assert saved.status_code == 303
+        assert saved.headers["location"] == "/reviews?next_review=true"
+        next_page = client.get(saved.headers["location"], auth=auth, follow_redirects=False)
+        assert next_page.headers["location"] == "/reviews/2"
+        assert store.list_rows("SELECT state FROM jobs ORDER BY id") == [
+            {"state": "applied"},
+            {"state": "review"},
+            {"state": "review"},
+        ]

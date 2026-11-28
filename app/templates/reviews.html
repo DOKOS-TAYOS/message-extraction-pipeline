@@ -1,9 +1,30 @@
 {% extends 'base.html' %}
+{% block header_actions %}
+<div class="toolbar">
+  <a class="action-link secondary-link" href="/reviews">Actualizar</a>
+  {% if reviews | rejectattr('gate.state','equalto','blocked') | list %}<a class="action-link primary-link" href="/reviews?next_review=true">Siguiente revisión {{ icon('review') }}</a>{% endif %}
+</div>
+{% endblock %}
 {% block content %}
-<section>
-  <p>Pedidos pendientes (hasta 100).</p>
+{% set states = {'ready':'Lista','blocked':'En espera','stale':'Reprocesar'} %}
+<div class="grid review-kpis">
+  <a class="kpi review-filter-link" href="/reviews"><small>Pendientes (hasta 100)</small><strong>{{ reviews | length }}</strong></a>
+  <div class="kpi"><small>Listas</small><strong class="ok">{{ reviews | selectattr('gate.state','equalto','ready') | list | length }}</strong></div>
+  <div class="kpi"><small>En espera</small><strong class="warning">{{ reviews | selectattr('gate.state','equalto','blocked') | list | length }}</strong></div>
+  <div class="kpi"><small>Desactualizadas</small><strong class="danger">{{ reviews | selectattr('gate.state','equalto','stale') | list | length }}</strong></div>
+</div>
+<section class="review-inbox">
+  <div class="row"><h2>Revisiones pendientes</h2><small>Selecciona cualquier lote</small></div>
   {% for r in reviews %}
-  <p><a href="/reviews/{{ r.id }}">#{{ r.id }} · {{ r.customer }} ({{ r.source }})</a> · {% if r.gate.state == 'blocked' %}Pendiente de lote #{{ r.gate.earlier_job }}{% elif r.gate.state == 'stale' %}Contexto desactualizado{% else %}{{ r.issues | join('; ') or 'Revisión previa' }}{% endif %}</p>
-  {% else %}<p>No hay revisiones pendientes. <a href="/reviews">Actualizar</a></p>{% endfor %}
+  <a class="review-card" href="/reviews/{{ r.id }}">
+    <span class="review-symbol">{{ icon('review') }}</span>
+    <span class="review-contact"><b>#{{ r.id }} · {{ r.customer }}</b><small>{{ r.source }} · {{ r.issues | length }} incidencia(s)</small></span>
+    <span class="review-card-note">{% if r.gate.state == 'blocked' %}Depende de #{{ r.gate.earlier_job }}{% elif r.gate.state == 'stale' %}Contexto desactualizado{% elif r.issues %}Comprobar incidencias{% else %}Revisión manual{% endif %}</span>
+    <span class="badge gate-{{ r.gate.state }}">{{ states[r.gate.state] }}</span>
+    <span class="review-open">Revisar <span aria-hidden="true">›</span></span>
+  </a>
+  {% else %}
+  <div class="empty-state">{{ icon('validation') }}<h3>No hay revisiones pendientes</h3><a href="/flow">Ver flujo</a></div>
+  {% endfor %}
 </section>
 {% endblock %}

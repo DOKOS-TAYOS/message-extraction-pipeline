@@ -18,7 +18,7 @@
     <div class="kpi"><div class="metric-icon">{{ icon('receipt') }}</div><small>En proceso</small><strong>{{ flow.metrics.processing_messages }}</strong></div>
     <div class="kpi"><div class="metric-icon">{{ icon('model') }}</div><small title="Media de llamadas al modelo con traza conservada, últimas 24 h">Media IA (24 h)</small><strong>{{ '%.2f s' | format(flow.metrics.mean_model_seconds) if flow.metrics.mean_model_seconds is not none else '—' }}</strong></div>
     <div class="kpi"><div class="metric-icon">{{ icon('status') }}</div><small title="Eventos de fallo conservados, últimas 24 h">Errores (24 h)</small><strong>{{ flow.metrics.recent_failures }}</strong></div>
-    <div class="kpi"><div class="metric-icon">{{ icon('review') }}</div><small>Revisiones</small><strong>{{ flow.metrics.review_jobs }}</strong></div>
+    <a class="kpi review-filter-link" href="/reviews"><div class="metric-icon">{{ icon('review') }}</div><small>Revisiones</small><strong>{{ flow.metrics.review_jobs }}</strong></a>
   </div>
   <section class="pipeline-panel">
     <div class="row"><h2>{{ 'Lote #' ~ trace.id if trace else 'Flujo de extracción' }}</h2>{% if trace %}<span class="badge state-{{ trace.state }}">{{ labels.get(trace.state, trace.state) }}</span>{% endif %}</div>
@@ -42,21 +42,21 @@
     <section>
       <div class="row"><h2>Lotes recientes</h2><small>{{ flow.jobs | length }} / 100</small></div>
       <div class="job-list scroll">
-        <table class="jobs-table"><thead><tr><th>Lote</th><th>Estado</th><th>Etapa</th><th>Mensajes</th><th>Recepción UTC</th></tr></thead><tbody>
+        <table class="jobs-table"><thead><tr><th>Lote</th><th>Estado</th><th>Etapa</th><th>Mensajes</th><th>Recepción UTC</th><th>Acción</th></tr></thead><tbody>
         {% for job in flow.jobs %}
         <tr class="job-row{% if trace and trace.id == job.id %} selected{% endif %}" data-search="{{ job.id }} {{ labels.get(job.state, job.state) }} {{ phases.get(job.latest_phase, '') }}">
           <td><a href="/flow?job={{ job.id }}">#{{ job.id }}</a></td>
           <td><span class="badge state-{{ job.state }}">{{ labels.get(job.state, job.state) }}</span></td>
           <td>{{ phases.get(job.latest_phase, '—') }}</td><td>{{ job.message_count }}</td>
-          <td><small>{{ job.first_received | utc_time }}</small></td>
+          <td><small>{{ job.first_received | utc_time }}</small></td><td>{% if job.state == 'review' %}<a class="action-link review-link" href="/reviews/{{ job.id }}">Revisar</a>{% else %}<a href="/flow?job={{ job.id }}">Detalle</a>{% endif %}</td>
         </tr>
-        {% else %}<tr><td colspan="5">Todavía no hay lotes.</td></tr>{% endfor %}
+        {% else %}<tr><td colspan="6">Todavía no hay lotes.</td></tr>{% endfor %}
         </tbody></table>
       </div>
     </section>
     <section>
       {% if trace %}
-      <div class="row"><h2>Detalle #{{ trace.id }}</h2>{% if trace.state == 'review' %}<a href="/reviews/{{ trace.id }}">Revisar</a>{% endif %}</div>
+      <div class="row"><h2>Detalle #{{ trace.id }}</h2>{% if trace.state == 'review' %}<a class="action-link primary-link" href="/reviews/{{ trace.id }}">Revisar</a>{% endif %}</div>
       <div class="detail-metrics"><div><small>Mensajes</small><b>{{ trace.receipts | length }}</b></div><div><small>Intentos</small><b>{{ trace.attempts }}</b></div><div><small>Tokens</small><b>{{ (trace.usage | sum(attribute='input_tokens')) + (trace.usage | sum(attribute='output_tokens')) }}</b></div></div>
       {% if trace.gate and trace.gate.state == 'blocked' %}<p class="notice">Aprobación pendiente de <a href="/flow?job={{ trace.gate.earlier_job }}">#{{ trace.gate.earlier_job }}</a></p>{% elif trace.gate and trace.gate.state == 'stale' %}<p class="notice">Contexto desactualizado · reprocesar</p>{% endif %}
       {% if trace.context_job %}<small>Contexto provisional: <a href="/flow?job={{ trace.context_job }}">#{{ trace.context_job }}</a></small>{% endif %}

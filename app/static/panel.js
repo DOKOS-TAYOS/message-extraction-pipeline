@@ -40,6 +40,50 @@
     }
   });
 
+  const form = document.getElementById("review-form");
+  if (form) {
+    form.addEventListener("submit", event => {
+      const question = event.submitter?.dataset.confirm;
+      if (question && !window.confirm(question)) event.preventDefault();
+    });
+    const add = document.getElementById("add-line");
+    const rows = [...form.querySelectorAll(".editor-row")];
+    const previous = new Map([...document.querySelectorAll("#previous-values [data-sku]")]
+      .map(el => [el.dataset.sku, el.dataset.quantity]));
+    if (add && !add.disabled && !add.closest("fieldset").disabled) {
+      function syncAdd() {
+        add.hidden = !rows.some(row => row.hidden);
+      }
+      rows.forEach(row => {
+        row.hidden = row.dataset.empty === "true";
+        const sku = row.querySelector("select");
+        const qty = row.querySelector("input");
+        const before = row.querySelector("[data-previous]");
+        const remove = row.querySelector(".remove-line");
+        remove.hidden = false;
+        sku.addEventListener("change", () => {
+          before.textContent = previous.get(sku.value) ?? "—";
+        });
+        remove.addEventListener("click", () => {
+          sku.value = "";
+          qty.value = "";
+          before.textContent = "—";
+          row.hidden = true;
+          syncAdd();
+          add.focus();
+        });
+      });
+      add.addEventListener("click", () => {
+        const row = rows.find(candidate => candidate.hidden);
+        if (!row) return;
+        row.hidden = false;
+        row.querySelector("select").focus();
+        syncAdd();
+      });
+      syncAdd();
+    }
+  }
+
   const toggle = document.getElementById("live-toggle");
   const refresh = document.getElementById("live-refresh");
   const status = document.getElementById("live-status");

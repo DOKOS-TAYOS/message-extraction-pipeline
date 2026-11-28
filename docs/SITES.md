@@ -74,17 +74,23 @@ Every response has a generated X-Request-ID for diagnostics.
 | GET | /api/v1/orders?offset=0 | Up to 100 records in items and has_next |
 | GET | /api/v1/reviews | Up to 100 pending review IDs with attempts and creation time |
 | GET | /api/v1/reviews/{jid} | Original messages, issues, current and proposed order |
-| POST | /api/v1/reviews/{jid}/resolve | Apply, new, ignore or cancel |
+| POST | /api/v1/reviews/{jid}/resolve | Apply, new, ignore, cancel or reprocess |
 | POST | /api/v1/orders/{oid}/close | Close an open order with no unresolved messages |
 | GET | /api/v1/export?delivery=YYYY-MM-DD | Configured XLSX/JSON snapshot; optional date |
 
 For apply/new submit Content-Type: application/json with this structure:
 
 ~~~json
-{"action":"apply","order":{"lines":[{"sku":"P002","quantity":"2","unit":"kg"}],"delivery_date":null}}
+{"action":"apply","revision":0,"order":{"lines":[{"sku":"P002","quantity":"2","unit":"kg"}],"delivery_date":null}}
 ~~~
 
-For ignore/cancel, submit {"action":"ignore"} or {"action":"cancel"}.
+For ignore/cancel, submit {"action":"ignore","revision":0} or
+{"action":"cancel","revision":0}, replacing 0 by the fetched review_revision.
+Use {"action":"reprocess","revision":0} with the actual revision only after
+explicit operator confirmation (another paid call may be made). Display
+gate.state and earlier_job; blocked reviews must wait for the earlier lot,
+stale reviews cannot apply until reprocessed. The backend enforces these
+constraints transactionally. See [FLOW.md](FLOW.md) for additive fields.
 The server records API actions under the shared actor site. It is not a
 per-user audit system; for a multi-user commercial deployment, implement
 individual operator identity and audit before enabling write access.

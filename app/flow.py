@@ -148,7 +148,7 @@ def detail(store: Store, jid: int) -> dict | None:
 
 
 def stages(job: dict, events: list[dict], decisions: list[dict], received: bool) -> list[dict]:
-    """Map observations, not inferred progress percentages, to eight visual nodes."""
+    """Map observations, not inferred progress percentages, to nine visual nodes."""
     keys = (
         "receipt", "batch", "privacy", "model", "response", "local",
         "validation", "review", "result",
@@ -194,12 +194,6 @@ def stages(job: dict, events: list[dict], decisions: list[dict], received: bool)
             "result",
         )
         set_node(failed, "error", "failed")
-    elif state == "processing":
-        for key in keys[2:7]:
-            if nodes[key]["status"] == "pending":
-                if not any(node["status"] == "active" for node in nodes.values()):
-                    set_node(key, "active")
-                break
     if state == "review":
         set_node("review", "active")
     if completed:

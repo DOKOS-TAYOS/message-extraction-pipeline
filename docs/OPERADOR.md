@@ -10,7 +10,18 @@ El programa recibe mensajes nuevos de WhatsApp, pero no responde al cliente ni c
 
 El panel tiene modo oscuro por defecto y un selector de tema. En **Flujo** puedes observar la recepción y seleccionar un lote para ver su cronología real, los tipos de datos pseudonimizados, los tiempos y el resultado. En **Estado** puedes comprobar la disponibilidad del worker y la cola. Ambas vistas permiten pausar la actualización automática. El historial antiguo puede carecer de trazas. No confundas una propuesta con un pedido ya guardado.
 
+La barra lateral se puede plegar. El buscador filtra los últimos lotes;
+las etapas y eventos se despliegan al pulsar sobre ellos. El estado de cada
+etapa procede del backend.
+
 ## 2. Revisar una propuesta
+
+Un contacto puede tener varias revisiones pendientes. Resuelve la más antigua
+primero. Si una propuesta posterior depende de otra que has cambiado o ignorado,
+verás "Contexto desactualizado". Pulsa **Reprocesar (nueva llamada)** para
+generar una propuesta con el contexto actualizado; puede consumir otra llamada
+a la API. No se guarda automáticamente. Si el mensaje no corresponde a ningún
+pedido, puedes ignorarlo cuando ya no tenga lotes anteriores pendientes.
 
 1. Abre **Revisiones** y selecciona el pedido pendiente.
 2. Lee todos los mensajes originales y las incidencias que señala el programa. Si hay un pedido abierto, comprueba también sus líneas anteriores.

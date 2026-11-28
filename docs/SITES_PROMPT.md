@@ -1,8 +1,11 @@
 # Copyable Work / Sites brief
 
-Create a private interactive website in ChatGPT Sites (@Sites) named
-Message Extraction Pipeline. It is the hosted operator frontend of an
-existing Python backend, not a replacement backend.
+Update the existing private ChatGPT Site (@Sites) named Message Extraction
+Pipeline in place. Keep its working server-side connection and secrets,
+visitor access controls and private visibility. It is the hosted operator
+frontend of the existing Python backend, not a replacement backend. If
+no existing Site is accessible, report that limitation before creating a
+duplicate.
 
 Use the private GitHub repository DOKOS-TAYOS/message-extraction-pipeline
 (main), especially docs/SITES.md, docs/FLOW.md, app/operator_api.py,
@@ -12,9 +15,15 @@ without secrets. Read the API contract before implementing. Do not change
 the Python repository, Meta callback, database, provider or existing order
 validation.
 
-Design a responsive Spanish operator console with a dark default theme,
-optional light theme, readable tables, clear status indicators and restrained
-visual hierarchy. Use four tabs: Pedidos, Flujo, Revisiones, Estado.
+Redesign the responsive Spanish operator console to match the supplied
+reference screenshot and the updated local panel: dark navy background,
+collapsible icon sidebar (Pedidos, Flujo, Revisiones, Estado), compact top
+bar, search, five KPI cards, connected stage tiles in a horizontal row on
+wide screens, batch table on the left and selected-batch detail/events on
+the right. Use concise labels, hover hints and accessible click/focus
+disclosures, not large paragraphs. Offer optional light theme. Use colors
+for actual states only, with text labels. Read metrics, stages and gate
+directly from the updated API; do not estimate confidence or progress.
 The Flujo tab is the centerpiece: show pending receipts, the latest batches,
 selection of a batch and a chronological observed timeline from reception to
 grouping, masking, provider invocation/response, local processing, validation,
@@ -38,13 +47,20 @@ Implement status and read-only flow first. Poll while visible about every
 2.5 seconds, allow pause and manual refresh, preserve selection and indicate
 stale/offline state. Do not show mock data as live. Then implement explicit
 operator review/approval, cancellation, closing and export through the
-documented endpoints. Do not duplicate extraction or persistence, relax
+documented endpoints. Show multiple simultaneous reviews for the same contact; the backend
+groups by receipt time and supplies the actual debounce_seconds. Display
+provisional context_job, gate.state and earlier_job. Block approval of
+blocked/stale reviews, expose explicit reprocess for stale reviews after
+confirmation of another inference/cost, and send the current review_revision
+as revision on every resolve request. Never invent or override these gates.
+Do not duplicate extraction or persistence, relax
 validation or automatically retry uncertain writes; refresh on HTTP 409,
 explain conflicts and show X-Request-ID for errors. Do not publish publicly.
 
 Prefer the simplest supported Sites runtime, minimal dependencies and
 maintainable code. Test unauthorized access, no secret leakage, status/flow
 from the real backend after I configure the two runtime values, offline
-behavior and a synthetic review/export. Distinguish tested from untested
+behavior, two spaced batches from the same contact, blocked/stale review
+handling, explicit reprocessing and a synthetic review/export. Distinguish tested from untested
 features. Deliver a private preview and precise instructions to configure
 secrets, publish privately and change the backend URL later.

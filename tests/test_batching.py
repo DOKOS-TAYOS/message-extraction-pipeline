@@ -81,3 +81,30 @@ def test_old_schema_migration(tmp_path: Path) -> None:
     job = store.list_rows("SELECT * FROM jobs")[0]
     assert job["review_revision"] == 0 and job["base_snapshot"] is None
     assert store.review_gate(job)["state"] == "ready"
+
+
+def test_sources_and_maximum_wait(tmp_path: Path) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    for index, received in enumerate(range(100, 112, 2)):
+        message(store, str(index), received, 'source-a')
+    message(store, "other", 101, "source-b")
+    first = store.claim(5, 10, 30)
+    assert len(store.context(first)[1]) == 5
+    store.finish(first, order("2"), [], "", False, False)
+    second = store.claim(5, 10, 30)
+    assert second["customer"] == "source-b"
+    store.finish(second, order("1"), [], "", False, False)
+    third = store.claim(5, 10, 30)
+    assert third["customer"] == "source-a"
+    assert len(store.context(third)[1]) == 1
+
+
+def test_reprocess_never_auto_applies(tmp_path: Path) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    message(store, "one", 100)
+    first = store.claim(5, 60, 30)
+    store.finish(first, order("2"), [], "", False, False)
+    store.reprocess(first["id"], 0, "operator")
+    job = store.claim(5, 60, 30)
+    store.finish(job, order("2"), [], "", False, True)
+    assert store.list_rows("SELECT state FROM jobs")[0]["state"] == "review"

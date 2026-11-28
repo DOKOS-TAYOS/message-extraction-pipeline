@@ -1,11 +1,20 @@
 # Live flow and privacy-safe trace
 
 The built-in operator panel has a dark default theme, light-theme toggle,
-responsive tables, and a Flow tab (/flow). The theme preference is the only
-value stored in browser local storage. Flow and Status refresh every 2.5 seconds
+responsive tables, and a Flow tab (/flow). Only theme and sidebar preferences are stored in browser local storage. Flow and Status refresh every 2.5 seconds
 while visible, unless paused or focused inside the changing region. Refresh
 failures keep previous data visible and label it stale. No external JavaScript,
 fonts, charting libraries or WebSocket infrastructure is required.
+
+## Dashboard
+
+The collapsible sidebar preserves the four operator areas. The Flow view
+provides global active jobs (queued/processing), messages in processing and
+pending reviews, plus mean observed model duration and failed events over the
+last 24 hours of retained traces. These last two are not complete lifetime
+metrics. No confidence or percent-complete estimate is invented. Filter the
+latest 100 batches by ID, state or last phase; expand stage cards and event
+details as needed. Without explicit selection, the newest batch is shown.
 
 ## What the trace shows
 
@@ -87,3 +96,58 @@ restart, light theme, mobile layout and disconnected-state behavior. Offline
 demo does not make a model request, so it intentionally shows model_skipped.
 See [OPERATIONS.md](OPERATIONS.md) for readiness and failure diagnosis and
 [SITES.md](SITES.md) for the hosted frontend contract.
+
+## Receipt-time grouping and dependent reviews
+
+The default DEBOUNCE_SECONDS is 5 and MAX_WAIT_SECONDS is 60. Existing .env
+and shell overrides retain their values; edit them deliberately. The worker
+selects the earliest contiguous group for each source-scoped contact, in
+backend receipt-time order. A gap greater than or equal to the debounce,
+a span reaching the maximum wait, or the message limit ends the group.
+A positive window waits for inactivity unless the group boundary, maximum
+wait or size limit is already reached. Zero debounce groups the available
+prefix immediately (bounded by the other limits); zero maximum wait
+disables the time-span split and permits immediate claiming. Source timestamps
+are still used for chronological interpretation and late-message checks.
+The worker remains sequential; a pending retry can delay later inference for
+that same contact, but a pending review cannot.
+
+At claim, the worker captures the current approved order or, if available,
+the latest earlier pending proposal as provisional context. If the preceding
+review has no proposal, it captures the approved order but still records the
+dependency. No unapproved proposal becomes an applied order automatically.
+Review actions are serialized in receipt/batch order for each contact.
+When the preceding review is applied unchanged and the open order equals
+the captured provisional snapshot, the next review becomes eligible. If the
+predecessor was ignored or the snapshot differs, the review is stale.
+An operator may explicitly reprocess it (another inference, with possible
+API cost) or ignore it after earlier batches are resolved. Reprocessing
+retains messages, increments review_revision, clears the old proposal and
+captures fresh context at the next claim. It never auto-applies. A retry
+preserves captured context and cumulative attempt count. Legacy jobs retain
+the prior base version guard; no historical snapshot is fabricated.
+
+The jobs table gains three additive columns: base_snapshot, context_job and
+review_revision. Back up SQLite before upgrading; existing data is preserved.
+Do not run an older application against a database with pending dependent
+reviews. Close and export still refuse unresolved work.
+
+New additive API fields:
+
+- flow list: debounce_seconds; metrics.active_jobs, processing_messages,
+  review_jobs, recent_failures, mean_model_seconds (null if unavailable);
+  jobs[].latest_phase and last_event (nullable).
+- flow detail: context_job (nullable), gate (null outside review or object
+  with state ready/blocked/stale and earlier_job nullable), stages (ordered
+  keys receipt, batch, privacy, model, response, local, validation, review,
+  result; each has status done/active/pending/skipped/unknown/error and
+  nullable ts). These summarize the latest attempt, with retained events
+  available for all attempts; fallback observations are separated by role.
+  Decisions add manual (boolean). Do not infer timestamps for missing events.
+- review list/detail: context_job, gate, review_revision. Pass the fetched
+  review_revision as revision in every resolve request. For legacy clients
+  omission is accepted only before a reprocessing revision exists.
+- Resolve supports action reprocess with no order and the current revision.
+  A blocked or stale apply/new/cancel is rejected with 409. Refresh the
+  review and do not automatically retry writes. Ignore remains possible for
+  a stale review once all earlier work is resolved.

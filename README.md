@@ -73,7 +73,7 @@ flowchart TD
     H --> I[Excel or JSON export]
 ```
 
-Messages are stored before the webhook is acknowledged. One worker groups them (45 seconds of inactivity by default), sends a bounded request to the AI provider, and validates the structured result. When automatic acceptance is explicitly enabled, eligible proposals may skip manual review.
+Messages are stored before the webhook is acknowledged. One worker groups them (5 seconds of inactivity by default, with a 60-second maximum span), sends a bounded request to the AI provider, and validates the structured result. Pending reviews do not block later inference for that contact. Dependent proposals use provisional context and require ordered approval or explicit reprocessing if stale. When automatic acceptance is explicitly enabled, only eligible nondependent proposals may skip manual review.
 
 Sensitive identifiers such as DNI, CIF, IBAN and email are replaced locally with opaque tokens. The mapping never reaches the provider. Pattern-based masking does **not** guarantee removal of all personal information.
 

@@ -32,7 +32,9 @@ def config(tmp_path: Path) -> Settings:
 def test_real_masking_and_flow(tmp_path: Path) -> None:
     settings = replace(config(tmp_path), demo=False, api_key="mock")
     store = Store(tmp_path / "orders.sqlite3")
-    catalog = read_catalog(settings.data / "catalog.xlsx", read_mapping(settings.config))
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
     text = "Ponme 2 kg de patata. Correo: synthetic@example.com"
     store.ingest([("m", "customer", text, int(time.time()))])
     assert overview(store)["pending"] == 1
@@ -93,7 +95,7 @@ def test_real_masking_and_flow(tmp_path: Path) -> None:
         "validation_finished",
         "stored",
     ]
-    assert events[2]["data"]["kinds"] == {"EMAIL": 1}
+    assert events[2]["data"]["kinds"] == {"EMAIL": 1, "SENDER": 1}
     assert trace["usage"][0]["input_tokens"] == 100
     assert trace["proposed"]["lines"][0]["quantity"] == "2"
     assert "synthetic@example.com" not in json.dumps(trace)

@@ -63,7 +63,9 @@ def process_one(
                 if settings.demo
                 else "Lote demasiado largo: revisión manual"
             )
-            observe("model_skipped", {"reason": "demo" if settings.demo else "batch_limit"})
+            observe(
+                "model_skipped", {"reason": "demo" if settings.demo else "batch_limit"}
+            )
             store.finish(job, None, [reason], "", False, False)
             observe("stored", {"state": "review"})
             if telemetry:
@@ -147,7 +149,10 @@ def process_one(
                 )
                 observe(
                     "validation_finished",
-                    {"issues": len(other_issues), "has_proposal": other_proposal is not None},
+                    {
+                        "issues": len(other_issues),
+                        "has_proposal": other_proposal is not None,
+                    },
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.
                 if len(other_issues) < len(issues):

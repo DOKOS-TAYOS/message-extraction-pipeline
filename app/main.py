@@ -53,7 +53,9 @@ TEMPLATES = Environment(
 def utc_time(value: float | None) -> str:
     if value is None:
         return "—"
-    return datetime.fromtimestamp(value, timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    return datetime.fromtimestamp(value, timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[
+        :-3
+    ]
 
 
 TEMPLATES.filters["utc_time"] = utc_time
@@ -198,7 +200,8 @@ def create_app(
         route = request.scope.get("route")
         path = getattr(route, "path", "unmatched")
         if (
-            path not in {
+            path
+            not in {
                 "/health",
                 "/ready",
                 "/status",

@@ -1,6 +1,6 @@
 # Installation from an empty machine
 
-Choose the local trial if you only want to see the application working. Use the server instructions only when you are ready to receive real webhooks. You do not need a GPU in either case.
+Choose the local trial if you only want to see the application working. For a real WhatsApp test on your computer without a VPS or domain, follow [the local online trial](LOCAL_WHATSAPP_DEMO.md). Use the server instructions for a persistent production deployment. You do not need a GPU in either case.
 
 ## Local development or trial (no API calls)
 
@@ -24,6 +24,10 @@ python -m scripts.demo
 
 Open `http://127.0.0.1:8000` using the random credentials printed by the demo. Enter a synthetic message, wait briefly, open Revisiones, select or correct the product and quantity, save and download. The demo never calls an LLM; it generates synthetic Excel files and stores state in `demo-data/`. Stop with Ctrl+C. Use a fresh demo directory if you want a clean dataset; never delete production data to reset a demo. Windows installs the pinned Python time-zone data automatically. The Docker build installs Alpine time-zone data.
 
+## Local WhatsApp and AI trial
+
+Follow [LOCAL_WHATSAPP_DEMO.md](LOCAL_WHATSAPP_DEMO.md) for the complete Windows setup: API billing, Meta test account, secrets, temporary HTTPS, both webhook subscriptions, and the first export. No VPS or purchased domain is needed for synthetic tests.
+
 ## Optional paid evaluation before deployment
 
 Create a dedicated API project and scoped key on <https://platform.openai.com/>; enable billing, set alerts/limits appropriate to the project and check actual model availability. ChatGPT subscriptions do not include API billing. Use environment variables rather than a command-line argument for secrets. On Linux/macOS Bash:
@@ -42,7 +46,7 @@ Use a different supported model ID if the project does not have the default. See
 
 ### 1. Prepare the VPS
 
-Provision a Linux VPS in an approved region (Ubuntu LTS or Debian stable; initially 1–2 vCPUs, 2 GB RAM, SSD; not a measured sizing guarantee). The business laptop only needs a browser. Set up SSH key authentication, OS updates, firewall and an authorized non-root administration account. Restrict SSH; allow HTTPS and HTTP for certificate issuance. Docker-published ports may bypass some host firewall rules: enforce the provider firewall and do not publish port 8000.
+Create a cloud-provider account (for example [Hetzner Cloud](https://console.hetzner.cloud/)), verify billing and select a CPU-only instance in an approved region. Compare the current plan, IPv4, backup charges and tax before ordering. Provision a Linux VPS in an approved region (Ubuntu LTS or Debian stable; initially 1–2 vCPUs, 2 GB RAM, SSD; not a measured sizing guarantee). The business laptop only needs a browser. Set up SSH key authentication, OS updates, firewall and an authorized non-root administration account. Restrict SSH; allow HTTPS and HTTP for certificate issuance. Docker-published ports may bypass some host firewall rules: enforce the provider firewall and do not publish port 8000.
 
 ### 2. Install Docker
 
@@ -55,7 +59,7 @@ docker compose version
 
 ### 3. Configure DNS
 
-Set the DNS A record for `orders.example.com` to the VPS IP; add AAAA only if IPv6 is correctly routed. Ensure the domain is under the business's control, and ports 80/443 are not already occupied.
+Prefer a subdomain of the business's existing domain. If none is available, register a domain with an authorized registrar and check renewal costs. In the domain's DNS panel, set the DNS A record for `orders.example.com` to the VPS IP; add AAAA only if IPv6 is correctly routed. Ensure the domain is under the business's control, and ports 80/443 are not already occupied.
 
 ### 4. Configure the application
 
@@ -124,4 +128,4 @@ docker compose ps
 
 Check for changes to config, dependency compatibility and migrations before updating. Recreate rather than only restart when `.env` changes: `docker compose up -d --force-recreate app`. Do not run two app replicas on the same SQLite database. Keep the previous verified commit and image available. If rollback is needed, stop ingestion/application in a coordinated maintenance window, restore the matching software/configuration, restore the database **only** if necessary after reconciling newer orders, and verify with the operator. Never overwrite the database during an active worker. See [DEPLOYMENT.md](DEPLOYMENT.md) for recovery, monitoring and backup retention.
 
-The container build, external TLS, live Meta account, and paid inference commands have not been run in the development environment. Treat those checks as deployment acceptance requirements, not as evidence that setup is already working.
+A synthetic local trial through Meta, a temporary HTTPS tunnel and paid inference was reported successful by the maintainer. A production VPS and business account have separate acceptance requirements. See [VERIFICATION.md](VERIFICATION.md) for the scope of prior container and integration tests.

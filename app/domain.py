@@ -9,6 +9,11 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 from rapidfuzz import fuzz, process
 
+from app.order_safety import (
+    instruction_issues,
+    parse_review_limits,
+    quantity_review_issues,
+)
 from app.privacy import Masking
 
 
@@ -89,7 +94,9 @@ class Product(Strict):
 
 
 class Catalog:
-    def __init__(self, products: list[Product]) -> None:
+    def __init__(
+        self, products: list[Product], review_limits: dict | None = None
+    ) -> None:
         self.products = {p.sku: p for p in products}
         self.aliases = {
             p.sku: tuple(normalize(a) for a in [p.name, *p.aliases] if normalize(a))
@@ -100,6 +107,10 @@ class Catalog:
         for p in products:
             if not p.sku.strip() or not normalize(p.name) or not unit_key(p.unit):
                 raise ValueError("Empty SKU, product or unit")
+
+        self.review_limits = parse_review_limits(
+            {} if review_limits is None else review_limits, set(self.products)
+        )
 
     def match(self, mention: str) -> tuple[Product | None, str]:
         if mention in self.products:
@@ -214,7 +225,7 @@ def quantity_supported(op: Operation) -> bool:
 def propose(
     result: Extraction, current: Order | None, source: str, catalog: Catalog
 ) -> tuple[Order | None, list[str]]:
-    issues = list(result.ambiguities)
+    issues = list(result.ambiguities) + instruction_issues(source)
 
     def grounded(e: str) -> bool:
         quote = e.strip().casefold()
@@ -329,4 +340,5 @@ def propose(
         return None, issues
     if not order.lines:
         issues.append("Pedido vacío; confirmar cancelación")
+    issues.extend(quantity_review_issues(order, current, catalog.review_limits))
     return order, issues

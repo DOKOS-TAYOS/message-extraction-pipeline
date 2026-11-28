@@ -1,6 +1,6 @@
 # Deployment and operations
 
-For a new server, follow [INSTALLATION.md](INSTALLATION.md). For Meta account creation, test numbers, callback setup, WABA subscriptions and safe production onboarding, follow [WHATSAPP.md](WHATSAPP.md).
+For a synthetic local trial without a server or domain, follow [LOCAL_WHATSAPP_DEMO.md](LOCAL_WHATSAPP_DEMO.md). For a new server, follow [INSTALLATION.md](INSTALLATION.md). For Meta account creation, test numbers, callback setup, WABA subscriptions and safe production onboarding, follow [WHATSAPP.md](WHATSAPP.md).
 
 ## Prerequisites
 

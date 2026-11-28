@@ -34,3 +34,39 @@ Repeat for the alternative model and compare `detected_order_cases / order_cases
 | `input_tokens`, `output_tokens` | Reported usage, excluding some failed requests |
 
 The current gate deliberately sends non-ISO new dates (including relative expressions), written quantities and ambiguous thousands/decimal separators to review even if the model proposal is correct. Evaluate exact match separately from automatic acceptance. A change in review rate is expected when switching from prompt 1.1 to 1.2. Run evaluations only with approved data and billing.
+
+## 4. Reproducible synthetic baseline
+
+From the repository root, with the virtual environment active:
+
+```sh
+python -m scripts.generate_benchmark synthetic_cases.jsonl
+```
+
+The generator creates 360 deterministic, labeled cases in 16 categories, using
+only the four demo products. It refuses to overwrite an existing dataset and
+makes no API calls. Generate the demo catalog with `scripts.demo.create_examples`
+or use the existing synthetic catalog. Keep evaluation files separate from
+live order data. The generator's templates share patterns: this is a functional
+benchmark, not an independent statistical sample of real customer messages.
+
+Use the same file, catalog and review limits for each model. On PowerShell,
+set the API key securely as described in [the local trial guide](LOCAL_WHATSAPP_DEMO.md), set `DATA_DIR`
+to the synthetic data directory, then run:
+
+```powershell
+python -m scripts.evaluate synthetic_cases.jsonl --model gpt-6-luna --allow-paid-api
+```
+
+The optional `expected_review: true` label indicates a case that should require
+manual review even if the extracted order is correct. `required_review_cases`
+counts these labels and `missed_required_reviews` counts cases that bypass the
+deterministic review gate. API failures require review and are counted separately.
+For ambiguous cases, a conservative partial proposal can be useful even when
+it fails exact match; inspect review safety and extraction accuracy separately.
+
+Run the generator and offline tests freely; the evaluator deliberately requires
+explicit consent for paid requests. The demo results do not establish model
+accuracy, latency distributions or commercial acceptance thresholds. Add a
+separate, independently labeled and authorized de-identified business dataset
+before considering automatic acceptance.

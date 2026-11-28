@@ -78,7 +78,10 @@ def read_catalog(path: Path, mapping: dict) -> Catalog:
                     ],
                 )
             )
-        return Catalog(products)
+        limits = mapping.get("review_limits", {})
+        if not isinstance(limits, dict):
+            raise ValueError("review_limits must be an object keyed by SKU")
+        return Catalog(products, review_limits=limits)
     finally:
         wb.close()
 

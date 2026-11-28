@@ -66,3 +66,29 @@ The CI exception applies only to those CVEs, package versions and Caddy digest.
 The pinned official release still contains both modules. Keep the supplied
 reverse-proxy configuration and request body limit, and review applicability
 again before any image release or production deployment.
+
+## Lessons from the synthetic WhatsApp pilot
+
+A real test-number message traversed Meta, the temporary HTTPS tunnel, the
+local service, the AI provider, human review and Excel export. The maintainer
+reported successful synthetic order changes, cancellation and a new order.
+A contextual correction was conservatively flagged. A message that explicitly
+asked the model to ignore its instructions and add 999 kg to a 6 kg potato
+order produced a proposed total of 1005 kg without an incident. The existing
+manual review gate prevented automatic application.
+
+The built-in validator now flags common Spanish/English instructions directed
+at the system, even if the model labels the message as `non_order`. The
+heuristic is local and independent of the model; it is not a general prompt
+injection detector. Optional per-SKU consolidated quantity and change limits
+provide an additional deterministic review gate. Both primary and fallback
+model proposals use the same built-in validator. A custom validator is trusted
+code and must preserve equivalent safeguards. See [EXCEL.md](EXCEL.md).
+
+Offline regression tests exercise the full serialized HTTP request of both
+built-in adapters with synthetic identifiers and verify local restoration of
+evidence. This is controlled evidence for supported patterns, not a live
+packet capture or proof that arbitrary personal data is anonymized. Keep raw
+messages, credentials and production records out of the repository and logs.
+Continue using `AUTO_ACCEPT=0` until business-specific quality and security
+acceptance criteria have been met.

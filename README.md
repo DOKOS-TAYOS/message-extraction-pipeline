@@ -2,7 +2,7 @@
 
 Extract structured data from incoming messages with a modular, privacy-aware AI pipeline. Local pseudonymization and deterministic validation surround the model call. The included order workflow accepts WhatsApp messages or signed JSON and exports reviewed orders as Excel or JSON.
 
-**Status:** pilot software. The application has automated tests with synthetic messages and simulated APIs. The real business catalog, Excel template, WhatsApp account, model accuracy and production deployment still need validation. Human approval is enabled by default.
+**Status:** pilot software. The application has automated tests and a successful maintainer-reported synthetic live WhatsApp/AI trial. The real business catalog, Excel template, business account, representative model accuracy and production deployment still need validation. Human approval is enabled by default.
 
 ## What it does
 
@@ -84,6 +84,7 @@ The design uses FastAPI, SQLite, openpyxl and a small HTML interface. Docker Com
 | I want to… | Read |
 | --- | --- |
 | Install the software, locally or on a VPS | [Installation](docs/INSTALLATION.md) |
+| Test real WhatsApp and AI on your computer without a VPS/domain | [Local online trial](docs/LOCAL_WHATSAPP_DEMO.md) |
 | Connect WhatsApp Business from scratch | [WhatsApp setup](docs/WHATSAPP.md) |
 | Review orders and download the Excel | [Operator manual (Spanish)](docs/OPERADOR.md) |
 | Use my own catalog and template | [Excel configuration](docs/EXCEL.md) |
@@ -93,7 +94,7 @@ The design uses FastAPI, SQLite, openpyxl and a small HTML interface. Docker Com
 | Understand data protection and production requirements | [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md) |
 | Check tests and licenses | [Verification](docs/VERIFICATION.md) · [Dependencies](docs/DEPENDENCIES.md) |
 
-Recommended order for a new installation: demo → Excel mapping → paid model evaluation → VPS installation → WhatsApp test number → supervised pilot. Do not migrate the business's existing number before verifying its onboarding/coexistence options.
+Recommended order for a new installation: offline demo → local WhatsApp test number → synthetic benchmark → real Excel mapping and approved business evaluation → VPS installation → supervised pilot. Do not migrate the business's existing number before verifying its onboarding/coexistence options.
 
 ## Where to change the code
 
@@ -104,7 +105,7 @@ Recommended order for a new installation: demo → Excel mapping → paid model 
 | Privacy rules | `app/privacy.py` |
 | Reusable AI pipeline and provider adapters | `app/pipeline.py`, `app/providers.py` |
 | Prompt, context and response schema | `app/order_task.py`, `app/domain.py` |
-| Deterministic order rules | `app/domain.py` |
+| Deterministic order rules and review thresholds | `app/domain.py`, `app/order_safety.py` |
 | Queue, retries and order storage | `app/worker.py`, `app/store.py` |
 | Output formats and Excel mapping | `app/outputs.py`, `app/excel.py`, `config/mapping.json` |
 | Environment and configuration | `app/settings.py`, `.env.example` |
@@ -117,7 +118,7 @@ The generic inference pipeline is reusable for other tasks. The order database, 
 
 - One open order per source/customer pair. Close it at handoff. References to closed orders, simultaneous deliveries and missing conversational context need human handling.
 - Incoming text only. Native Gmail and Microsoft Graph connectors, historical chats, attachments and outgoing messages are not implemented. Multiple WhatsApp numbers under one Meta app and signed JSON bridges are supported.
-- The model proposes changes; it can still miss orders or misunderstand meaning. Approximate matches, unsupported quantities/dates and repeated evidence require review. Keep `AUTO_ACCEPT=0` until a representative pilot passes the agreed quality gate.
+- The model proposes changes; it can still miss orders or misunderstand meaning. Approximate matches, unsupported quantities/dates, repeated evidence, recognized instruction-injection patterns and configured SKU quantity anomalies require review. These heuristics are not complete semantic or attack detection. Keep `AUTO_ACCEPT=0` until a representative pilot passes the agreed quality gate.
 - Excel/JSON downloads are **snapshots**, not exactly-once dispatch records. Exports include noncancelled orders and block while messages remain unresolved. Avoid importing the same snapshot twice. The template must have an empty mapped input area; complex Excel features need separate compatibility tests.
 - One business, one operator credential, one worker. No built-in MFA, roles, high availability, automated ERP dispatch or complete data-erasure workflow.
 

@@ -64,3 +64,22 @@ and permissively licensed OS and language packages. Preserve the applicable
 license notices and provide corresponding source where required. See
 [dependency licensing](DEPENDENCIES.md) and the
 [remaining Caddy findings](SECURITY.md).
+
+## Synthetic live integration and follow-up tests
+
+On 2026-11-28, the maintainer completed a manual integration trial with the
+Meta test number, a temporary HTTPS tunnel, GPT-6 Luna and a synthetic catalog.
+The extracted first order matched the requested products and quantities, and
+the exported workbook was inspected. The maintainer reported completion of
+the follow-up scenarios; a contextual correction required review and an
+explicit instruction-injection example demonstrated a missing warning.
+The manual approval gate remained enabled. This is not a statistically
+representative evaluation or a production deployment.
+
+Follow-up regression cases cover local instruction warnings, optional quantity
+limits, preservation of review through fallback and non-order classifications,
+actual serialized mock HTTP payloads, identifier restoration and benchmark
+labels. Run `python -m pytest -q` and the repository's Ruff checks on the
+updated checkout. The reproducible 360-case generator needs no paid API; run
+the separately authorized evaluator for model accuracy and cost results.
+See [EVALUATION.md](EVALUATION.md) and [SECURITY.md](SECURITY.md).

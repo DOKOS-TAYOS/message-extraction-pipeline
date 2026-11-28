@@ -56,6 +56,8 @@ def main() -> None:
         exact=0,
         review=0,
         unsafe_without_review=0,
+        required_review_cases=0,
+        missed_required_reviews=0,
         input_tokens=0,
         output_tokens=0,
     )
@@ -84,6 +86,10 @@ def main() -> None:
                 else None
             )
             expected_intent = case["expected_intent"]
+            must_review = case.get("expected_review", False)
+            if not isinstance(must_review, bool):
+                raise ValueError("expected_review must be a boolean")
+            metrics["required_review_cases"] += int(must_review)
             order_case = expected_intent in {"new", "modify", "cancel"}
             metrics["order_cases"] += int(order_case)
             try:
@@ -106,6 +112,9 @@ def main() -> None:
                 proposed is None and result.intent != "non_order"
             )
             metrics["review"] += int(requires_review)
+            metrics["missed_required_reviews"] += int(
+                must_review and not requires_review
+            )
             metrics["unsafe_without_review"] += int(not requires_review and not exact)
             for key in ("input_tokens", "output_tokens"):
                 metrics[key] += int(usage.get(key, 0))

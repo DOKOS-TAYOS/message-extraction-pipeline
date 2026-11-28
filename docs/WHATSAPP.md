@@ -2,13 +2,13 @@
 
 This service receives **new inbound text messages** through the official Meta Cloud API. It does not send WhatsApp messages, automate WhatsApp Web, read an existing chat history, or download attachments. Installing the software alone does not grant access to a WhatsApp account.
 
-This guide describes the Meta setup as of 2026-11-27, using Meta's [platform documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview), [webhook verification documentation](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/) and [official API collection](https://www.postman.com/meta/whatsapp-business-platform/collection/wlk6lh4/whatsapp-cloud-api). Menu names, eligible business accounts, Graph versions and permission requirements may change. The steps have been reviewed against these documents, not executed in a real Meta account.
+This guide describes the Meta setup as of 2026-11-27, using Meta's [platform documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview), [webhook verification documentation](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/) and [official API collection](https://www.postman.com/meta/whatsapp-business-platform/collection/wlk6lh4/whatsapp-cloud-api). Menu names, eligible business accounts, Graph versions and permission requirements may change. The maintainer subsequently completed a synthetic test-number trial on 2026-11-28. Production onboarding remains unverified.
 
 ## What you need before starting
 
 - Access to the business’s Meta portfolio and permission to create an app.
 - A test phone number or test assets provided by Meta. Keep the live number unchanged.
-- A running server with public HTTPS (see [Installation](INSTALLATION.md)).
+- A running service with public HTTPS (use a [local temporary test tunnel](LOCAL_WHATSAPP_DEMO.md) or the [VPS installation](INSTALLATION.md)).
 - An AI provider key and synthetic catalog/template for the end-to-end test.
 
 ### Which credentials go where?
@@ -44,7 +44,7 @@ The business should own its Meta business assets and have an accountable adminis
 
 ## 3. Prepare the receiving service
 
-Follow [INSTALLATION.md](INSTALLATION.md) to create the VPS, DNS, Docker and Excel files and configure OpenAI. Keep `AUTO_ACCEPT=0`. Set these entries in the private server `.env`:
+For the test-number trial on your own computer, follow [LOCAL_WHATSAPP_DEMO.md](LOCAL_WHATSAPP_DEMO.md). For a persistent VPS, follow [INSTALLATION.md](INSTALLATION.md) to configure DNS, Docker, Excel files and OpenAI. Keep `AUTO_ACCEPT=0`. Set these entries in the private server `.env`:
 
 ```dotenv
 DOMAIN=orders.example.com
@@ -66,6 +66,8 @@ Run `docker compose up -d --build` on the VPS. Confirm `https://orders.example.c
 2. The dashboard sends a GET containing `hub.mode`, `hub.verify_token`, and `hub.challenge`. The application validates the token and returns the challenge as plain text. A successful challenge means the URL is reachable; it does not prove the subscription or model works.
 3. Subscribe to the `messages` field. Ensure the app is subscribed to the correct WABA, not just the webhook field at app level. Use the dashboard's account subscription/onboarding flow. Where the selected Graph version and account type support it, Meta's official collection documents `POST /{WABA-ID}/subscribed_apps` to subscribe and the [Graph reference](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/subscribed_apps) documents inspecting the subscribed apps. Use the dashboard-supported Graph version and authorized token. The newer reference and older collection differ on whether creation is supported at that edge; if the operation is unavailable, follow the current account onboarding/dashboard flow rather than repeatedly forcing the call.
 4. If making management API calls, use the required authorized token and asset access, commonly `whatsapp_business_management` for account management and `whatsapp_business_messaging` where needed for messaging. Use the Meta Graph API Explorer or the official collection, never paste tokens in this repository, screenshots, logs or a URL query. The receiving Python service does not need a Meta bearer token after the webhook is configured; it validates `X-Hub-Signature-256` using `META_APP_SECRET` on the exact raw POST body.
+
+In the local trial, successful callback verification and the app-level messages subscription were initially insufficient: GET `/{WABA-ID}/subscribed_apps` showed only Meta's test application. Subscribing the maintainer's application via POST and verifying it with GET restored delivery. See the [local trial](LOCAL_WHATSAPP_DEMO.md) for the exact Explorer procedure.
 
 A dashboard sample event may use a different Phone number ID; the service intentionally ignores unknown phone IDs. Use a real inbound test message to verify the complete path. The service returns HTTP 200 after SQLite has committed accepted messages, independently of the later model call. Invalid signatures are rejected; retries with the same message ID are deduplicated.
 

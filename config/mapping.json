@@ -1,4 +1,5 @@
 {
+  "review_limits": {},
   "catalog": {
     "sheet": "Catalogo",
     "first_row": 2,

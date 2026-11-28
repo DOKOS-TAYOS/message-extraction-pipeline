@@ -26,3 +26,37 @@ The default export includes all noncancelled orders (open and closed); use a del
 ## Acceptance checks with the actual files
 
 Compare the original and generated workbook: sheet names, mapped values/types, styles, formulas, merged cells, number formats, print area, formulas recalculated in Excel, and downstream import. Verify capacity and that the real catalog names and units match the business vocabulary. No real workbook was provided for this initial package.
+
+## Optional quantity review limits
+
+Set the optional top-level `review_limits` object in `config/mapping.json`.
+Example for synthetic product P002 only (not recommended commercial thresholds):
+
+```json
+"review_limits": {
+  "P002": {
+    "max_total": "20",
+    "max_change": "10",
+    "max_increase_factor": "3"
+  }
+}
+```
+
+Use the product's canonical unit. Each rule is optional; omit a SKU to leave
+its commercial limits unset. Values are positive decimal strings using a dot
+and up to three decimal places. The increase factor must be at least one.
+Unknown SKUs, unknown fields and invalid values fail at startup.
+
+- `max_total`: maximum consolidated line quantity before review.
+- `max_change`: maximum absolute change from the previous order (zero for a
+  new line; removal is a reduction to zero).
+- `max_increase_factor`: maximum ratio of new to previous quantity when a
+  positive previous quantity exists.
+
+Threshold equality is allowed; exceeding any threshold forces review without
+silently truncating the proposal. Complete cancellation already requires
+review. The rules do not forbid a human from approving a legitimate large
+order. They are applied by the built-in order validator, remain local and do
+not alter the catalog payload sent to the model. Restart after editing mapping.
+The default empty object imposes no commercial thresholds. Agree values with
+the business before relying on them, and keep automatic acceptance disabled.

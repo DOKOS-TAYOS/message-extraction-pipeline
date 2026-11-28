@@ -1,5 +1,8 @@
 {% extends 'base.html' %}
 {% block content %}
+<div class="toolbar"><p class="muted">Disponibilidad observada del servicio</p><div class="row"><label><input id="live-toggle" type="checkbox" checked> En directo</label><button id="live-refresh" class="secondary" type="button">Actualizar</button></div></div>
+<p id="live-status" class="muted" role="status">Actualización automática cada 2,5 s.</p>
+<div id="live-flow">
 <section>
   <h2>Disponibilidad</h2>
   <p><b>{{ 'Disponible' if ops.ready else 'Degradado / no preparado' }}</b></p>
@@ -28,4 +31,5 @@
     {% else %}<tr><td colspan="3">Todavía no hay eventos.</td></tr>{% endfor %}
   </table></div>
 </section>
+</div>
 {% endblock %}

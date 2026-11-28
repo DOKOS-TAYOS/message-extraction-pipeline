@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <section>
-  <b>Cliente: {{ customer }} ({{ source }})</b>
+  <div class="row"><b>Cliente: {{ customer }} ({{ source }})</b><a href="/flow?job={{ jid }}">Ver traza del lote</a></div>
   <h2>Mensajes</h2>
   {% for m in messages %}<small>{{ m.date }}</small><pre>{{ m.text }}</pre>{% endfor %}
   <h2>Incidencias</h2>

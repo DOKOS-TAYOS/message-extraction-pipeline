@@ -1,0 +1,62 @@
+/* Same-origin progressive enhancement; no credentials or order data in storage. */
+(() => {
+  const root = document.documentElement;
+  const theme = document.getElementById("theme-toggle");
+  function setTheme(value) {
+    root.dataset.theme = value;
+    theme.textContent = value === "dark" ? "Modo claro" : "Modo oscuro";
+  }
+  try { setTheme(localStorage.getItem("mep-theme") === "light" ? "light" : "dark"); }
+  catch { setTheme("dark"); }
+  theme.addEventListener("click", () => {
+    setTheme(root.dataset.theme === "dark" ? "light" : "dark");
+    try { localStorage.setItem("mep-theme", root.dataset.theme); } catch { /* optional */ }
+  });
+  document.querySelectorAll(".topbar nav a").forEach(link => {
+    const path = new URL(link.href).pathname;
+    if (location.pathname === path || (path !== "/" && location.pathname.startsWith(path + "/"))) {
+      link.setAttribute("aria-current", "page");
+    }
+  });
+
+  const toggle = document.getElementById("live-toggle");
+  const refresh = document.getElementById("live-refresh");
+  const status = document.getElementById("live-status");
+  if (!toggle || !refresh || !status) return;
+  let busy = false;
+  async function update() {
+    if (busy) return;
+    busy = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(location.pathname + location.search, {
+        cache: "no-store", credentials: "same-origin", signal: controller.signal
+      });
+      if (!response.ok) throw new Error("Unavailable");
+      const next = new DOMParser().parseFromString(await response.text(), "text/html");
+      const replacement = next.getElementById("live-flow");
+      const current = document.getElementById("live-flow");
+      if (!replacement || !current) throw new Error("Invalid view");
+      const open = new Set([...current.querySelectorAll("details[open]")].map(el => el.dataset.key));
+      replacement.querySelectorAll("details").forEach(el => { el.open = open.has(el.dataset.key); });
+      current.replaceWith(replacement);
+      status.textContent = "Actualizado a las " + new Date().toLocaleTimeString("es-ES");
+      status.className = "ok";
+    } catch {
+      status.textContent = "Sin conexión o sesión no válida. Datos anteriores; vuelve a intentar.";
+      status.className = "danger";
+    } finally {
+      clearTimeout(timer);
+      busy = false;
+    }
+  }
+  refresh.addEventListener("click", update);
+  async function poll() {
+    if (toggle.checked && !document.hidden && !document.getElementById("live-flow")?.contains(document.activeElement)) {
+      await update();
+    }
+    setTimeout(poll, 2500);
+  }
+  setTimeout(poll, 2500);
+})();

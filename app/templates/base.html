@@ -1,24 +1,23 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ title }}</title>
-  <style>
-    body { font: 16px system-ui, sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; color: #202b36; background: #f8fafc; }
-    h1, h2 { line-height: 1.2; } a { color: #14548b; }
-    section { background: white; border: 1px solid #dce3e9; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
-    table { border-collapse: collapse; width: 100%; } td, th { border-bottom: 1px solid #ddd; padding: .5rem; text-align: left; }
-    input, select, button, textarea { font: inherit; padding: .45rem; max-width: 100%; box-sizing: border-box; }
-    button { cursor: pointer; background: #174c75; color: white; border: 0; border-radius: 4px; margin: .15rem; }
-    button.secondary { background: #53616d; } pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-    small { color: #4b5864; } nav { display: flex; gap: 1rem; flex-wrap: wrap; } .scroll { overflow-x: auto; }
-    .muted { color: #4b5864; } .notice { border-left: 4px solid #b17b29; padding-left: .8rem; }
-  </style>
+  <meta name="color-scheme" content="dark light">
+  <title>{{ title }} · Message Extraction Pipeline</title>
+  <link rel="stylesheet" href="/assets/panel.css">
+  <script src="/assets/panel.js" defer></script>
 </head>
 <body>
-  <nav><a href="/">Pedidos</a><a href="/reviews">Revisiones</a><a href="/status">Estado</a></nav>
-  <h1>{{ title }}</h1>
-  {% block content %}{% endblock %}
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">M</span><div><b>Message Extraction</b><small>Pipeline de pedidos</small></div></div>
+    <nav aria-label="Navegación principal"><a href="/">Pedidos</a><a href="/flow">Flujo</a><a href="/reviews">Revisiones</a><a href="/status">Estado</a></nav>
+    <button id="theme-toggle" class="secondary" type="button" aria-label="Cambiar tema">Modo claro</button>
+  </header>
+  <main>
+    <div class="heading"><div><span class="eyebrow">CONSOLA DE OPERACIONES</span><h1>{{ title }}</h1></div></div>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>Message Extraction Pipeline · Interfaz privada de operador</footer>
 </body>
 </html>

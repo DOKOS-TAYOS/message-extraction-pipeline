@@ -57,6 +57,15 @@ CREATE TABLE IF NOT EXISTS usage (
     output_tokens INTEGER NOT NULL,
     ts REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS flow_events (
+    id INTEGER PRIMARY KEY,
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    attempt INTEGER NOT NULL,
+    phase TEXT NOT NULL,
+    ts REAL NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS flow_events_job ON flow_events(job_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open ON orders(customer) WHERE status='open';
 CREATE INDEX IF NOT EXISTS messages_queue ON messages(job_id, customer, received);
 CREATE INDEX IF NOT EXISTS messages_customer_ts ON messages(customer, ts);

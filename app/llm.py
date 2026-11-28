@@ -40,11 +40,17 @@ def extract(
     *,
     customer: str = "",
     provider: Provider | None = None,
+    observer: Callable[[str, dict], None] | None = None,
     task: Callable[
         [list[dict], Order | None, Catalog], StructuredRequest
     ] = build_request,
 ) -> tuple[Extraction, dict]:
     provider = provider or make_provider(client, settings)
     return run_pipeline(
-        provider, model, task(messages, current, catalog), restore_evidence, (customer,)
+        provider,
+        model,
+        task(messages, current, catalog),
+        restore_evidence,
+        (customer,),
+        observer=observer,
     )

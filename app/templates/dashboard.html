@@ -2,7 +2,8 @@
 {% block content %}
 <section>
   <b>{{ 'DEMO' if demo else 'Producción' }}</b> · {{ 'Automático' if auto else 'Revisión previa' }}
-  <p>Mensajes en cola: {{ pending }}{% for r in counts %} · {{ r.state }}: {{ r.n }}{% endfor %}</p>
+  <div class="grid"><div class="kpi"><small>Mensajes en cola</small><strong>{{ pending }}</strong></div>{% for r in counts %}<div class="kpi"><small>{{ {'queued':'En cola','processing':'Procesando','review':'Revisión','applied':'Aplicados','ignored':'Ignorados'}.get(r.state,r.state) }}</small><strong>{{ r.n }}</strong></div>{% endfor %}</div>
+  <p><a href="/flow">Inspeccionar flujo en directo</a> · <a href="/status">Estado del servicio</a></p>
   <form action="/export" method="get">
     <label>Fecha de entrega (opcional) <input type="date" name="delivery"></label>
     <button>Descargar {{ filename }}</button>
@@ -29,7 +30,7 @@
     <tr>
       <td>{{ r.id }}</td><td>{{ r.customer }} <small>({{ r.source }})</small></td>
       <td>{% for l in r.order.lines %}{{ l.sku }}: {{ l.quantity }} {{ l.unit }}<br>{% endfor %}<small>{{ r.order.delivery_date or 'Sin fecha' }}</small></td>
-      <td>{{ r.status }}</td>
+      <td><span class="badge">{{ {'open':'Abierto','closed':'Cerrado','cancelled':'Cancelado'}.get(r.status,r.status) }}</span></td>
       <td>{% if r.status == 'open' %}<form method="post" action="/orders/{{ r.id }}/close"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Cerrar</button></form>{% endif %}</td>
     </tr>
     {% else %}<tr><td colspan="5">Todavía no hay pedidos.</td></tr>{% endfor %}

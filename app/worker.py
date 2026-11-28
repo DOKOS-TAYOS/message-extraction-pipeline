@@ -4,11 +4,13 @@ import json
 import logging
 import threading
 import time
+from collections import Counter
 from typing import Callable
 
 import httpx
 
 from app.domain import Catalog, Extraction, Order
+from app.flow import record
 from app.llm import PROMPT_VERSION, extract, prepare
 from app.observability import Telemetry, failure_code
 from app.order_task import build_request, validate_result
@@ -40,6 +42,12 @@ def process_one(
     if job is None:
         return False
     stage = "storage"
+    role = "primary"
+
+    def observe(phase: str, data: dict) -> None:
+        record(store, job, phase, {"role": role, **data})
+
+    observe("claimed", {})
     if telemetry:
         telemetry.tick("processing")
         telemetry.event("job_started", job=job["id"], attempt=job["attempts"])
@@ -48,13 +56,16 @@ def process_one(
         sender = sender_of(job["customer"])
         messages = prepare(raw, sender, settings.timezone)
         source = "\n".join(m["text"] for m in messages)
+        observe("batch_prepared", {"messages": len(messages)})
         if settings.demo or len(source) > settings.max_chars:
             reason = (
                 "Modo demo: revisión manual"
                 if settings.demo
                 else "Lote demasiado largo: revisión manual"
             )
+            observe("model_skipped", {"reason": "demo" if settings.demo else "batch_limit"})
             store.finish(job, None, [reason], "", False, False)
+            observe("stored", {"state": "review"})
             if telemetry:
                 telemetry.event("job_finished", job=job["id"], state="review")
             return True
@@ -69,6 +80,7 @@ def process_one(
             catalog,
             customer=sender,
             provider=provider,
+            observer=observe,
             task=task,
         )
         if telemetry:
@@ -80,12 +92,26 @@ def process_one(
         stage = "storage"
         store.usage(job["id"], settings.model, usage)
         stage = "validation"
+        observe(
+            "extracted",
+            {
+                "intent": result.intent,
+                "actions": dict(Counter(op.action for op in result.operations)),
+                "ambiguities": len(result.ambiguities),
+            },
+        )
+        observe("validation_started", {})
         proposal, issues = validator(result, current, source, catalog)
+        observe(
+            "validation_finished",
+            {"issues": len(issues), "has_proposal": proposal is not None},
+        )
         stage = "storage"
         model = settings.model
         late = store.is_late(job)
         if issues and settings.fallback and settings.fallback != model:
             try:
+                role = "fallback"
                 started = time.monotonic()
                 other, usage = extract(
                     client,
@@ -96,6 +122,7 @@ def process_one(
                     catalog,
                     customer=sender,
                     provider=provider,
+                    observer=observe,
                     task=task,
                 )
                 if telemetry:
@@ -106,17 +133,32 @@ def process_one(
                         seconds=round(time.monotonic() - started, 3),
                     )
                 store.usage(job["id"], settings.fallback, usage)
+                observe(
+                    "extracted",
+                    {
+                        "intent": other.intent,
+                        "actions": dict(Counter(op.action for op in other.operations)),
+                        "ambiguities": len(other.ambiguities),
+                    },
+                )
+                observe("validation_started", {})
                 other_proposal, other_issues = validator(
                     other, current, source, catalog
+                )
+                observe(
+                    "validation_finished",
+                    {"issues": len(other_issues), "has_proposal": other_proposal is not None},
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.
                 if len(other_issues) < len(issues):
                     result, proposal, model = other, other_proposal, settings.fallback
+                    observe("fallback_selected", {})
                     issues = [
                         "Modelo principal detectó incertidumbre; comprobar propuesta",
                         *other_issues,
                     ]
             except Exception as exc:
+                observe("failed", {"code": failure_code(exc), "stage": "fallback"})
                 # Keep the primary proposal for review even if the optional model fails.
                 log.warning(
                     "Job %s fallback failed (%s)", job["id"], type(exc).__name__
@@ -150,15 +192,17 @@ def process_one(
             result.intent == "non_order",
             settings.auto_accept,
         )
+        state = "review"
+        if settings.auto_accept and not issues:
+            if result.intent == "non_order":
+                state = "ignored"
+            elif proposal is not None:
+                state = "applied"
+        record(store, job, "stored", {"state": state, "issues": len(issues)})
         if telemetry:
-            state = "review"
-            if settings.auto_accept and not issues:
-                if result.intent == "non_order":
-                    state = "ignored"
-                elif proposal is not None:
-                    state = "applied"
             telemetry.event("job_finished", job=job["id"], state=state)
     except Exception as exc:
+        observe("failed", {"code": failure_code(exc), "stage": stage})
         # Do not log exception bodies: providers can echo personal data or credentials.
         log.warning("Job %s failed (%s)", job["id"], type(exc).__name__)
         if telemetry:

@@ -11,6 +11,7 @@ from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
 from app.domain import Catalog, Order, check_order
+from app.flow import detail, overview
 from app.outputs import Output
 from app.settings import Settings
 from app.sources import identity
@@ -42,6 +43,17 @@ def operator_router(
     @router.get("/status", dependencies=[Depends(authenticate)])
     def api_status() -> dict:
         return status()
+
+    @router.get("/flow", dependencies=[Depends(orders_allowed)])
+    def api_flow() -> dict:
+        return overview(store)
+
+    @router.get("/flow/{jid}", dependencies=[Depends(orders_allowed)])
+    def api_trace(jid: int) -> dict:
+        trace = detail(store, jid)
+        if trace is None:
+            raise HTTPException(404)
+        return trace
 
     @router.get("/catalog", dependencies=[Depends(orders_allowed)])
     def api_catalog() -> list[dict]:

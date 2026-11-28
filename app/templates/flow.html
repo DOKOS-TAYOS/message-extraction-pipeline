@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set labels = {'queued':'En cola','processing':'Procesando','review':'En revisión','applied':'Aplicado','ignored':'Ignorado'} %}
+{% set phases = {'claimed':'Trabajo adquirido por el worker','batch_prepared':'Mensajes agrupados y contexto preparado','masked':'Pseudonimización completada','model_started':'Invocación al adaptador del modelo','model_returned':'Respuesta estructurada recibida del adaptador','schema_checked':'Esquema verificado localmente','locally_processed':'Evidencias restauradas localmente','extracted':'Interpretación del modelo','validation_started':'Validación determinista iniciada','validation_finished':'Validación determinista completada','fallback_selected':'Propuesta alternativa seleccionada','model_skipped':'Modelo omitido','stored':'Resultado guardado','failed':'Error de procesamiento'} %}
+<div class="toolbar">
+  <p class="muted">Trazabilidad real por lote · horas UTC · sin cuerpos de API ni tabla de pseudónimos.</p>
+  <div class="row"><label><input id="live-toggle" type="checkbox" checked> En directo</label><button id="live-refresh" class="secondary" type="button">Actualizar</button></div>
+</div>
+<p id="live-status" class="muted" role="status">Actualización automática cada 2,5 s mientras esta pestaña esté activa.</p>
+<div id="live-flow">
+  <section>
+    <div class="pipeline" aria-label="Etapas del pipeline">
+      <span>Recepción</span><span class="arrow">→</span><span>Cola</span><span class="arrow">→</span><span>Privacidad</span><span class="arrow">→</span><span>Modelo</span><span class="arrow">→</span><span>Validación</span><span class="arrow">→</span><span>Revisión / resultado</span>
+    </div>
+    <div class="grid">
+      <div class="kpi"><small>Mensajes aún sin lote</small><strong>{{ flow.pending }}</strong></div>
+      <div class="kpi"><small>Lotes recientes</small><strong>{{ flow.jobs | length }}</strong></div>
+      <div class="kpi"><small>Procesando (recientes)</small><strong>{{ flow.jobs | selectattr('state','equalto','processing') | list | length }}</strong></div>
+      <div class="kpi"><small>Revisión (recientes)</small><strong>{{ flow.jobs | selectattr('state','equalto','review') | list | length }}</strong></div>
+    </div>
+    {% if flow.pending_receipts %}
+    <details data-key="pending"><summary>Recepciones pendientes (últimas {{ flow.pending_receipts | length }})</summary>
+      {% for receipt in flow.pending_receipts %}<p><small>Recibido: {{ receipt.received | utc_time }} · Origen: {{ receipt.ts | utc_time }}</small></p>{% endfor %}
+    </details>
+    {% endif %}
+  </section>
+  <div class="flow-layout">
+    <section>
+      <h2>Últimos lotes</h2>
+      <div class="job-list">
+      {% for job in flow.jobs %}
+        <a class="job" href="/flow?job={{ job.id }}" {% if trace and trace.id == job.id %}aria-current="true"{% endif %}>
+          <div class="row"><b>Lote #{{ job.id }}</b><span class="badge state-{{ job.state }}">{{ labels.get(job.state, job.state) }}</span></div>
+          <small>{{ job.message_count }} mensajes · {{ job.attempts }} intento(s)</small>
+          <small>{{ job.first_received | utc_time }}</small>
+        </a>
+      {% else %}<p class="muted">Todavía no hay lotes. Envía un mensaje de prueba.</p>{% endfor %}
+      </div>
+    </section>
+    <section>
+      {% if trace %}
+      <div class="row"><h2>Lote #{{ trace.id }}</h2><span class="badge state-{{ trace.state }}">{{ labels.get(trace.state, trace.state) }}</span></div>
+      <p class="muted">{{ trace.attempts }} intento(s). Las marcas temporales son observaciones del backend, no estados simulados.</p>
+      {% if trace.state == 'review' %}<p><a href="/reviews/{{ trace.id }}">Abrir revisión y ver mensajes originales</a></p>{% endif %}
+      <h3>Recepción</h3>
+      {% for receipt in trace.receipts %}<p><small>Mensaje {{ loop.index }} · recibido {{ receipt.received | utc_time }} · origen {{ receipt.ts | utc_time }}</small></p>{% endfor %}
+      {% if not trace.events %}<p class="notice">No hay trazas detalladas disponibles. Puede ser un lote anterior a esta versión o fuera de la retención.</p>{% endif %}
+      <ol class="timeline">
+      {% for event in trace.events %}
+        <li {% if event.phase == 'failed' %}class="failure"{% endif %}>
+          <small>{{ event.ts | utc_time }} · intento {{ event.attempt }}{% if event.data.role %} · {{ 'alternativo' if event.data.role == 'fallback' else 'principal' }}{% endif %}</small>
+          <p><b>{{ phases.get(event.phase,event.phase) }}</b></p>
+          {% if event.phase == 'masked' %}
+            <p>{{ event.data.unique_pseudonyms }} pseudónimos distintos en la petición.</p>
+            {% for kind, count in event.data.kinds.items() %}<span class="badge">{{ kind }} × {{ count }}</span> {% endfor %}
+            <p><small>Tipos detectados realmente; no son los valores originales. Cero no garantiza ausencia de información personal.</small></p>
+          {% endif %}
+          {% if event.data | length %}
+            <details data-key="event-{{ loop.index }}"><summary>Datos de la etapa</summary><pre>{{ event.data | tojson(indent=2) }}</pre></details>
+          {% endif %}
+        </li>
+      {% endfor %}
+      </ol>
+      {% if trace.proposed %}
+        <h3>{{ 'Pedido guardado' if trace.state == 'applied' else 'Propuesta consolidada' }}</h3>
+        <table><tr><th>SKU</th><th>Cantidad</th><th>Unidad</th></tr>
+        {% for line in trace.proposed.lines %}<tr><td>{{ line.sku }}</td><td>{{ line.quantity }}</td><td>{{ line.unit }}</td></tr>{% endfor %}
+        </table><p class="muted">Entrega: {{ trace.proposed.delivery_date or 'Sin fecha' }}</p>
+      {% endif %}
+      {% if trace.usage %}<h3>Consumo registrado</h3><table><tr><th>Modelo</th><th>Entrada</th><th>Salida</th></tr>{% for call in trace.usage %}<tr><td>{{ call.model }}</td><td>{{ call.input_tokens }}</td><td>{{ call.output_tokens }}</td></tr>{% endfor %}</table>{% endif %}
+      {% if trace.decisions %}<h3>Decisiones guardadas</h3>{% for decision in trace.decisions %}<p>{{ decision.action }}{% if decision.order_id %} · Pedido #{{ decision.order_id }}{% endif %} <small>{{ decision.ts | utc_time }}</small></p>{% endfor %}{% endif %}
+      {% else %}<h2>Selecciona un lote</h2><p class="muted">Podrás inspeccionar la recepción, las fases de inferencia, las validaciones y el resultado. Los trabajos antiguos no contienen trazas que no se registraron.</p>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

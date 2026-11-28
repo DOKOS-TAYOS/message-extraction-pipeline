@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import (
+    FileResponse,
     HTMLResponse,
     JSONResponse,
     PlainTextResponse,
@@ -30,6 +31,8 @@ from starlette.datastructures import FormData
 
 from app.domain import Catalog, Extraction, Line, Order, check_order
 from app.excel import read_catalog, read_mapping
+from app.flow import detail as flow_detail
+from app.flow import overview as flow_overview
 from app.meta import valid_signature
 from app.observability import Telemetry, failure_code
 from app.operator_api import operator_router
@@ -45,6 +48,15 @@ TEMPLATES = Environment(
     loader=FileSystemLoader(Path(__file__).with_name("templates")),
     autoescape=select_autoescape(["html"]),
 )
+
+
+def utc_time(value: float | None) -> str:
+    if value is None:
+        return "—"
+    return datetime.fromtimestamp(value, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+TEMPLATES.filters["utc_time"] = utc_time
 
 
 def page(template: str, title: str, status: int = 200, **context: Any) -> HTMLResponse:
@@ -186,7 +198,17 @@ def create_app(
         route = request.scope.get("route")
         path = getattr(route, "path", "unmatched")
         if (
-            path not in {"/health", "/ready", "/status", "/api/v1/status"}
+            path not in {
+                "/health",
+                "/ready",
+                "/status",
+                "/api/v1/status",
+                "/flow",
+                "/api/v1/flow",
+                "/api/v1/flow/{jid}",
+                "/assets/panel.css",
+                "/assets/panel.js",
+            }
             or response.status_code >= 400
         ):
             telemetry.event(
@@ -202,7 +224,8 @@ def create_app(
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+            "default-src 'none'; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; connect-src 'self'; form-action 'self'; "
             "frame-ancestors 'none'; base-uri 'none'"
         )
         return response
@@ -242,6 +265,30 @@ def create_app(
     def status_page(actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
         status = operational_status()
         return page("status.html", "Estado del sistema", ops=status)
+
+    @app.get("/assets/panel.css")
+    def panel_css() -> FileResponse:
+        return FileResponse(
+            Path(__file__).with_name("static") / "panel.css", media_type="text/css"
+        )
+
+    @app.get("/assets/panel.js")
+    def panel_js() -> FileResponse:
+        return FileResponse(
+            Path(__file__).with_name("static") / "panel.js",
+            media_type="application/javascript",
+        )
+
+    @app.get("/flow", response_class=HTMLResponse)
+    def flow_page(
+        actor: Annotated[str, Depends(operator)],
+        job: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+    ) -> HTMLResponse:
+        overview = flow_overview(store)
+        trace = flow_detail(store, job) if job is not None else None
+        if job is not None and trace is None:
+            raise HTTPException(404)
+        return page("flow.html", "Flujo de procesamiento", flow=overview, trace=trace)
 
     app.include_router(operator_router(s, store, catalog, output, operational_status))
 

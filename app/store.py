@@ -254,7 +254,9 @@ class Store:
                 "SELECT id, text, ts FROM messages WHERE job_id=? ORDER BY ts, received, id",
                 (job["id"],),
             ).fetchall()
-            current = Order.model_validate_json(snapshot) if snapshot != "null" else None
+            current = (
+                Order.model_validate_json(snapshot) if snapshot != "null" else None
+            )
             return current, [dict(row) for row in rows]
 
     @classmethod

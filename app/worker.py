@@ -62,8 +62,11 @@ def process_one(
                 "messages": len(messages),
                 "context_job": job.get("context_job"),
                 "context_kind": (
-                    "pending_review" if job.get("context_job") is not None
-                    else "applied_order" if current else "empty"
+                    "pending_review"
+                    if job.get("context_job") is not None
+                    else "applied_order"
+                    if current
+                    else "empty"
                 ),
             },
         )
@@ -207,7 +210,9 @@ def process_one(
             result.intent == "non_order",
             settings.auto_accept,
         )
-        state = store.list_rows("SELECT state FROM jobs WHERE id=?", (job["id"],))[0]["state"]
+        state = store.list_rows("SELECT state FROM jobs WHERE id=?", (job["id"],))[0][
+            "state"
+        ]
         record_flow(store, job, "stored", {"state": state, "issues": len(issues)})
         if telemetry:
             telemetry.event("job_finished", job=job["id"], state=state)

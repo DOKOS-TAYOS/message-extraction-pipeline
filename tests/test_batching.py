@@ -43,7 +43,9 @@ def test_gap_even_with_backlog(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("ignore", [False, True])
-def test_changed_predecessor_requires_reprocessing(tmp_path: Path, ignore: bool) -> None:
+def test_changed_predecessor_requires_reprocessing(
+    tmp_path: Path, ignore: bool
+) -> None:
     store = Store(tmp_path / "db.sqlite")
     message(store, "one", 100)
     first = store.claim(5, 60, 30)
@@ -86,7 +88,7 @@ def test_old_schema_migration(tmp_path: Path) -> None:
 def test_sources_and_maximum_wait(tmp_path: Path) -> None:
     store = Store(tmp_path / "db.sqlite")
     for index, received in enumerate(range(100, 112, 2)):
-        message(store, str(index), received, 'source-a')
+        message(store, str(index), received, "source-a")
     message(store, "other", 101, "source-b")
     first = store.claim(5, 10, 30)
     assert len(store.context(first)[1]) == 5

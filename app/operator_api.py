@@ -90,7 +90,16 @@ def operator_router(
         )
         return [
             {
-                **{key: row[key] for key in ("id", "attempts", "created", "context_job", "review_revision")},
+                **{
+                    key: row[key]
+                    for key in (
+                        "id",
+                        "attempts",
+                        "created",
+                        "context_job",
+                        "review_revision",
+                    )
+                },
                 "gate": store.review_gate(row),
             }
             for row in rows
@@ -133,7 +142,11 @@ def operator_router(
                 raise HTTPException(413)
         try:
             data = json.loads(body)
-            if not isinstance(data, dict) or not set(data) <= {"action", "order", "revision"}:
+            if not isinstance(data, dict) or not set(data) <= {
+                "action",
+                "order",
+                "revision",
+            }:
                 raise ValueError("Invalid action")
             action = data.get("action")
             revision = data.get("revision")
@@ -155,7 +168,9 @@ def operator_router(
             if action == "reprocess":
                 await run_in_threadpool(store.reprocess, jid, revision, "site")
             else:
-                await run_in_threadpool(store.resolve, jid, order, "site", action == "new", revision)
+                await run_in_threadpool(
+                    store.resolve, jid, order, "site", action == "new", revision
+                )
         except ValueError:
             raise HTTPException(409, "Review no longer applicable") from None
         return {"status": "ok"}

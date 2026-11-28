@@ -147,17 +147,29 @@ def detail(store: Store, jid: int) -> dict | None:
         }
 
 
-def stages(job: dict, events: list[dict], decisions: list[dict], received: bool) -> list[dict]:
+def stages(
+    job: dict, events: list[dict], decisions: list[dict], received: bool
+) -> list[dict]:
     """Map observations, not inferred progress percentages, to nine visual nodes."""
     keys = (
-        "receipt", "batch", "privacy", "model", "response", "local",
-        "validation", "review", "result",
+        "receipt",
+        "batch",
+        "privacy",
+        "model",
+        "response",
+        "local",
+        "validation",
+        "review",
+        "result",
     )
     current = [event for event in events if event["attempt"] == job["attempts"]]
-    role = "fallback" if any(e["data"].get("role") == "fallback" for e in current) else "primary"
+    role = (
+        "fallback"
+        if any(e["data"].get("role") == "fallback" for e in current)
+        else "primary"
+    )
     phases = {
-        event["phase"]: event for event in current
-        if event["data"].get("role") == role
+        event["phase"]: event for event in current if event["data"].get("role") == role
     }
     state = job["state"]
     completed = state in {"applied", "ignored"}
@@ -173,8 +185,10 @@ def stages(job: dict, events: list[dict], decisions: list[dict], received: bool)
     if job["attempts"]:
         set_node("batch", "done")
     for key, phase in (
-        ("privacy", "masked"), ("model", "model_started"),
-        ("response", "model_returned"), ("local", "locally_processed"),
+        ("privacy", "masked"),
+        ("model", "model_started"),
+        ("response", "model_returned"),
+        ("local", "locally_processed"),
         ("validation", "validation_finished"),
     ):
         if phase in phases:
@@ -197,7 +211,9 @@ def stages(job: dict, events: list[dict], decisions: list[dict], received: bool)
     if state == "review":
         set_node("review", "active")
     if completed:
-        manual = any(d["manual"] and d["action"] in {"apply", "ignore"} for d in decisions)
+        manual = any(
+            d["manual"] and d["action"] in {"apply", "ignore"} for d in decisions
+        )
         set_node("review", "done" if manual else "skipped" if decisions else "unknown")
         set_node("result", "done")
         nodes["result"]["ts"] = job["finished"]

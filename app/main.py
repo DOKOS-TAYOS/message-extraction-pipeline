@@ -288,7 +288,11 @@ def create_app(
         job: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
     ) -> HTMLResponse:
         overview = flow_overview(store, s.debounce)
-        selected = job if job is not None else (overview['jobs'][0]['id'] if overview['jobs'] else None)
+        selected = (
+            job
+            if job is not None
+            else (overview["jobs"][0]["id"] if overview["jobs"] else None)
+        )
         trace = flow_detail(store, selected) if selected is not None else None
         if job is not None and trace is None:
             raise HTTPException(404)
@@ -431,8 +435,8 @@ def create_app(
             f"Revisión #{jid}",
             jid=jid,
             gate=store.review_gate(job),
-            revision=job['review_revision'],
-            context_job=job['context_job'],
+            revision=job["review_revision"],
+            context_job=job["context_job"],
             customer=identity(job["customer"])[1],
             source=identity(job["customer"])[0],
             messages=messages,
@@ -455,10 +459,17 @@ def create_app(
             if action == "reprocess":
                 await run_in_threadpool(store.reprocess, jid, revision, actor)
             elif action == "ignore":
-                await run_in_threadpool(store.resolve, jid, None, actor, False, revision)
+                await run_in_threadpool(
+                    store.resolve, jid, None, actor, False, revision
+                )
             elif action == "cancel":
                 await run_in_threadpool(
-                    store.resolve, jid, Order(lines=[], delivery_date=None), actor, False, revision
+                    store.resolve,
+                    jid,
+                    Order(lines=[], delivery_date=None),
+                    actor,
+                    False,
+                    revision,
                 )
             elif action in {"apply", "new"}:
                 lines = []

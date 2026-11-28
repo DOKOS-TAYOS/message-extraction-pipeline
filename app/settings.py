@@ -124,6 +124,10 @@ class Settings:
             {os.environ[key] for key in bridges.values()}
         ) != len(bridges):
             raise ValueError("Use an independent secret per JSON source.")
+        if self.site_api_token and any(
+            self.site_api_token == os.environ[key] for key in bridges.values()
+        ):
+            raise ValueError("Use an independent SITE_API_TOKEN.")
         if self.output_format not in {"xlsx", "json"}:
             raise ValueError("Unknown output format.")
         if not self.demo and not (self.meta_phone_id or phones or bridges):

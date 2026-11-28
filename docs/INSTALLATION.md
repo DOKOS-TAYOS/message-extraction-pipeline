@@ -40,7 +40,7 @@ python -m scripts.evaluate approved_cases.jsonl --model gpt-6-luna --allow-paid-
 unset OPENAI_API_KEY
 ```
 
-Use a different supported model ID if the project does not have the default. See [EVALUATION.md](EVALUATION.md) for the JSONL schema. On Windows, set the environment through a secure local mechanism and run the same Python module. `.env` is automatically passed by Compose, **not** loaded by standalone Python commands. Keep the dataset de-identified and do not commit it. `--allow-paid-api` deliberately enables external calls; no live benchmark was executed in development.
+Use a different supported model ID if the project does not have the default. See [EVALUATION.md](EVALUATION.md) for the JSONL schema. On Windows, set the environment through a secure local mechanism and run the same Python module. `.env` is passed by Compose and loaded by standalone Python commands; explicit process environment values take precedence. Set `MEP_ENV_FILE` to an explicit private file path if needed. Restart the service after changes. Keep the dataset de-identified and do not commit it. `--allow-paid-api` deliberately enables external calls; no live benchmark was executed in development.
 
 ## Production server (CPU only)
 

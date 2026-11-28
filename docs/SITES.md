@@ -1,0 +1,119 @@
+# ChatGPT Sites and separately hosted operator panels
+
+The Python application stays the source of truth for ingestion, queue,
+review, exports and persistence. The existing HTML panel remains available
+at /. A separate optional server-to-server API allows another authorized
+frontend (including a ChatGPT Site) to display status and manage orders.
+It is disabled by default and does not expose CORS or iframe permissions.
+
+## Deployment choices
+
+| Mode | Backend | Panel | Needs the original PC on? |
+| --- | --- | --- | --- |
+| Local trial | PC, temporary Cloudflare HTTPS for Meta | Built-in panel | Yes |
+| VPS | Docker + Caddy + persistent SQLite | Built-in panel | No |
+| Split panel | PC or VPS | Private Site calling backend API | Only with PC backend |
+| All-in-Sites | Unverified runtime port | Site | Target: no |
+
+A VPS can host both existing components already: users open the HTTPS URL
+in a browser; they do not need remote desktop access. For demonstrations,
+use a private Site or the built-in panel with synthetic orders only.
+
+ChatGPT Sites provides hosted web applications, persistent storage, secrets,
+and supported scheduling features. Current documentation does not establish
+that arbitrary FastAPI processes, openpyxl and permanent workers run unchanged.
+The full-hosted option is an exploratory port, not a supported deployment yet.
+Private service tunnels documented by OpenAI are being rolled out to eligible
+Enterprise workspaces; do not assume access on a personal plan. For the
+synthetic trial, use a backend URL reachable over HTTPS, with authorization.
+
+Official references (checked 2026-11-28):
+- [Creating and using ChatGPT Sites](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites)
+- [Private service tunnels](https://help.openai.com/en/articles/20001606-connecting-chatgpt-sites-to-private-services-with-tunnels)
+- [Sites data protection](https://help.openai.com/en/articles/20001340-complying-with-data-protection-laws-for-chatgpt-sites)
+
+## Enable the optional API
+
+In the backend's private .env, set SITE_API_TOKEN to an independent random
+secret of at least 32 ASCII characters without whitespace. Generate locally
+with Python's secrets.token_urlsafe(32), do not put it into a prompt or source.
+Keep SITE_API_ALLOW_ORDERS=0 initially: only status is available.
+Set SITE_API_ALLOW_ORDERS=1 deliberately on a synthetic demo instance to
+enable catalog, orders, review decisions and export. That permission grants
+access to raw order messages and customer identifiers; it is not suitable
+for sharing with untrusted viewers. Restart the backend. Remove the token
+and restart to disable the API. Never reuse the OpenAI or Meta credentials.
+
+Configure a private Site with server-side runtime secrets:
+MEP_BACKEND_URL (HTTPS base URL) and MEP_SITE_API_TOKEN (matching token).
+The Site's server-side endpoints must call the Python API using
+Authorization: Bearer <token>. Browser-side code must never receive the
+token, must not call the backend directly, and must not implement a generic
+arbitrary-path proxy. Authenticate and authorize each visitor/action in the
+Site server, use an allowlist of API routes, enforce CSRF protections for
+browser session mutations, and limit response sizes, timeouts and rate.
+Do not accept a backend URL from a visitor. Treat model messages as untrusted
+text, not HTML or instructions. Keep the Site private and test only with
+synthetic data; Site editor access can include secrets and storage.
+
+## API contract (v1)
+
+All routes require the bearer token. A disabled API returns 404; missing or
+incorrect token returns 401; disallowed order access returns 403.
+The API uses existing local validation and transactional store operations.
+Responses are no-store. Requests with invalid content or order data are
+rejected; stale/repeated review actions and blocked exports return 409.
+Every response has a generated X-Request-ID for diagnostics.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | /api/v1/status | Worker heartbeat, database, last observed provider status, queue, recent safe events |
+| GET | /api/v1/catalog | Product SKU/name/unit/aliases |
+| GET | /api/v1/orders?offset=0 | Up to 100 records in items and has_next |
+| GET | /api/v1/reviews | Up to 100 pending review IDs with attempts and creation time |
+| GET | /api/v1/reviews/{jid} | Original messages, issues, current and proposed order |
+| POST | /api/v1/reviews/{jid}/resolve | Apply, new, ignore or cancel |
+| POST | /api/v1/orders/{oid}/close | Close an open order with no unresolved messages |
+| GET | /api/v1/export?delivery=YYYY-MM-DD | Configured XLSX/JSON snapshot; optional date |
+
+For apply/new submit Content-Type: application/json with this structure:
+
+~~~json
+{"action":"apply","order":{"lines":[{"sku":"P002","quantity":"2","unit":"kg"}],"delivery_date":null}}
+~~~
+
+For ignore/cancel, submit {"action":"ignore"} or {"action":"cancel"}.
+The server records API actions under the shared actor site. It is not a
+per-user audit system; for a multi-user commercial deployment, implement
+individual operator identity and audit before enabling write access.
+Do not automatically retry writes on timeout. Re-read current state and
+ask the operator to reconcile uncertain results.
+
+## Build and verify the hosted panel
+
+Create a new private Site using the supported Sites creation workflow. Use
+the API contract above as the integration specification. Build status first,
+then read-only screens and finally explicit review/close/export controls.
+Keep the visual layout similar to the existing Pedidos, Revisiones and
+Estado tabs. Preserve approval; display offline/degraded states distinctly.
+Require confirmation on cancel, close and new-order actions. Show stale
+state on 409, refresh after mutations, and display the request ID on errors.
+Never fabricate live metrics when the backend cannot be reached.
+
+Test GET status through the Site server, unauthorized visitor denial,
+negative token tests, all review actions, export and backend-offline behavior.
+Do not enable real-data access before checking actual Site hosting region,
+privacy agreements, access controls, retention and recovery. No Site is
+created, deployed or connected by this repository; this is a portable
+integration boundary and the live Site acceptance checklist.
+
+## Full-hosted feasibility gate
+
+Before porting everything, validate a private synthetic Site with:
+public Meta-compatible GET challenge and signed raw-body POST; durable
+deduplication before acknowledging; durable job storage and scheduled
+execution with bounded retry and crash recovery; exact provider request
+masking; Excel template fidelity; authenticated operator actions; backup and
+restore/export; limits, availability and costs. Keep the current Python
+implementation working until the new runtime passes the same contracts.
+Do not move business secrets or the live Meta callback for an experiment.

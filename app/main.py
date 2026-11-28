@@ -211,7 +211,7 @@ def create_app(
     @app.get("/health")
     def health() -> Response:
         try:
-            store.list_rows("SELECT 1")
+            store.list_rows("SELECT 1 FROM jobs LIMIT 1")
         except Exception:
             return JSONResponse({"status": "unavailable"}, status_code=503)
         return JSONResponse({"status": "ok"})
@@ -219,7 +219,7 @@ def create_app(
     @app.get("/ready")
     def ready() -> Response:
         try:
-            store.list_rows("SELECT 1")
+            store.list_rows("SELECT 1 FROM jobs LIMIT 1")
             ok = telemetry.snapshot()["worker_ready"]
         except Exception:
             ok = False

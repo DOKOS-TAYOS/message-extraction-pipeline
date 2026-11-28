@@ -9,7 +9,7 @@
     <tr><th>IA (última observación)</th><td>{{ status.provider }}</td></tr>
     <tr><th>Tiempo activo</th><td>{{ status.uptime_seconds }} s</td></tr>
   </table>
-  <small>No se realizan llamadas de prueba de pago. El estado de IA es desconocido hasta observar una llamada.</small>
+  <small>Disponible indica que la base de datos y el worker responden; una incidencia de IA puede degradar el procesamiento sin detener la recepción. No se realizan llamadas de prueba de pago. El estado de IA es desconocido hasta observar una llamada.</small>
 </section>
 {% if status.queue %}
 <section>
@@ -22,9 +22,9 @@
 <section>
   <h2>Eventos recientes (desde el último arranque)</h2>
   <div class="scroll"><table>
-    <tr><th>Tiempo UTC (Unix)</th><th>Evento</th><th>Detalle operativo</th></tr>
+    <tr><th>Tiempo UTC</th><th>Evento</th><th>Detalle operativo</th></tr>
     {% for event in status.recent|reverse %}
-    <tr><td>{{ event.ts }}</td><td>{{ event.event }}</td><td><small>{% for key,value in event.items() if key not in ['ts','event'] %}{{ key }}={{ value }} · {% endfor %}</small></td></tr>
+    <tr><td>{{ event.at }}</td><td>{{ event.event }}</td><td><small>{% for key,value in event.items() if key not in ['ts','at','event'] %}{{ key }}={{ value }} · {% endfor %}</small></td></tr>
     {% else %}<tr><td colspan="3">Todavía no hay eventos.</td></tr>{% endfor %}
   </table></div>
 </section>

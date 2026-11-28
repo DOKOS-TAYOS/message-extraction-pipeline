@@ -2,9 +2,11 @@
 
 import json
 import logging
+import sqlite3
 import threading
 import time
 from collections import Counter, deque
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -20,6 +22,8 @@ def failure_code(exc: Exception) -> str:
         return "timeout"
     if isinstance(exc, httpx.RequestError):
         return "network"
+    if isinstance(exc, sqlite3.Error):
+        return "database_error"
     return "processing_error"
 
 
@@ -35,9 +39,17 @@ class Telemetry:
         self.recent: deque = deque(maxlen=50)
 
     def event(self, event: str, **fields: Any) -> None:
-        record = {"ts": round(time.time(), 3), "event": event, **fields}
+        record = {
+            "ts": round(time.time(), 3),
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "event": event,
+            **fields,
+        }
         with self.lock:
             self.counters[event] += 1
+            if event == "ingest":
+                self.counters["messages_received"] += fields["received"]
+                self.counters["messages_accepted"] += fields["accepted"]
             self.recent.append(record)
             if event in {"provider_ok", "provider_error"}:
                 self.provider = "last_ok" if event == "provider_ok" else "last_error"

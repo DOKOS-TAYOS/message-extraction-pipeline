@@ -90,6 +90,8 @@ The design uses FastAPI, SQLite, openpyxl and a small HTML interface. Docker Com
 | Use my own catalog and template | [Excel configuration](docs/EXCEL.md) |
 | Compare AI models and measure errors/cost | [Evaluation](docs/EVALUATION.md) |
 | Add email sources, change providers or extend the task | [Developer guide](docs/EXTENDING.md) |
+| Monitor failures, readiness and operational logs | [Observability](docs/OPERATIONS.md) |
+| Connect a separately hosted panel, including ChatGPT Sites | [Sites integration](docs/SITES.md) |
 | Maintain, back up or troubleshoot the server | [Operations](docs/DEPLOYMENT.md) |
 | Understand data protection and production requirements | [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md) |
 | Check tests and licenses | [Verification](docs/VERIFICATION.md) · [Dependencies](docs/DEPENDENCIES.md) |
@@ -101,6 +103,7 @@ Recommended order for a new installation: offline demo → local WhatsApp test n
 | Component | File |
 | --- | --- |
 | HTTP endpoints and operator pages | `app/main.py`, `app/templates/` |
+| Optional operator API and telemetry | `app/operator_api.py`, `app/observability.py` |
 | New input source or webhook | `app/sources.py`, `app/meta.py` |
 | Privacy rules | `app/privacy.py` |
 | Reusable AI pipeline and provider adapters | `app/pipeline.py`, `app/providers.py` |

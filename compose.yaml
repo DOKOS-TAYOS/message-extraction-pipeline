@@ -38,6 +38,11 @@ services:
       - /tmp:rw,noexec,nosuid,nodev
     cap_drop:
       - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
     ports:

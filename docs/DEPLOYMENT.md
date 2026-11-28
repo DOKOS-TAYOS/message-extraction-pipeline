@@ -22,6 +22,8 @@ Additional source names, signed JSON bridges, provider selection and JSON output
 
 ## Routine operations
 
+See [OPERATIONS.md](OPERATIONS.md) for readiness probes, logs, outage recovery and alerting; see [SITES.md](SITES.md) for the optional separately hosted operator panel.
+
 - Keep a single app process/replica; restart with `docker compose restart app`; configuration changes in `.env` require `docker compose up -d --force-recreate app`. The worker recovers in-flight jobs at startup. Never run a second copy on the same database. Catalog changes: back up first, stop the app, preserve all used SKUs and units, replace the catalog, restart and review exports. Historical product names are looked up in the current fixed catalog.
 - Schedule encrypted **off-host** backups from the VPS, not simply a directory on the same disk. Example local SQLite online backup (use as the first stage of that process): `docker compose exec -T app python -m scripts.maintenance backup /data/backups`. Preserve catalog, template, mapping and configuration separately. Never publish backups. Restore drill: stop app, restore validated backup as `data/orders.sqlite3`, remove old `-wal` and `-shm` files only while stopped, check ownership and restart. Verify test exports. Keep multiple generations with retention.
 - Once a written retention period is approved, schedule e.g. `docker compose exec -T app python -m scripts.maintenance purge-text --days 30` (30 is an example, not a legal requirement). This clears processed message bodies and model outputs, not message IDs, customer/order/audit records or backups. It is not a complete deletion or secure-erasure tool. Do not purge unresolved messages.

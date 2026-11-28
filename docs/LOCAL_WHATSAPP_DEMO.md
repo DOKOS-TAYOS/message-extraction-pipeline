@@ -49,7 +49,7 @@ cloudflared is not yet on PATH.
 
 Run the following in the activated PowerShell session at the repository root.
 The data directory is separate from Git. The fixture generator preserves
-existing workbooks. Standalone Python does not automatically read `.env`.
+existing workbooks. Standalone Python now loads `.env` from the repository root; explicit environment variables take precedence. The following first-time setup can be persisted without retyping any secret.
 
 ```powershell
 $env:DATA_DIR = Join-Path $env:LOCALAPPDATA "MEP\whatsapp-test"
@@ -83,11 +83,12 @@ python -c "import os; from pathlib import Path; from scripts.demo import create_
 
 Use an available API model ID if the default is not enabled. Read
 `$env:ADMIN_PASSWORD` and `$env:META_VERIFY_TOKEN` locally only, not in
-screenshots or shared logs. The values are not persisted by the shell.
+screenshots or shared logs. Persist the current session privately with the following command. It refuses to overwrite an existing file and never prints secrets.
 The Meta access token is not needed by the receiving app.
 
 ```powershell
-python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+python -m scripts.save_env
+python -m scripts.run
 ```
 
 Open <http://127.0.0.1:8000> with the admin credentials. The banner should
@@ -134,7 +135,7 @@ With the supported Graph version:
 Send a new inbound test message, for example `Ponme 3 kg de tomate pera y
 2 cajas de leche entera`. Wait for debounce and inference, refresh the
 local dashboard, open Revisiones, verify the proposed quantities, approve
-and download the XLSX. The dashboard is not automatically refreshed.
+and download the XLSX. The dashboard is not automatically refreshed. Open Estado to inspect readiness, queue, retries and recent operational events.
 
 If the queue and model usage remain empty, check the tunnel health,
 `messages`, WABA subscription, configured Phone number ID and app secret.
@@ -166,6 +167,8 @@ pinned requirements if needed and run `python -m pytest -q`. Restart
 Uvicorn using the same command. Do not regenerate secrets or delete the
 database unnecessarily. The existing Meta callback stays valid if the
 tunnel URL and verification token remain unchanged.
+
+On a later session activate the virtual environment and run `python -m scripts.run`; it loads the saved `.env`. On Windows keep the repository or external configuration file under your private user directory and restrict its ACL. Never upload it. For persistent logs and external outage monitoring, see [OPERATIONS.md](OPERATIONS.md). For a hosted alternative panel, see [SITES.md](SITES.md).
 
 When finished, stop both processes and close the terminals. A new Quick
 Tunnel normally requires updating the callback. Revoke unused temporary

@@ -72,7 +72,11 @@ def test_detailed_report_and_legacy_metrics(
             intent="new",
             operations=[
                 Operation(
-                    action="add", product="patatas", quantity="2", unit="kg", evidence=source
+                    action="add",
+                    product="patatas",
+                    quantity="2",
+                    unit="kg",
+                    evidence=source,
                 )
             ],
             delivery_date=None,
@@ -160,7 +164,9 @@ def test_validation_failure_is_not_counted_as_success(
         raise ValueError("private error")
 
     monkeypatch.setattr(evaluate, "propose", fail)
-    with httpx.Client(transport=httpx.MockTransport(lambda r: pytest.fail("paid"))) as c:
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda r: pytest.fail("paid"))
+    ) as c:
         row = evaluate.evaluate_case(case, c, settings, "mock", catalog)
     assert row["error"] == "validation" and row["review"] and not row["exact"]
     assert summarize([row])["intent_confusion"] == {"non_order": {"error": 1}}

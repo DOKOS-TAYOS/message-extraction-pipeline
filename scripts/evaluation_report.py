@@ -88,7 +88,9 @@ def counts(rows: list[dict]) -> dict:
         result["additional_reviews"] += row["review"] and not row["expected_review"]
         result["unsafe_without_review"] += not row["review"] and not row["exact"]
         result["required_review_cases"] += row["expected_review"]
-        result["missed_required_reviews"] += row["expected_review"] and not row["review"]
+        result["missed_required_reviews"] += (
+            row["expected_review"] and not row["review"]
+        )
         for key in ("input_tokens", "output_tokens"):
             result[key] += row[key]
     return dict(result)

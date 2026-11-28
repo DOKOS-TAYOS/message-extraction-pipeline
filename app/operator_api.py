@@ -46,7 +46,7 @@ def operator_router(
 
     @router.get("/flow", dependencies=[Depends(orders_allowed)])
     def api_flow() -> dict:
-        return overview(store)
+        return overview(store, settings.debounce)
 
     @router.get("/flow/{jid}", dependencies=[Depends(orders_allowed)])
     def api_trace(jid: int) -> dict:

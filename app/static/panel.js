@@ -12,7 +12,28 @@
     setTheme(root.dataset.theme === "dark" ? "light" : "dark");
     try { localStorage.setItem("mep-theme", root.dataset.theme); } catch { /* optional */ }
   });
-  document.querySelectorAll(".topbar nav a").forEach(link => {
+  const sidebar = document.getElementById("sidebar-toggle");
+  function setSidebar(collapsed) {
+    document.body.classList.toggle("sidebar-collapsed", collapsed);
+    sidebar.setAttribute("aria-expanded", String(!collapsed));
+    sidebar.setAttribute("aria-label", collapsed ? "Expandir menú" : "Contraer menú");
+  }
+  try { setSidebar(localStorage.getItem("mep-sidebar") === "collapsed"); }
+  catch { setSidebar(false); }
+  sidebar.addEventListener("click", () => {
+    const collapsed = !document.body.classList.contains("sidebar-collapsed");
+    setSidebar(collapsed);
+    try { localStorage.setItem("mep-sidebar", collapsed ? "collapsed" : "expanded"); } catch { /* optional */ }
+  });
+  const search = document.getElementById("job-search");
+  function filterJobs() {
+    const query = search?.value.trim().toLocaleLowerCase("es") ?? "";
+    document.querySelectorAll(".job-row").forEach(row => {
+      row.hidden = !row.dataset.search.toLocaleLowerCase("es").includes(query);
+    });
+  }
+  search?.addEventListener("input", filterJobs);
+  document.querySelectorAll(".sidebar nav a").forEach(link => {
     const path = new URL(link.href).pathname;
     if (location.pathname === path || (path !== "/" && location.pathname.startsWith(path + "/"))) {
       link.setAttribute("aria-current", "page");
@@ -42,6 +63,7 @@
       replacement.querySelectorAll("details").forEach(el => { el.open = open.has(el.dataset.key); });
       const scrollTop = current.querySelector(".job-list")?.scrollTop ?? 0;
       current.replaceWith(replacement);
+      filterJobs();
       const list = replacement.querySelector(".job-list");
       if (list) list.scrollTop = scrollTop;
       status.textContent = "Actualizado a las " + new Date().toLocaleTimeString("es-ES");

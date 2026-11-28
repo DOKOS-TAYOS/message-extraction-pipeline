@@ -430,6 +430,7 @@ class Store:
             # predecessor was approved while inference was running.
             auto = (
                 auto
+                and not job.get("review_revision")
                 and job.get("context_job") is None
                 and self._review_gate(db, job)["state"] == "ready"
             )

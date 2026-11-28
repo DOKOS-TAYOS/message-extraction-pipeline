@@ -287,8 +287,9 @@ def create_app(
         actor: Annotated[str, Depends(operator)],
         job: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
     ) -> HTMLResponse:
-        overview = flow_overview(store)
-        trace = flow_detail(store, job) if job is not None else None
+        overview = flow_overview(store, s.debounce)
+        selected = job if job is not None else (overview['jobs'][0]['id'] if overview['jobs'] else None)
+        trace = flow_detail(store, selected) if selected is not None else None
         if job is not None and trace is None:
             raise HTTPException(404)
         return page("flow.html", "Flujo de procesamiento", flow=overview, trace=trace)

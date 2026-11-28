@@ -1,75 +1,92 @@
 {% extends 'base.html' %}
+{% block header_actions %}
+<div class="toolbar">
+  <label class="live-control"><input id="live-toggle" type="checkbox" checked> En directo</label>
+  <button id="live-refresh" class="secondary" type="button" title="Actualizar datos">↻ Actualizar</button>
+</div>
+{% endblock %}
 {% block content %}
 {% set labels = {'queued':'En cola','processing':'Procesando','review':'En revisión','applied':'Aplicado','ignored':'Ignorado'} %}
-{% set phases = {'claimed':'Trabajo adquirido por el worker','batch_prepared':'Mensajes agrupados y contexto preparado','masked':'Pseudonimización completada','model_started':'Invocación al adaptador del modelo','model_returned':'Respuesta estructurada recibida del adaptador','schema_checked':'Esquema verificado localmente','locally_processed':'Evidencias restauradas localmente','extracted':'Interpretación del modelo','validation_started':'Validación determinista iniciada','validation_finished':'Validación determinista completada','fallback_selected':'Propuesta alternativa seleccionada','model_skipped':'Modelo omitido','stored':'Resultado guardado','failed':'Error de procesamiento'} %}
-<div class="toolbar">
-  <p class="muted">Trazabilidad real por lote · horas UTC · sin cuerpos de API ni tabla de pseudónimos.</p>
-  <div class="row"><label><input id="live-toggle" type="checkbox" checked> En directo</label><button id="live-refresh" class="secondary" type="button">Actualizar</button></div>
-</div>
-<p id="live-status" class="muted" role="status">Actualización automática cada 2,5 s mientras esta pestaña esté activa.</p>
+{% set phases = {'claimed':'Worker','batch_prepared':'Agrupación y contexto','masked':'Pseudonimización','model_started':'Invocación al modelo','model_returned':'Respuesta estructurada','schema_checked':'Esquema comprobado','locally_processed':'Procesamiento local','extracted':'Interpretación','validation_started':'Inicio de validación','validation_finished':'Validación','fallback_selected':'Alternativo seleccionado','model_skipped':'Modelo omitido','stored':'Resultado guardado','failed':'Error'} %}
+{% set names = {'receipt':'Recepción','batch':'Agrupación','privacy':'Privacidad','model':'Modelo IA','response':'Respuesta','local':'Local','validation':'Validación','review':'Revisión','result':'Resultado'} %}
+{% set statuses = {'done':'Completado','active':'En proceso','pending':'Pendiente','skipped':'Omitido','unknown':'Sin datos','error':'Error'} %}
+<p id="live-status" class="muted live-status" role="status">En directo · 2,5 s · UTC</p>
+<label class="search-label">Buscar lote <input id="job-search" type="search" placeholder="ID o estado" autocomplete="off"></label>
 <div id="live-flow">
-  <section>
-    <div class="pipeline" aria-label="Etapas del pipeline">
-      <span>Recepción</span><span class="arrow">→</span><span>Cola</span><span class="arrow">→</span><span>Privacidad</span><span class="arrow">→</span><span>Modelo</span><span class="arrow">→</span><span>Validación</span><span class="arrow">→</span><span>Revisión / resultado</span>
+  <div class="grid kpis">
+    <div class="kpi"><div class="metric-icon">{{ icon('batch') }}</div><small>Lotes activos</small><strong>{{ flow.metrics.active_jobs }}</strong></div>
+    <div class="kpi"><div class="metric-icon">{{ icon('receipt') }}</div><small>En proceso</small><strong>{{ flow.metrics.processing_messages }}</strong></div>
+    <div class="kpi"><div class="metric-icon">{{ icon('model') }}</div><small title="Media de llamadas al modelo con traza conservada, últimas 24 h">Media IA (24 h)</small><strong>{{ '%.2f s' | format(flow.metrics.mean_model_seconds) if flow.metrics.mean_model_seconds is not none else '—' }}</strong></div>
+    <div class="kpi"><div class="metric-icon">{{ icon('status') }}</div><small title="Eventos de fallo conservados, últimas 24 h">Errores (24 h)</small><strong>{{ flow.metrics.recent_failures }}</strong></div>
+    <div class="kpi"><div class="metric-icon">{{ icon('review') }}</div><small>Revisiones</small><strong>{{ flow.metrics.review_jobs }}</strong></div>
+  </div>
+  <section class="pipeline-panel">
+    <div class="row"><h2>{{ 'Lote #' ~ trace.id if trace else 'Flujo de extracción' }}</h2>{% if trace %}<span class="badge state-{{ trace.state }}">{{ labels.get(trace.state, trace.state) }}</span>{% endif %}</div>
+    {% if trace %}
+    <div class="stage-grid" aria-label="Etapas observadas">
+      {% for node in trace.stages %}
+      <details class="stage stage-{{ node.status }}" data-key="stage-{{ trace.id }}-{{ node.key }}">
+        <summary title="{{ names[node.key] }}: {{ statuses[node.status] }}">
+          {{ icon(node.key) }}<span>{{ names[node.key] }}</span><small>{{ statuses[node.status] }}</small>
+        </summary>
+        <div class="stage-extra"><small>{{ node.ts | utc_time if node.ts else 'Sin hora de etapa' }}</small></div>
+      </details>
+      {% endfor %}
     </div>
-    <div class="grid">
-      <div class="kpi"><small>Mensajes aún sin lote</small><strong>{{ flow.pending }}</strong></div>
-      <div class="kpi"><small>Lotes recientes</small><strong>{{ flow.jobs | length }}</strong></div>
-      <div class="kpi"><small>Procesando (recientes)</small><strong>{{ flow.jobs | selectattr('state','equalto','processing') | list | length }}</strong></div>
-      <div class="kpi"><small>Revisión (recientes)</small><strong>{{ flow.jobs | selectattr('state','equalto','review') | list | length }}</strong></div>
-    </div>
-    {% if flow.pending_receipts %}
-    <details data-key="pending"><summary>Recepciones pendientes (últimas {{ flow.pending_receipts | length }})</summary>
-      {% for receipt in flow.pending_receipts %}<p><small>Recibido: {{ receipt.received | utc_time }} · Origen: {{ receipt.ts | utc_time }}</small></p>{% endfor %}
+    {% else %}<p class="muted">Envía un mensaje de prueba para empezar.</p>{% endif %}
+    <details data-key="pending"><summary>{{ flow.pending }} mensajes sin lote · ventana {{ flow.debounce_seconds }} s</summary>
+      {% for receipt in flow.pending_receipts %}<p><small>Recepción {{ receipt.received | utc_time }} · origen {{ receipt.ts | utc_time }}</small></p>{% endfor %}
     </details>
-    {% endif %}
   </section>
   <div class="flow-layout">
     <section>
-      <h2>Últimos lotes</h2>
-      <div class="job-list">
-      {% for job in flow.jobs %}
-        <a class="job" href="/flow?job={{ job.id }}" {% if trace and trace.id == job.id %}aria-current="true"{% endif %}>
-          <div class="row"><b>Lote #{{ job.id }}</b><span class="badge state-{{ job.state }}">{{ labels.get(job.state, job.state) }}</span></div>
-          <small>{{ job.message_count }} mensajes · {{ job.attempts }} intento(s)</small>
-          <small>{{ job.first_received | utc_time }}</small>
-        </a>
-      {% else %}<p class="muted">Todavía no hay lotes. Envía un mensaje de prueba.</p>{% endfor %}
+      <div class="row"><h2>Lotes recientes</h2><small>{{ flow.jobs | length }} / 100</small></div>
+      <div class="job-list scroll">
+        <table class="jobs-table"><thead><tr><th>Lote</th><th>Estado</th><th>Etapa</th><th>Mensajes</th><th>Recepción UTC</th></tr></thead><tbody>
+        {% for job in flow.jobs %}
+        <tr class="job-row{% if trace and trace.id == job.id %} selected{% endif %}" data-search="{{ job.id }} {{ labels.get(job.state, job.state) }} {{ phases.get(job.latest_phase, '') }}">
+          <td><a href="/flow?job={{ job.id }}">#{{ job.id }}</a></td>
+          <td><span class="badge state-{{ job.state }}">{{ labels.get(job.state, job.state) }}</span></td>
+          <td>{{ phases.get(job.latest_phase, '—') }}</td><td>{{ job.message_count }}</td>
+          <td><small>{{ job.first_received | utc_time }}</small></td>
+        </tr>
+        {% else %}<tr><td colspan="5">Todavía no hay lotes.</td></tr>{% endfor %}
+        </tbody></table>
       </div>
     </section>
     <section>
       {% if trace %}
-      <div class="row"><h2>Lote #{{ trace.id }}</h2><span class="badge state-{{ trace.state }}">{{ labels.get(trace.state, trace.state) }}</span></div>
-      <p class="muted">{{ trace.attempts }} intento(s). Las marcas temporales son observaciones del backend, no estados simulados.</p>
-      {% if trace.state == 'review' %}<p><a href="/reviews/{{ trace.id }}">Abrir revisión y ver mensajes originales</a></p>{% endif %}
-      <h3>Recepción</h3>
-      {% for receipt in trace.receipts %}<p><small>Mensaje {{ loop.index }} · recibido {{ receipt.received | utc_time }} · origen {{ receipt.ts | utc_time }}</small></p>{% endfor %}
-      {% if not trace.events %}<p class="notice">No hay trazas detalladas disponibles. Puede ser un lote anterior a esta versión o fuera de la retención.</p>{% endif %}
+      <div class="row"><h2>Detalle #{{ trace.id }}</h2>{% if trace.state == 'review' %}<a href="/reviews/{{ trace.id }}">Revisar</a>{% endif %}</div>
+      <div class="detail-metrics"><div><small>Mensajes</small><b>{{ trace.receipts | length }}</b></div><div><small>Intentos</small><b>{{ trace.attempts }}</b></div><div><small>Tokens</small><b>{{ (trace.usage | sum(attribute='input_tokens')) + (trace.usage | sum(attribute='output_tokens')) }}</b></div></div>
+      {% if trace.gate and trace.gate.state == 'blocked' %}<p class="notice">Aprobación pendiente de <a href="/flow?job={{ trace.gate.earlier_job }}">#{{ trace.gate.earlier_job }}</a></p>{% elif trace.gate and trace.gate.state == 'stale' %}<p class="notice">Contexto desactualizado · reprocesar</p>{% endif %}
+      {% if trace.context_job %}<small>Contexto provisional: <a href="/flow?job={{ trace.context_job }}">#{{ trace.context_job }}</a></small>{% endif %}
+      {% if not trace.events %}<p class="notice">No hay trazas detalladas disponibles.</p>{% endif %}
+      <details data-key="receipts-{{ trace.id }}"><summary>Recepciones</summary>{% for receipt in trace.receipts %}<p><small>{{ receipt.received | utc_time }} · origen {{ receipt.ts | utc_time }}</small></p>{% endfor %}</details>
       <ol class="timeline">
-      {% for event in trace.events %}
+      {% for event in trace.events | reverse %}
         <li {% if event.phase == 'failed' %}class="failure"{% endif %}>
-          <small>{{ event.ts | utc_time }} · intento {{ event.attempt }}{% if event.data.role %} · {{ 'alternativo' if event.data.role == 'fallback' else 'principal' }}{% endif %}</small>
-          <p><b>{{ phases.get(event.phase,event.phase) }}</b></p>
-          {% if event.phase == 'masked' %}
-            <p>{{ event.data.unique_pseudonyms }} pseudónimos distintos en la petición.</p>
-            {% for kind, count in event.data.kinds.items() %}<span class="badge">{{ kind }} × {{ count }}</span> {% endfor %}
-            <p><small>Tipos detectados en toda la petición; se sustituyen por etiquetas opacas, por ejemplo [PII_EMAIL_…]. No son los valores originales. Cero no garantiza ausencia de información personal.</small></p>
-          {% endif %}
-          {% if event.data | length %}
-            <details data-key="event-{{ loop.index }}"><summary>Datos de la etapa</summary><pre>{{ event.data | tojson(indent=2) }}</pre></details>
-          {% endif %}
+          <details data-key="event-{{ trace.id }}-{{ event.attempt }}-{{ event.ts }}-{{ event.phase }}">
+            <summary><b>{{ phases.get(event.phase,event.phase) }}</b><small>{{ event.ts | utc_time }}</small></summary>
+            <small>Intento {{ event.attempt }} · {{ 'alternativo' if event.data.role == 'fallback' else 'principal' }}</small>
+            {% if event.phase == 'masked' %}
+              <p>{{ event.data.unique_pseudonyms }} pseudónimos distintos</p>
+              {% for kind,count in event.data.kinds.items() %}<span class="badge">{{ kind }} × {{ count }}</span> {% endfor %}
+              <small>Sin valores originales; detección parcial.</small>
+            {% endif %}
+            {% if event.data %}<pre>{{ event.data | tojson(indent=2) }}</pre>{% endif %}
+          </details>
         </li>
       {% endfor %}
       </ol>
       {% if trace.proposed %}
-        <h3>{{ 'Pedido guardado' if trace.state == 'applied' else 'Propuesta consolidada' }}</h3>
-        <table><tr><th>SKU</th><th>Cantidad</th><th>Unidad</th></tr>
-        {% for line in trace.proposed.lines %}<tr><td>{{ line.sku }}</td><td>{{ line.quantity }}</td><td>{{ line.unit }}</td></tr>{% endfor %}
-        </table><p class="muted">Entrega: {{ trace.proposed.delivery_date or 'Sin fecha' }}</p>
+        <details data-key="proposal-{{ trace.id }}"><summary>{{ 'Pedido guardado' if trace.state == 'applied' else 'Propuesta' }}</summary>
+          <table><tr><th>SKU</th><th>Cantidad</th><th>Unidad</th></tr>{% for line in trace.proposed.lines %}<tr><td>{{ line.sku }}</td><td>{{ line.quantity }}</td><td>{{ line.unit }}</td></tr>{% endfor %}</table>
+          <small>Entrega: {{ trace.proposed.delivery_date or 'Sin fecha' }}</small>
+        </details>
       {% endif %}
-      {% if trace.usage %}<h3>Consumo registrado</h3><table><tr><th>Modelo</th><th>Entrada</th><th>Salida</th></tr>{% for call in trace.usage %}<tr><td>{{ call.model }}</td><td>{{ call.input_tokens }}</td><td>{{ call.output_tokens }}</td></tr>{% endfor %}</table>{% endif %}
-      {% if trace.decisions %}<h3>Decisiones guardadas</h3>{% for decision in trace.decisions %}<p>{{ decision.action }}{% if decision.order_id %} · Pedido #{{ decision.order_id }}{% endif %} <small>{{ decision.ts | utc_time }}</small></p>{% endfor %}{% endif %}
-      {% else %}<h2>Selecciona un lote</h2><p class="muted">Podrás inspeccionar la recepción, las fases de inferencia, las validaciones y el resultado. Los trabajos antiguos no contienen trazas que no se registraron.</p>{% endif %}
+      {% if trace.usage %}<details data-key="usage-{{ trace.id }}"><summary>Consumo por llamada</summary><table><tr><th>Modelo</th><th>Entrada</th><th>Salida</th></tr>{% for call in trace.usage %}<tr><td>{{ call.model }}</td><td>{{ call.input_tokens }}</td><td>{{ call.output_tokens }}</td></tr>{% endfor %}</table></details>{% endif %}
+      {% if trace.decisions %}<details data-key="decisions-{{ trace.id }}"><summary>Decisiones</summary>{% for decision in trace.decisions %}<p>{{ decision.action }}{% if decision.order_id %} · Pedido #{{ decision.order_id }}{% endif %} <small>{{ decision.ts | utc_time }}</small></p>{% endfor %}</details>{% endif %}
+      {% else %}<p class="muted">Selecciona un lote.</p>{% endif %}
     </section>
   </div>
 </div>

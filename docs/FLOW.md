@@ -126,9 +126,14 @@ retains messages, increments review_revision, clears the old proposal and
 captures fresh context at the next claim. It never auto-applies. A retry
 preserves captured context and cumulative attempt count. Legacy jobs retain
 the prior base version guard; no historical snapshot is fabricated.
+For an ambiguous scope with an existing order, the apply draft is the
+provisional snapshot when available. Selecting the independent new-order
+draft may invalidate dependent reviews if their captured snapshot differs.
 
-The jobs table gains three additive columns: base_snapshot, context_job and
-review_revision. Back up SQLite before upgrading; existing data is preserved.
+The jobs table gains additive columns base_snapshot, context_job,
+review_revision and review_options. The last stores conditional review drafts
+and is cleared on resolution or reprocessing. Back up SQLite before upgrading;
+existing data is preserved.
 Do not run an older application against a database with pending dependent
 reviews. Close and export still refuse unresolved work.
 
@@ -147,6 +152,8 @@ New additive API fields:
 - review list/detail: context_job, gate, review_revision. Pass the fetched
   review_revision as revision in every resolve request. For legacy clients
   omission is accepted only before a reprocessing revision exists.
+- Review detail also includes nullable review_options (apply/new snapshots),
+  which require an explicit matching scope on apply/new submissions. See SITES.md.
 - Resolve supports action reprocess with no order and the current revision.
   A blocked or stale apply/new/cancel is rejected with 409. Refresh the
   review and do not automatically retry writes. Ignore remains possible for

@@ -279,7 +279,9 @@ def propose(
     if not result.operations and not result.delivery_date:
         issues.append("Sin operaciones ni fecha")
     lines = (
-        {line.sku: line for line in current.lines} if current and intent != "new" else {}
+        {line.sku: line for line in current.lines}
+        if current and intent != "new"
+        else {}
     )
     seen_evidence: set[tuple[str, str]] = set()
     accepted_operations = 0

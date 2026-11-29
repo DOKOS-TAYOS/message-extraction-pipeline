@@ -20,6 +20,15 @@ Before publication, verify GitHub Actions on the exact launch commit and
 repeat the Git and hosted-data review for any records created since the
 initial push. Confirm that the intended source and current settings are
 ready for the visibility change.
+
+Final pre-publication checklist:
+
+- [ ] Verify the intended main commit and all four platform/version test jobs, Ruff, Gitleaks and applicable dependency/image checks.
+- [ ] Inspect all Git refs and historical objects for credentials, personal information and confidential business material; a scan of the current tree is not sufficient.
+- [ ] Inspect PRs, issues, discussions, attachments, releases, Actions logs and artifacts, and commit author metadata. Review repository access and settings. Rotate any exposed credentials at the provider; deletion alone does not revoke them.
+- [ ] Confirm that no customer data, private catalog, database, backup, `.env`, live tunnel address or Site secret is included. Use only synthetic examples in public documentation and screenshots.
+- [ ] Confirm ownership and redistribution rights for the source, and explicitly approve changing visibility. Keep the backend and any operator Site private and authenticated independently of repository visibility.
+- [ ] After publication, verify anonymous clone access and enable the safeguards below as supported by the repository plan.
 [GitHub visibility consequences](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility).
 
 ## Licensing and prior image findings

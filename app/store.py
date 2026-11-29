@@ -404,7 +404,8 @@ class Store:
         self, db: sqlite3.Connection, jid: int, actor: str, detail: str
     ) -> None:
         db.execute(
-            "UPDATE jobs SET state='ignored', review_options=NULL, finished=? WHERE id=?", (time.time(), jid)
+            "UPDATE jobs SET state='ignored', review_options=NULL, finished=? WHERE id=?",
+            (time.time(), jid),
         )
         self._audit(db, jid, None, "ignore", actor, detail)
 
@@ -482,9 +483,10 @@ class Store:
             if gate["state"] == "stale":
                 raise ValueError("Contexto desactualizado. Reprocesa el lote.")
             expected_scope = "new" if new_order else "apply"
-            if order.lines and (
-                (job["review_options"] is not None and scope != expected_scope)
-                or (scope is not None and scope != expected_scope)
+            if (
+                order.lines
+                and (job["review_options"] is not None or scope is not None)
+                and scope != expected_scope
             ):
                 raise ValueError("Selecciona explícitamente el alcance del pedido.")
             if job["context_job"] is not None:

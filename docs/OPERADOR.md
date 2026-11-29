@@ -35,6 +35,22 @@ pedido, puedes ignorarlo cuando ya no tenga lotes anteriores pendientes.
 | Cancelar pedido completo | El cliente ha cancelado todo su pedido abierto. |
 | Cerrar anterior y crear otro | El cliente solicita un nuevo pedido independiente del anterior. |
 
+Si no está claro si el mensaje amplía el pedido anterior o inicia otro, el
+panel ofrece dos opciones: **Actualizar pedido anterior** y **Nuevo pedido
+independiente**. Cada opción tiene su propia propuesta, si hay productos y
+cantidades con evidencia suficiente. La primera conserva las líneas anteriores
+y aplica los cambios; la segunda empieza desde cero y no hereda la fecha
+anterior. Revisa los avisos y corrige la opción elegida antes de confirmar.
+Cambiar de opción descarta las ediciones sin guardar. La segunda opción
+cierra el pedido anterior y abre otro; no lo sobrescribe. Si faltan datos,
+completa la propuesta manualmente o consulta al cliente. Estas revisiones
+siempre requieren una decisión humana.
+
+Puedes pulsar **Reprocesar** en una revisión lista o desactualizada para
+solicitar una nueva extracción con el contexto vigente. Esto puede consumir
+otra llamada a la API. Las revisiones antiguas sin propuesta no se recalculan
+automáticamente al actualizar el programa.
+
 Tras guardar o ignorar, se abre la primera revisión no bloqueada entre las 100 mostradas, o vuelve al listado si no queda ninguna disponible. Reprocesar vuelve al listado. No se aprueba automáticamente ninguna revisión posterior.
 
 Ejemplo: si pide 3 kg de tomate y después escribe «mejor 5 kg», el pedido final debe contener 5 kg, no 8 kg. Si no está claro qué quiere, consulta al cliente antes de confirmar.

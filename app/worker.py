@@ -117,6 +117,7 @@ def process_one(
         )
         observe("validation_started", {})
         proposal, issues = validator(result, current, source, catalog)
+        primary_ambiguous = result.intent == "ambiguous"
         observe(
             "validation_finished",
             {"issues": len(issues), "has_proposal": proposal is not None},
@@ -168,7 +169,11 @@ def process_one(
                     },
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.
-                if len(other_issues) < len(issues):
+                if len(other_issues) < len(issues) and not (
+                    result.intent == "ambiguous"
+                    and proposal is not None
+                    and (other_proposal is None or other.intent == "cancel")
+                ):
                     result, proposal, model = other, other_proposal, settings.fallback
                     observe("fallback_selected", {})
                     issues = [
@@ -188,6 +193,31 @@ def process_one(
                 issues.append(
                     "Modelo alternativo no disponible; comprobar propuesta principal"
                 )
+        review_options = None
+        if (
+            current
+            and validator is validate_result
+            and (
+                result.intent == "ambiguous"
+                or (primary_ambiguous and result.intent in ("new", "modify"))
+            )
+        ):
+            # A fallback may improve extraction, but must not silently decide
+            # the scope when the primary model found it ambiguous.
+            draft_result = result
+            if result.intent != "ambiguous":
+                draft_result = result.model_copy(update={"intent": "ambiguous"})
+                proposal, apply_issues = validate_result(
+                    draft_result, current, source, catalog
+                )
+                issues.extend(issue for issue in apply_issues if issue not in issues)
+            new_proposal, new_issues = validate_result(
+                draft_result, current, source, catalog, ambiguous_as_new=True
+            )
+            review_options = {"apply": proposal, "new": new_proposal}
+            issues.extend(
+                f"Nuevo pedido: {issue}" for issue in new_issues if issue not in issues
+            )
         if late:
             issues.append("Mensaje recibido fuera de orden; comprobar cronología")
         audit_mask = Masking()
@@ -209,6 +239,7 @@ def process_one(
             record,
             result.intent == "non_order",
             settings.auto_accept,
+            review_options=review_options,
         )
         state = store.list_rows("SELECT state FROM jobs WHERE id=?", (job["id"],))[0][
             "state"

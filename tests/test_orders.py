@@ -643,3 +643,173 @@ def test_export_rejects_noninteger_row_mapping(setup, row):
     mapping["export"]["first_row"] = row
     with pytest.raises(ValueError):
         export_xlsx(s.data / "template.xlsx", mapping, [], catalog)
+
+
+@pytest.mark.parametrize("scope", ["apply", "new"])
+def test_ambiguous_order_offers_independent_review_drafts(setup, scope: str) -> None:
+    s, _, db = setup
+    s = replace(s, site_api_token="b" * 40, site_api_allow_orders=True)
+    path = s.data / "catalog.xlsx"
+    wb = load_workbook(path)
+    ws = wb["Catalogo"]
+    ws.append(["P005", "Pechuga de pollo", "kg", ""])
+    ws.append(["P006", "Aguacates", "kg", "aguacate"])
+    ws.append(["P007", "Nata", "l", ""])
+    ws.append(["P008", "Atún en conserva", "paquete", ""])
+    wb.save(path)
+    wb.close()
+    c = read_catalog(path, read_mapping(s.config))
+
+    first = "2 cajas de leche entera para 2026-12-01"
+    ingest(db, "m1", first, ts=1000)
+    with mock_client(
+        extraction(
+            first, product="Leche entera", qty="2", unit="caja", date="2026-12-01"
+        )
+    ) as client:
+        assert process_one(db, s, c, client)
+    assert state(db) == "applied"
+    previous = current(db)
+
+    items = [
+        ("Pechuga de pollo", "4", "kg", "4 kg de pechuga de pollo"),
+        ("Aguacates", "10", "kg", "10 kg de aguacates"),
+        ("Nata", "5", "litros", "5 litros de nata"),
+        ("Atún en conserva", "20", "paquetes", "20 paquetes de atún en conserva"),
+    ]
+    text = "Puedes ponerme " + ", ".join(item[3] for item in items)
+    result = Extraction(
+        intent="ambiguous",
+        operations=[
+            Operation(action="add", product=p, quantity=q, unit=u, evidence=e)
+            for p, q, u, e in items
+        ],
+        delivery_date=None,
+        ambiguities=["No está claro si es otro pedido"],
+        evidence=text,
+    )
+    ingest(db, "m2", text, ts=1001)
+    with mock_client(result) as client:
+        assert process_one(db, s, c, client)
+    assert state(db) == "review"
+    assert current(db) == previous
+    assert len(db.list_rows("SELECT * FROM usage")) == 2
+
+    with TestClient(create_app(s, start_worker=False)) as client:
+        headers = {"Authorization": f"Bearer {s.site_api_token}"}
+        auth = (s.admin_user, s.admin_password)
+        review = client.get("/api/v1/reviews/2", headers=headers).json()
+        options = review["review_options"]
+        assert review["proposed"] == options["apply"]
+        expected = {"P005": "4", "P006": "10", "P007": "5", "P008": "20"}
+        assert {
+            line["sku"]: line["quantity"] for line in options["apply"]["lines"]
+        } == {"P003": "2", **expected}
+        assert {
+            line["sku"]: line["quantity"] for line in options["new"]["lines"]
+        } == expected
+        assert options["apply"]["delivery_date"] == "2026-12-01"
+        assert options["new"]["delivery_date"] is None
+        assert "Intención ambigua" in review["issues"]
+
+        page = client.get(f"/reviews/2?scope={scope}", auth=auth)
+        assert page.status_code == 200
+        assert f'name="scope" value="{scope}"' in page.text
+        assert 'value="P005" selected' in page.text
+        assert ('value="P003" selected' in page.text) == (scope == "apply")
+
+        payload = {
+            "action": scope,
+            "revision": review["review_revision"],
+            "order": options[scope],
+        }
+        endpoint = "/api/v1/reviews/2/resolve"
+        assert client.post(endpoint, headers=headers, json=payload).status_code == 409
+        assert current(db) == previous
+        payload["scope"] = scope
+        assert client.post(endpoint, headers=headers, json=payload).status_code == 200
+
+    assert current(db) == Order.model_validate(options[scope])
+    statuses = db.list_rows("SELECT status,snapshot FROM orders ORDER BY id")
+    if scope == "new":
+        assert [row["status"] for row in statuses] == ["closed", "open"]
+        assert Order.model_validate_json(statuses[0]["snapshot"]) == previous
+    else:
+        assert [row["status"] for row in statuses] == ["open"]
+
+
+def test_ambiguous_drafts_handle_overlap_and_reject_unsupported_lines(setup) -> None:
+    _, catalog, _ = setup
+    previous = Order(
+        lines=[Line(sku="P003", quantity="2", unit="caja")],
+        delivery_date="2026-12-01",
+    )
+    text = "3 cajas de leche entera"
+    result = extraction(
+        text, intent="ambiguous", product="Leche entera", qty="3", unit="caja"
+    )
+    result.operations.extend(
+        [
+            result.operations[0].model_copy(),
+            Operation(
+                action="add",
+                product="Tomate pera",
+                quantity="99",
+                unit="kg",
+                evidence="99 kg de tomate pera",
+            ),
+        ]
+    )
+    apply, issues = propose(result, previous, text, catalog)
+    new, _ = propose(result, previous, text, catalog, ambiguous_as_new=True)
+    assert apply == Order(
+        lines=[Line(sku="P003", quantity="5", unit="caja")],
+        delivery_date="2026-12-01",
+    )
+    assert new == Order(
+        lines=[Line(sku="P003", quantity="3", unit="caja")],
+        delivery_date=None,
+    )
+    assert "Intención ambigua" in issues
+    assert "Operación sin evidencia textual" in issues
+    assert any("Evidencia reutilizada" in issue for issue in issues)
+    result.operations = [result.operations[-1]]
+    assert propose(result, previous, text, catalog)[0] is None
+
+
+def test_ambiguous_new_choice_invalidates_dependent_snapshot(setup) -> None:
+    s, c, db = setup
+    text = "2 cajas de leche entera"
+    ingest(db, "m1", text, ts=1000)
+    with mock_client(
+        extraction(text, product="Leche entera", qty="2", unit="caja")
+    ) as client:
+        process_one(db, s, c, client)
+    text = "3 kg de tomate pera"
+    ingest(db, "m2", text, ts=1001)
+    with mock_client(extraction(text, intent="ambiguous")) as client:
+        process_one(db, s, c, client)
+    text = "Añade 1 kg de patata"
+    ingest(db, "m3", text, ts=1002)
+    with mock_client(
+        extraction(text, intent="modify", product="Patata", qty="1")
+    ) as client:
+        process_one(db, s, c, client)
+
+    second = db.list_rows("SELECT * FROM jobs WHERE id=2")[0]
+    third = db.list_rows("SELECT * FROM jobs WHERE id=3")[0]
+    assert db.review_gate(third)["state"] == "blocked"
+    draft = json.loads(second["review_options"])["new"]
+    db.resolve(2, Order.model_validate(draft), "operator", True, 0, "new")
+    assert db.review_gate(third)["state"] == "stale"
+    with pytest.raises(ValueError):
+        db.resolve(3, Order.model_validate_json(third["proposed"]), "operator")
+    db.reprocess(3, 0, "operator")
+    with mock_client(
+        extraction(text, intent="modify", product="Patata", qty="1")
+    ) as client:
+        process_one(db, s, c, client)
+    third = db.list_rows("SELECT * FROM jobs WHERE id=3")[0]
+    assert third["review_revision"] == 1
+    assert third["state"] == "review"
+    assert db.review_gate(third)["state"] == "ready"

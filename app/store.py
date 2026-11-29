@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     context_job INTEGER,
     review_revision INTEGER NOT NULL DEFAULT 0,
     proposed TEXT,
+    review_options TEXT,
     issues TEXT,
     result TEXT,
     created REAL NOT NULL,
@@ -91,6 +92,7 @@ class Store:
                 ("base_snapshot", "TEXT"),
                 ("context_job", "INTEGER"),
                 ("review_revision", "INTEGER NOT NULL DEFAULT 0"),
+                ("review_options", "TEXT"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
@@ -302,7 +304,7 @@ class Store:
                 raise ValueError("Resuelve primero el lote anterior.")
             db.execute(
                 """UPDATE jobs SET state='queued',next_attempt=0,base_snapshot=NULL,
-                context_job=NULL,proposed=NULL,issues=NULL,result=NULL,
+                context_job=NULL,proposed=NULL,review_options=NULL,issues=NULL,result=NULL,
                 review_revision=review_revision+1 WHERE id=?""",
                 (jid,),
             )
@@ -394,7 +396,7 @@ class Store:
             raise ValueError("No order to cancel.")
         self._audit(db, job["id"], oid, "apply", actor, snapshot)
         db.execute(
-            "UPDATE jobs SET state='applied', proposed=?, finished=? WHERE id=?",
+            "UPDATE jobs SET state='applied', proposed=?, review_options=NULL, finished=? WHERE id=?",
             (snapshot, now, job["id"]),
         )
 
@@ -402,7 +404,8 @@ class Store:
         self, db: sqlite3.Connection, jid: int, actor: str, detail: str
     ) -> None:
         db.execute(
-            "UPDATE jobs SET state='ignored', finished=? WHERE id=?", (time.time(), jid)
+            "UPDATE jobs SET state='ignored', review_options=NULL, finished=? WHERE id=?",
+            (time.time(), jid),
         )
         self._audit(db, jid, None, "ignore", actor, detail)
 
@@ -414,12 +417,22 @@ class Store:
         result: str,
         non_order: bool,
         auto: bool,
+        review_options: dict[str, Order | None] | None = None,
     ) -> None:
         with self.tx(True) as db:
             updated = db.execute(
-                "UPDATE jobs SET proposed=?, issues=?, result=? WHERE id=? AND state='processing' AND attempts=?",
+                "UPDATE jobs SET proposed=?, review_options=?, issues=?, result=? WHERE id=? AND state='processing' AND attempts=?",
                 (
                     proposal.model_dump_json() if proposal else None,
+                    json.dumps(
+                        {
+                            scope: order.model_dump() if order is not None else None
+                            for scope, order in review_options.items()
+                        },
+                        ensure_ascii=False,
+                    )
+                    if review_options is not None
+                    else None,
                     json.dumps(issues, ensure_ascii=False),
                     result,
                     job["id"],
@@ -432,6 +445,7 @@ class Store:
             # predecessor was approved while inference was running.
             auto = (
                 auto
+                and review_options is None
                 and not job.get("review_revision")
                 and job.get("context_job") is None
                 and self._review_gate(db, job)["state"] == "ready"
@@ -450,6 +464,7 @@ class Store:
         actor: str,
         new_order: bool = False,
         revision: int | None = None,
+        scope: str | None = None,
     ) -> None:
         with self.tx(True) as db:
             row = db.execute(
@@ -467,6 +482,13 @@ class Store:
                 return
             if gate["state"] == "stale":
                 raise ValueError("Contexto desactualizado. Reprocesa el lote.")
+            expected_scope = "new" if new_order else "apply"
+            if (
+                order.lines
+                and (job["review_options"] is not None or scope is not None)
+                and scope != expected_scope
+            ):
+                raise ValueError("Selecciona explícitamente el alcance del pedido.")
             if job["context_job"] is not None:
                 current = self._open_order(db, job["customer"])
                 job.update(

@@ -73,7 +73,7 @@ Every response has a generated X-Request-ID for diagnostics.
 | GET | /api/v1/catalog | Product SKU/name/unit/aliases |
 | GET | /api/v1/orders?offset=0 | Up to 100 records in items and has_next |
 | GET | /api/v1/reviews | Up to 100 pending review IDs with attempts and creation time |
-| GET | /api/v1/reviews/{jid} | Original messages, issues, current and proposed order |
+| GET | /api/v1/reviews/{jid} | Original messages, issues, current order, proposed order and review options |
 | POST | /api/v1/reviews/{jid}/resolve | Apply, new, ignore, cancel or reprocess |
 | POST | /api/v1/orders/{oid}/close | Close an open order with no unresolved messages |
 | GET | /api/v1/export?delivery=YYYY-MM-DD | Configured XLSX/JSON snapshot; optional date |
@@ -84,10 +84,29 @@ For apply/new submit Content-Type: application/json with this structure:
 {"action":"apply","revision":0,"order":{"lines":[{"sku":"P002","quantity":"2","unit":"kg"}],"delivery_date":null}}
 ~~~
 
+The review detail includes `review_options` (null for ordinary reviews).
+When the scope is ambiguous and there is a previous order, it contains
+`apply` and `new`, each an Order snapshot or null if no supported draft
+could be constructed. The `proposed` field retains the apply draft for
+compatibility with the flow display and older read-only clients. The two
+snapshots are computed in Python from the same extraction, not by the frontend.
+The apply draft includes existing lines and applicable changes; the new draft
+starts from an empty order and does not inherit the previous delivery date.
+
+Present both scopes as explicit choices. On selection load the corresponding
+snapshot for editing; if null, use the current order for apply or an empty
+order for new, with a manual-review notice. Confirm before replacing unsaved
+edits. When submitting either action for a review with non-null review_options,
+include `"scope":"apply"` or `"scope":"new"` matching the chosen action.
+An old client that omits scope receives 409 rather than accidentally applying
+the wrong draft. This requirement does not affect ordinary reviews.
+Always show validation issues and the previous order; never auto-approve
+an ambiguous draft.
+
 For ignore/cancel, submit {"action":"ignore","revision":0} or
 {"action":"cancel","revision":0}, replacing 0 by the fetched review_revision.
 Use {"action":"reprocess","revision":0} with the actual revision only after
-explicit operator confirmation (another paid call may be made). Display
+explicit operator confirmation (another paid call may be made), for ready or stale reviews. Display
 gate.state and earlier_job; blocked reviews must wait for the earlier lot,
 stale reviews cannot apply until reprocessed. The backend enforces these
 constraints transactionally. See [FLOW.md](FLOW.md) for additive fields.

@@ -419,7 +419,11 @@ def create_app(
         return page("reviews.html", "Revisión de pedidos", reviews=rows)
 
     @app.get("/reviews/{jid}", response_class=HTMLResponse)
-    def detail(jid: int, actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
+    def detail(
+        jid: int, actor: Annotated[str, Depends(operator)], scope: str = "apply"
+    ) -> HTMLResponse:
+        if scope not in ("apply", "new"):
+            raise HTTPException(400, "Alcance no válido")
         rows = store.list_rows(
             "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
         )
@@ -427,11 +431,16 @@ def create_app(
             raise HTTPException(404)
         job = rows[0]
         current, messages = store.context(job)
-        proposal = (
-            Order.model_validate_json(job["proposed"])
-            if job["proposed"]
-            else current or Order(lines=[], delivery_date=None)
-        )
+        options = json.loads(job["review_options"]) if job["review_options"] else None
+        selected = json.loads(job["proposed"]) if job["proposed"] else None
+        if options is not None:
+            selected = options[scope]
+        if selected is not None:
+            proposal = Order.model_validate(selected)
+        elif current and (options is None or scope == "apply"):
+            proposal = current
+        else:
+            proposal = Order(lines=[], delivery_date=None)
         for m in messages:
             m["date"] = datetime.fromtimestamp(m["ts"], ZoneInfo(s.timezone)).strftime(
                 "%d/%m/%Y %H:%M:%S"
@@ -449,7 +458,8 @@ def create_app(
             issues=json.loads(job["issues"] or "[]"),
             current=current,
             proposal=proposal,
-            has_proposal=job["proposed"] is not None,
+            has_proposal=selected is not None,
+            scope=scope if options is not None else None,
             previous_lines={line.sku: line for line in current.lines}
             if current
             else {},
@@ -498,7 +508,13 @@ def create_app(
                     Order(lines=lines, delivery_date=f.get("delivery") or None), catalog
                 )
                 await run_in_threadpool(
-                    store.resolve, jid, order, actor, action == "new", revision
+                    store.resolve,
+                    jid,
+                    order,
+                    actor,
+                    action == "new",
+                    revision,
+                    f.get("scope"),
                 )
             else:
                 raise ValueError("Acción desconocida")

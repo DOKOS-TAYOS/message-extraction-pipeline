@@ -76,8 +76,10 @@ UNIT_ALIASES = {
     "litros": "l",
     "bolsa": "bolsa",
     "bolsas": "bolsa",
-    "paquete": "paquete",
-    "paquetes": "paquete",
+    "pack": "pack",
+    "packs": "pack",
+    "paquete": "pack",
+    "paquetes": "pack",
 }
 
 

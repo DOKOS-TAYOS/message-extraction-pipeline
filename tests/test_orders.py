@@ -647,18 +647,8 @@ def test_export_rejects_noninteger_row_mapping(setup, row):
 
 @pytest.mark.parametrize("scope", ["apply", "new"])
 def test_ambiguous_order_offers_independent_review_drafts(setup, scope: str) -> None:
-    s, _, db = setup
+    s, c, db = setup
     s = replace(s, site_api_token="b" * 40, site_api_allow_orders=True)
-    path = s.data / "catalog.xlsx"
-    wb = load_workbook(path)
-    ws = wb["Catalogo"]
-    ws.append(["P005", "Pechuga de pollo", "kg", ""])
-    ws.append(["P006", "Aguacates", "kg", "aguacate"])
-    ws.append(["P007", "Nata", "l", ""])
-    ws.append(["P008", "Atún en conserva", "paquete", ""])
-    wb.save(path)
-    wb.close()
-    c = read_catalog(path, read_mapping(s.config))
 
     first = "2 cajas de leche entera para 2026-12-01"
     ingest(db, "m1", first, ts=1000)
@@ -701,13 +691,19 @@ def test_ambiguous_order_offers_independent_review_drafts(setup, scope: str) -> 
         review = client.get("/api/v1/reviews/2", headers=headers).json()
         options = review["review_options"]
         assert review["proposed"] == options["apply"]
-        expected = {"P005": "4", "P006": "10", "P007": "5", "P008": "20"}
+        expected = {"P026": "4", "P018": "10", "P025": "5", "P039": "20"}
         assert {
             line["sku"]: line["quantity"] for line in options["apply"]["lines"]
         } == {"P003": "2", **expected}
         assert {
             line["sku"]: line["quantity"] for line in options["new"]["lines"]
         } == expected
+        assert {line["sku"]: line["unit"] for line in options["new"]["lines"]} == {
+            "P026": "kg",
+            "P018": "kg",
+            "P025": "litro",
+            "P039": "pack",
+        }
         assert options["apply"]["delivery_date"] == "2026-12-01"
         assert options["new"]["delivery_date"] is None
         assert "Intención ambigua" in review["issues"]
@@ -715,7 +711,7 @@ def test_ambiguous_order_offers_independent_review_drafts(setup, scope: str) -> 
         page = client.get(f"/reviews/2?scope={scope}", auth=auth)
         assert page.status_code == 200
         assert f'name="scope" value="{scope}"' in page.text
-        assert 'value="P005" selected' in page.text
+        assert 'value="P026" selected' in page.text
         assert ('value="P003" selected' in page.text) == (scope == "apply")
 
         payload = {

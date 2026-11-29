@@ -80,6 +80,6 @@ Follow-up regression cases cover local instruction warnings, optional quantity
 limits, preservation of review through fallback and non-order classifications,
 actual serialized mock HTTP payloads, identifier restoration and benchmark
 labels. Run `python -m pytest -q` and the repository's Ruff checks on the
-updated checkout. The reproducible 360-case generator needs no paid API; run
+updated checkout. The historical test counts above describe their original snapshots, not the current suite. Current results are available in [GitHub Actions](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions); check the exact commit before publication. The expanded demo catalog and conditional review drafts have regression coverage; this does not establish live model accuracy. The reproducible 360-case generator needs no paid API; run
 the separately authorized evaluator for model accuracy and cost results.
 See [EVALUATION.md](EVALUATION.md) and [SECURITY.md](SECURITY.md).

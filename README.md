@@ -25,10 +25,10 @@ The service also handles queries that are not orders, modifications, cancellatio
 
 ## Try it on your computer (free)
 
-You need Python 3.12 or 3.13 and access to the repository. No Meta account, API key or GPU is required.
+You need Git and Python 3.12 or 3.13. No Meta account, API key or GPU is required.
 
 ```sh
-gh repo clone DOKOS-TAYOS/message-extraction-pipeline
+git clone https://github.com/DOKOS-TAYOS/message-extraction-pipeline.git
 cd message-extraction-pipeline
 python -m venv .venv
 ```
@@ -57,7 +57,7 @@ python -m scripts.demo
 2. Enter a synthetic message and open **Revisiones** after a few seconds.
 3. Select the products and quantities, save the order and download the Excel from **Pedidos**.
 
-The demo generates example workbooks and uses manual interpretation; it never calls an AI provider. Stop it with Ctrl+C. Keep real customer data out of the demo.
+The demo generates a synthetic 44-product catalog and an example Excel template if they do not already exist. It uses manual interpretation and never calls an AI provider. Stop it with Ctrl+C. Keep real customer data out of the demo.
 
 ## How it works
 
@@ -77,7 +77,7 @@ Messages are stored before the webhook is acknowledged. One worker groups them (
 
 Sensitive identifiers such as DNI, CIF, IBAN and email are replaced locally with opaque tokens. The mapping never reaches the provider. Pattern-based masking does **not** guarantee removal of all personal information.
 
-The design uses FastAPI, SQLite, openpyxl and a small HTML interface. Docker Compose runs the application and Caddy (HTTPS) on a single VPS. No GPU, Redis, agents, frontend build or separate database service is required. Run only one application worker against each database.
+The design uses FastAPI and SQLite for the backend, with openpyxl for Excel support. The included HTML panel is a reference frontend; independent clients can use the authenticated operator API, including a separately hosted ChatGPT Site. Business rules and persistence remain in Python. Docker Compose runs the application and Caddy (HTTPS) on a single VPS. No GPU, Redis, agents, frontend build or separate database service is required. Run only one application worker against each database.
 
 ## Which guide should I read?
 

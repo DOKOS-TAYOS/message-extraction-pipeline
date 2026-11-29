@@ -4,10 +4,10 @@ Choose the local trial if you only want to see the application working. For a re
 
 ## Local development or trial (no API calls)
 
-Requirements: Git, Python 3.12 or 3.13, and access to this repository. For private access, run `gh auth login` first. Clone with GitHub CLI or a configured SSH key:
+Requirements: Git and Python 3.12 or 3.13. Clone the repository (authentication is only needed while access is restricted):
 
 ```sh
-gh repo clone DOKOS-TAYOS/message-extraction-pipeline
+git clone https://github.com/DOKOS-TAYOS/message-extraction-pipeline.git
 cd message-extraction-pipeline
 python -m venv .venv
 ```
@@ -63,7 +63,7 @@ Prefer a subdomain of the business's existing domain. If none is available, regi
 
 ### 4. Configure the application
 
-Clone the private repository on the VPS using an authorized read-only deploy key or other appropriate GitHub credential. Do not copy your personal access token into files or Git remotes. From the repository directory create the private settings and data directory:
+Clone the repository on the VPS. If repository access is restricted, use an authorized read-only deploy key or another appropriate GitHub credential. Do not copy your personal access token into files or Git remotes. From the repository directory create the private settings and data directory:
 
 ```sh
 umask 077

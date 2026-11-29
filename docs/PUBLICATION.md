@@ -50,11 +50,31 @@ Final pre-publication checklist:
   documentation and a test file, outside the audit workflow's path filters.
   The previous run audited resolved Python dependencies and both built images;
   its known Caddy findings remain documented above and in `SECURITY.md`.
-- The hosted repository listed nine pull requests, all merged, and no open
-  pull requests, releases, separate issues or discussions. Discussions are
-  disabled. The Actions API returned no artifacts. I checked the final Tests
-  logs and latest dependency/image audit logs; older retained run logs were not
-  exhaustively fetched and scanned.
+- The hosted repository listed nine pre-existing pull requests, all merged,
+  and no open pull requests, releases or separate issues. Discussions are
+  disabled. The Actions API returned no artifacts. The earlier audit update
+  was integrated through PR #10.
+- At the audit baseline before this update's PR, `tools/audit_actions_logs.py`
+  inventoried 121 run attempts, including all attempts reported by GitHub.
+  Each run reported only attempt 1. It retrieved
+  and scanned 105 logs. Fifteen attempts had no downloadable logs: ten
+  cancelled Tests runs and five dependency-graph/update events. Their job
+  metadata showed only setup steps, with no test or audit steps. One additional
+  dependency-graph event remains queued and has no log steps.
+- The automated review found nine noreply/reserved-domain email patterns and
+  22 references to synthetic workbook fixtures in test logs. Review of the
+  fixture names against the test sources confirmed these were synthetic
+  `catalog.xlsx` and `template.xlsx` files. It found no personal email, raw
+  credential, live tunnel URL, phone identifier or unresolved sensitive-file
+  reference in the retrieved logs. Raw log lines and matched values were never
+  printed or saved.
+- To resume the bounded scan, run this from the activated virtual environment.
+  Progress is stored in a user-local state file outside the repository;
+  rerunning the command continues from the last saved attempt.
+
+  ```sh
+  python tools/audit_actions_logs.py --batch-size 5
+  ```
 - The available Dependabot alerts endpoint returned zero alerts, and automated
   security fixes are enabled. GitHub reports code scanning is not enabled and
   secret scanning is disabled. The private advisory surface was unavailable
@@ -71,9 +91,13 @@ Final pre-publication checklist:
 
 Keep the repository private until the historical author metadata issue is
 resolved through a separately approved publication approach. Before changing
-visibility, also review older retained Actions logs and confirm the safeguards
-available on the destination plan. Never copy the personal address into public
-documentation or issue text.
+visibility, confirm the final privacy decision and safeguards available on the
+destination plan. Never copy the personal address into public documentation or
+issue text.
+
+Git author defaults are configured locally for this repository to use the
+authenticated maintainer's verified GitHub noreply address. This changes no
+existing commit metadata.
 
 ## Licensing and prior image findings
 

@@ -223,7 +223,12 @@ def quantity_supported(op: Operation) -> bool:
 
 
 def propose(
-    result: Extraction, current: Order | None, source: str, catalog: Catalog
+    result: Extraction,
+    current: Order | None,
+    source: str,
+    catalog: Catalog,
+    *,
+    ambiguous_as_new: bool = False,
 ) -> tuple[Order | None, list[str]]:
     issues = list(result.ambiguities) + instruction_issues(source)
 
@@ -253,34 +258,45 @@ def propose(
         if result.operations or result.delivery_date:
             issues.append("No pedido con datos de pedido")
         return None, issues
-    if result.intent == "ambiguous":
-        return None, issues + ["Intención ambigua"]
-    if result.intent == "cancel":
+    ambiguous = result.intent == "ambiguous"
+    intent = result.intent
+    if ambiguous:
+        issues.append("Intención ambigua")
+        if not result.operations:
+            return None, issues
+        # These are conditional drafts, never automatically accepted orders.
+        intent = "new" if ambiguous_as_new or not current else "modify"
+    if intent == "cancel":
         if not current or result.operations or result.delivery_date:
             return None, issues + ["Cancelación sin pedido inequívoco"]
         return Order(lines=[], delivery_date=current.delivery_date), issues + [
             "Confirmar cancelación completa"
         ]
-    if result.intent == "modify" and not current:
+    if intent == "modify" and not current:
         issues.append("Modificación sin pedido abierto")
-    if result.intent == "new" and current:
+    if intent == "new" and current and not ambiguous:
         issues.append("Nuevo pedido con otro abierto; comprobar alcance")
     if not result.operations and not result.delivery_date:
         issues.append("Sin operaciones ni fecha")
     lines = (
         {line.sku: line for line in current.lines}
-        if current and result.intent != "new"
+        if current and intent != "new"
         else {}
     )
     seen_evidence: set[tuple[str, str]] = set()
+    accepted_operations = 0
     for op in result.operations:
         if not grounded(op.evidence):
             issues.append("Operación sin evidencia textual")
+            if ambiguous:
+                continue
         mention = normalize(op.product)
         if not mention or f" {mention} " not in f" {normalize(op.evidence)} ":
             issues.append(
                 "Producto no explícito en la evidencia; comprobar referencia contextual"
             )
+            if ambiguous:
+                continue
         p, issue = catalog.match(op.product)
         if issue:
             issues.append(issue)
@@ -289,6 +305,8 @@ def propose(
         evidence_key = (p.sku, op.evidence.strip().casefold())
         if evidence_key in seen_evidence:
             issues.append(f"Evidencia reutilizada para el mismo producto: {p.sku}")
+            if ambiguous:
+                continue
         seen_evidence.add(evidence_key)
         prev = lines.get(p.sku)
         if op.action in {"remove", "subtract", "set"} and not prev:
@@ -299,6 +317,7 @@ def propose(
                 issues.append("Eliminación total con cantidad")
                 continue
             lines.pop(p.sku, None)
+            accepted_operations += 1
             continue
         try:
             q = quantity(op.quantity)
@@ -308,6 +327,8 @@ def propose(
                 issues.append(
                     f"Cantidad/unidad sin evidencia numérica inequívoca: {p.sku}"
                 )
+                if ambiguous:
+                    continue
             if op.action == "add" and prev:
                 q += quantity(prev.quantity)
             elif op.action == "subtract" and prev:
@@ -318,10 +339,11 @@ def propose(
                 lines.pop(p.sku, None)
             else:
                 lines[p.sku] = Line(sku=p.sku, quantity=canonical_qty(q), unit=p.unit)
+            accepted_operations += 1
         except ValueError as exc:
             issues.append(str(exc))
     if result.delivery_date and result.delivery_date != (
-        current.delivery_date if current and result.intent != "new" else None
+        current.delivery_date if current and intent != "new" else None
     ):
         if not re.search(
             r"(?<!\d)" + re.escape(result.delivery_date) + r"(?!\d)", source
@@ -330,7 +352,7 @@ def propose(
                 "Fecha nueva sin evidencia ISO explícita; comprobar fecha relativa o interpretada"
             )
     delivery = result.delivery_date or (
-        current.delivery_date if current and result.intent != "new" else None
+        current.delivery_date if current and intent != "new" else None
     )
     order = Order(lines=list(lines.values()), delivery_date=delivery)
     try:
@@ -340,5 +362,7 @@ def propose(
         return None, issues
     if not order.lines:
         issues.append("Pedido vacío; confirmar cancelación")
+    if ambiguous and (not accepted_operations or not order.lines):
+        return None, issues
     issues.extend(quantity_review_issues(order, current, catalog.review_limits))
     return order, issues

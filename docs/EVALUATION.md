@@ -116,7 +116,7 @@ To target follow-up evaluation after inspecting a report, repeat
 ## 6. First live synthetic baseline (2026-11-28)
 
 Maintainer-reported output, commit `3ed9bf049197a11b58e4ef25f8c4e945ccf8a3f1`,
-GPT-6 Luna, 360 generated cases, no fallback evaluation:
+GPT-6 Luna, 360 generated cases, no fallback evaluation. That source revision used prompt 1.2 and generated a four-product demo catalog (P001–P004). The exact workbook hash from the historical run is not available here. The current prompt 1.3, ambiguous-review behavior and expanded 44-product demo catalog have not been evaluated by this baseline; do not interpret its scores as current model accuracy:
 
 | Metric | Value |
 | --- | ---: |

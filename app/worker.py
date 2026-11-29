@@ -194,9 +194,13 @@ def process_one(
                     "Modelo alternativo no disponible; comprobar propuesta principal"
                 )
         review_options = None
-        if current and validator is validate_result and (
-            result.intent == "ambiguous"
-            or (primary_ambiguous and result.intent in ("new", "modify"))
+        if (
+            current
+            and validator is validate_result
+            and (
+                result.intent == "ambiguous"
+                or (primary_ambiguous and result.intent in ("new", "modify"))
+            )
         ):
             # A fallback may improve extraction, but must not silently decide
             # the scope when the primary model found it ambiguous.

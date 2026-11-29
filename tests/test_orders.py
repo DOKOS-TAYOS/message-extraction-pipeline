@@ -698,9 +698,12 @@ def test_ambiguous_order_offers_independent_review_drafts(setup, scope: str) -> 
         assert {
             line["sku"]: line["quantity"] for line in options["new"]["lines"]
         } == expected
-        assert {
-            line["sku"]: line["unit"] for line in options["new"]["lines"]
-        } == {"P026": "kg", "P018": "kg", "P025": "litro", "P039": "pack"}
+        assert {line["sku"]: line["unit"] for line in options["new"]["lines"]} == {
+            "P026": "kg",
+            "P018": "kg",
+            "P025": "litro",
+            "P039": "pack",
+        }
         assert options["apply"]["delivery_date"] == "2026-12-01"
         assert options["new"]["delivery_date"] is None
         assert "Intención ambigua" in review["issues"]

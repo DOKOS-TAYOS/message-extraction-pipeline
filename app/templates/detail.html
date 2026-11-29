@@ -24,17 +24,27 @@
       {% if context_job %}<small>Provisional · <a href="/flow?job={{ context_job }}">Lote #{{ context_job }}</a></small>{% endif %}
       {% if current %}
       <div class="scroll"><table><tr><th>Producto</th><th>Cantidad</th></tr>
-      {% for line in current.lines %}<tr><td>{{ line.sku }}</td><td>{{ line.quantity }} {{ line.unit }}{% if has_proposal and line.sku not in proposed_skus %} <span class="badge danger" title="No figura en la propuesta original">Retirado</span>{% endif %}</td></tr>{% endfor %}</table></div>
+      {% for line in current.lines %}<tr><td>{{ line.sku }}</td><td>{{ line.quantity }} {{ line.unit }}{% if has_proposal and scope != "new" and line.sku not in proposed_skus %} <span class="badge danger" title="No figura en la propuesta original">Retirado</span>{% endif %}</td></tr>{% endfor %}</table></div>
       <small>Entrega: {{ current.delivery_date or 'Sin fecha' }}</small>
       {% else %}<p class="muted">Sin pedido de referencia</p>{% endif %}
     </section>
   </div>
   <section class="review-editor">
     <div class="row"><h2>{{ icon('orders') }} {{ 'Propuesta de pedido' if has_proposal else 'Edición manual' }}</h2>{% if gate.state == 'ready' %}<span class="badge ok">Editable</span>{% endif %}</div>
-    {% if not has_proposal %}<p class="notice">El modelo no dejó una propuesta. Se muestra el contexto anterior, si existe, para corregirlo manualmente.</p>{% endif %}
+    {% if scope %}
+    <div class="notice">
+      <p>Intención ambigua. Elige el alcance antes de guardar. Cambiar de opción descarta las ediciones sin guardar.</p>
+      <div class="row">
+        <a class="action-link secondary-link" href="/reviews/{{ jid }}?scope=apply" {% if scope == 'apply' %}aria-current="true"{% endif %}>{{ '✓ ' if scope == 'apply' else '' }}Actualizar pedido anterior</a>
+        <a class="action-link secondary-link" href="/reviews/{{ jid }}?scope=new" {% if scope == 'new' %}aria-current="true"{% endif %}>{{ '✓ ' if scope == 'new' else '' }}Nuevo pedido independiente</a>
+      </div>
+    </div>
+    {% endif %}
+    {% if not has_proposal %}<p class="notice">{% if scope == 'new' %}No hay una propuesta independiente válida. Introduce sus líneas manualmente.{% else %}El modelo no dejó una propuesta. Se muestra el contexto anterior, si existe, para corregirlo manualmente.{% endif %}</p>{% endif %}
     <form method="post" action="/reviews/{{ jid }}" id="review-form">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="revision" value="{{ revision }}">
+      {% if scope %}<input type="hidden" name="scope" value="{{ scope }}">{% endif %}
       <input type="hidden" name="continue" value="1">
       <fieldset class="review-fields" {% if gate.state != 'ready' %}disabled{% endif %}>
         <label class="delivery-field">Fecha de entrega <input type="date" name="delivery" value="{{ proposal.delivery_date or '' }}"></label>
@@ -55,12 +65,14 @@
         <details class="review-help"><summary>Cómo editar</summary><small>Comprueba las líneas y la fecha. Para quitar una línea, borra tanto producto como cantidad. La unidad procede del catálogo.</small></details>
       </fieldset>
       <div class="review-actions">
-        {% if gate.state == 'ready' %}<button class="save-review" name="action" value="apply">Guardar y siguiente {{ icon('validation') }}</button>{% endif %}
+        {% if gate.state == 'ready' %}
+        <button class="save-review" name="action" value="{{ scope or 'apply' }}" {% if scope == 'new' %}data-confirm="¿Cerrar el pedido anterior y crear otro independiente?"{% endif %}>{{ 'Cerrar anterior y crear otro' if scope == 'new' else 'Actualizar pedido y siguiente' if scope == 'apply' else 'Guardar y siguiente' }} {{ icon('validation') }}</button>
+        {% endif %}
         {% if gate.state != 'blocked' %}<button class="secondary" name="action" value="ignore" data-confirm="¿Ignorar estos mensajes sin modificar el pedido?">Ignorar mensajes</button>{% endif %}
-        {% if gate.state == 'stale' %}<button name="action" value="reprocess" data-confirm="¿Reprocesar con el contexto actualizado? Puede consumir otra llamada a la API.">Reprocesar</button>{% endif %}
+        {% if gate.state != 'blocked' %}<button class="secondary" name="action" value="reprocess" data-confirm="¿Reprocesar con el contexto actualizado? Puede consumir otra llamada a la API.">Reprocesar</button>{% endif %}
       </div>
       {% if gate.state == 'ready' and current %}
-      <details class="review-help"><summary>Otras acciones</summary><div class="row"><button class="secondary danger-action" name="action" value="cancel" data-confirm="¿Cancelar todo el pedido?">Cancelar pedido completo</button><button class="secondary" name="action" value="new" data-confirm="¿Cerrar el pedido anterior y crear otro independiente?">Cerrar anterior y crear otro</button></div></details>
+      <details class="review-help"><summary>Otras acciones</summary><div class="row"><button class="secondary danger-action" name="action" value="cancel" data-confirm="¿Cancelar todo el pedido?">Cancelar pedido completo</button>{% if not scope %}<button class="secondary" name="action" value="new" data-confirm="¿Cerrar el pedido anterior y crear otro independiente?">Cerrar anterior y crear otro</button>{% endif %}</div></details>
       {% endif %}
     </form>
     <div id="previous-values" hidden>{% for sku,line in previous_lines.items() %}<span data-sku="{{ sku }}" data-quantity="{{ line.quantity }}"></span>{% endfor %}</div>

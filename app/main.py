@@ -434,11 +434,9 @@ def create_app(
         options = (
             json.loads(job["review_options"]) if job["review_options"] else None
         )
-        selected = (
-            options[scope]
-            if options is not None
-            else json.loads(job["proposed"]) if job["proposed"] else None
-        )
+        selected = json.loads(job["proposed"]) if job["proposed"] else None
+        if options is not None:
+            selected = options[scope]
         if selected is not None:
             proposal = Order.model_validate(selected)
         elif current and (options is None or scope == "apply"):

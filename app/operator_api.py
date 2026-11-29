@@ -126,6 +126,9 @@ def operator_router(
             "issues": json.loads(job["issues"] or "[]"),
             "current": current.model_dump() if current is not None else None,
             "proposed": json.loads(job["proposed"]) if job["proposed"] else None,
+            "review_options": (
+                json.loads(job["review_options"]) if job["review_options"] else None
+            ),
         }
 
     @router.post("/reviews/{jid}/resolve", dependencies=[Depends(orders_allowed)])
@@ -146,9 +149,13 @@ def operator_router(
                 "action",
                 "order",
                 "revision",
+                "scope",
             }:
                 raise ValueError("Invalid action")
             action = data.get("action")
+            scope = data.get("scope")
+            if scope is not None and (scope not in ("apply", "new") or scope != action):
+                raise ValueError("Invalid review scope")
             revision = data.get("revision")
             if revision is not None and (type(revision) is not int or revision < 0):
                 raise ValueError("Invalid revision")
@@ -169,7 +176,7 @@ def operator_router(
                 await run_in_threadpool(store.reprocess, jid, revision, "site")
             else:
                 await run_in_threadpool(
-                    store.resolve, jid, order, "site", action == "new", revision
+                    store.resolve, jid, order, "site", action == "new", revision, scope
                 )
         except ValueError:
             raise HTTPException(409, "Review no longer applicable") from None

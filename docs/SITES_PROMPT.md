@@ -50,7 +50,7 @@ operator review/approval, cancellation, closing and export through the
 documented endpoints. Show multiple simultaneous reviews for the same contact; the backend
 groups by receipt time and supplies the actual debounce_seconds. Display
 provisional context_job, gate.state and earlier_job. Block approval of
-blocked/stale reviews, expose explicit reprocess for stale reviews after
+blocked/stale reviews, expose explicit reprocess for ready or stale reviews after
 confirmation of another inference/cost, and send the current review_revision
 as revision on every resolve request. Never invent or override these gates.
 Make review navigation one-click: the pending-review KPI links to the inbox,
@@ -59,7 +59,13 @@ card is an accessible link. Design the review workspace with original message
 bubbles, validation issues, prior context on one side and the editable order
 on the other. Show previous quantities for the selected SKU, explicit date,
 add/remove product controls, and distinguish absent model proposals from
-actual proposals. Use Guardar y siguiente to save once then open the first
+actual proposals. If review_options is non-null, offer explicit apply/new
+scope selection and load the corresponding backend snapshot, not a
+frontend-computed merge. If a draft is null, permit manual editing with
+the appropriate starting context. Protect unsaved edits when switching
+scope; submit the matching scope field with the selected action and
+review_revision. Never use the apply draft for an independent new order.
+Use Guardar y siguiente to save once then open the first
 non-blocked review (never auto-approve the next). Confirm ignore, cancel,
 new-order and reprocess actions. Keep unsaved review edits out of polling.
 Use the existing API and preserve all gate and revision checks.

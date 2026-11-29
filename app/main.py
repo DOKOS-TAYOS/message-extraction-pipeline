@@ -431,9 +431,7 @@ def create_app(
             raise HTTPException(404)
         job = rows[0]
         current, messages = store.context(job)
-        options = (
-            json.loads(job["review_options"]) if job["review_options"] else None
-        )
+        options = json.loads(job["review_options"]) if job["review_options"] else None
         selected = json.loads(job["proposed"]) if job["proposed"] else None
         if options is not None:
             selected = options[scope]

@@ -1,6 +1,6 @@
 # Use your own Excel files
 
-The supplied `config/mapping.json` is a sample, not a description of the client's real workbook. Both workbooks must be ordinary `.xlsx` files. With `OUTPUT_FORMAT=json`, only the catalog is required. Keep them on the server; do not send workbooks to OpenAI. The catalog is loaded on startup.
+The supplied `config/mapping.json` is a sample, not a description of the client's real workbook. Both workbooks must be ordinary `.xlsx` files. With `OUTPUT_FORMAT=json`, only the catalog is required. Keep them on the server; do not send workbooks to OpenAI. The catalog is loaded on startup from `DATA_DIR/catalog.xlsx` (`data/catalog.xlsx` by default). The demo generator creates a 44-product synthetic workbook only when that file is absent. It does not overwrite or merge an existing catalog. Back up and edit the active workbook, preserving existing SKUs and units, then restart the backend. Do not reset a real database or workbook just to update the demo catalog.
 
 ## Catalog (`data/catalog.xlsx`)
 

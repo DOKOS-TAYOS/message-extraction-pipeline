@@ -168,7 +168,11 @@ def process_one(
                     },
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.
-                if len(other_issues) < len(issues):
+                if len(other_issues) < len(issues) and not (
+                    result.intent == "ambiguous"
+                    and proposal is not None
+                    and other_proposal is None
+                ):
                     result, proposal, model = other, other_proposal, settings.fallback
                     observe("fallback_selected", {})
                     issues = [
@@ -188,6 +192,15 @@ def process_one(
                 issues.append(
                     "Modelo alternativo no disponible; comprobar propuesta principal"
                 )
+        review_options = None
+        if result.intent == "ambiguous" and current and validator is validate_result:
+            new_proposal, new_issues = validate_result(
+                result, current, source, catalog, ambiguous_as_new=True
+            )
+            review_options = {"apply": proposal, "new": new_proposal}
+            issues.extend(
+                f"Nuevo pedido: {issue}" for issue in new_issues if issue not in issues
+            )
         if late:
             issues.append("Mensaje recibido fuera de orden; comprobar cronología")
         audit_mask = Masking()
@@ -209,6 +222,7 @@ def process_one(
             record,
             result.intent == "non_order",
             settings.auto_accept,
+            review_options=review_options,
         )
         state = store.list_rows("SELECT state FROM jobs WHERE id=?", (job["id"],))[0][
             "state"

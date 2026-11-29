@@ -117,6 +117,7 @@ def process_one(
         )
         observe("validation_started", {})
         proposal, issues = validator(result, current, source, catalog)
+        primary_ambiguous = result.intent == "ambiguous"
         observe(
             "validation_finished",
             {"issues": len(issues), "has_proposal": proposal is not None},
@@ -171,7 +172,7 @@ def process_one(
                 if len(other_issues) < len(issues) and not (
                     result.intent == "ambiguous"
                     and proposal is not None
-                    and other_proposal is None
+                    and (other_proposal is None or other.intent == "cancel")
                 ):
                     result, proposal, model = other, other_proposal, settings.fallback
                     observe("fallback_selected", {})
@@ -193,9 +194,21 @@ def process_one(
                     "Modelo alternativo no disponible; comprobar propuesta principal"
                 )
         review_options = None
-        if result.intent == "ambiguous" and current and validator is validate_result:
+        if current and validator is validate_result and (
+            result.intent == "ambiguous"
+            or (primary_ambiguous and result.intent in ("new", "modify"))
+        ):
+            # A fallback may improve extraction, but must not silently decide
+            # the scope when the primary model found it ambiguous.
+            draft_result = result
+            if result.intent != "ambiguous":
+                draft_result = result.model_copy(update={"intent": "ambiguous"})
+                proposal, apply_issues = validate_result(
+                    draft_result, current, source, catalog
+                )
+                issues.extend(issue for issue in apply_issues if issue not in issues)
             new_proposal, new_issues = validate_result(
-                result, current, source, catalog, ambiguous_as_new=True
+                draft_result, current, source, catalog, ambiguous_as_new=True
             )
             review_options = {"apply": proposal, "new": new_proposal}
             issues.extend(

@@ -190,18 +190,17 @@ def create_app(
         started = time.monotonic()
         # Keep ingestion and health probes independent of operator throttling.
         path = request.url.path
-        protected = (
-            path not in {"/health", "/ready", "/webhook"}
-            and not path.startswith(("/ingest/", "/assets/"))
-        )
+        protected = path not in {
+            "/health",
+            "/ready",
+            "/webhook",
+        } and not path.startswith(("/ingest/", "/assets/"))
         scope = "api" if path.startswith("/api/v1/") else "panel"
         peer = request.client.host if request.client else "unknown"
         key = f"{scope}:{peer}"
         wait = 0
         if protected:
-            wait = max(
-                failures.remaining_wait(key), requests.remaining_wait(key)
-            )
+            wait = max(failures.remaining_wait(key), requests.remaining_wait(key))
             if not wait:
                 requests.record(key)
         try:

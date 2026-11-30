@@ -22,7 +22,7 @@ Review date: 2026-11-27. Scope: inbound HTTP, source configuration, HMAC/authent
 
 - **Inference safety:** a schema, evidence quote and numeric checks cannot prove intent, negation, operation type or full extraction. An LLM can misclassify an actual order as non-order. The default remains `AUTO_ACCEPT=0`. Test real vocabulary and failures before accepting anything automatically.
 - **Privacy:** regexes do not identify all names, addresses, unusual formatting or obfuscated identifiers. They are intentionally conservative and may mask some SKUs. Raw messages, order snapshots and identifiers remain local and sensitive; use protected disks and backups, access control and retention procedures. Do not put sensitive data in schema metadata or keys. No claim of anonymization is made.
-- **Authentication and abuse:** single Basic Auth credential over HTTPS, no built-in per-user roles, MFA, rate limiting or lockout. Use strong secrets, provider firewall, restrict access to operator routes via VPN/identity proxy where practical, monitor abusive requests and provider spend. Preserve public signed webhook reachability. Signed ingestion credentials are trusted; rotate them if compromised. No anonymous sending or ERP write endpoint exists.
+- **Authentication and abuse:** single Basic Auth credential over HTTPS, no built-in per-user roles or MFA. Basic bounded operator throttling is described below. Use strong secrets, provider firewall, restrict access to operator routes via VPN/identity proxy where practical, monitor abusive requests and provider spend. Preserve public signed webhook reachability. Signed ingestion credentials are trusted; rotate them if compromised. No anonymous sending or ERP write endpoint exists.
 - **Dependencies:** the pinned set passed a clean Python install and the regression suite. Prior dependency and image scans are summarized in the [publication audit](PUBLICATION.md). Rerun both scans in the intended environment and exercise the full Compose/TLS deployment before production.
 - **Operational safety:** one process and one worker only, SQLite on local disk, pending reviews do not block later inference for the same customer, but dependent approvals are ordered and stale context requires reprocessing; export blocks for pending jobs. Snapshot export is not exactly-once dispatch; never import it twice without reconciliation. A single VPS is not high availability. Maintain off-host encrypted backups and test restoration.
 - **Integration:** live Meta/OpenAI/other providers, real catalog and template, real traffic/load, legal agreements and user workflows remain unvalidated. Native email adapters and ERP dispatch remain future extensions.
@@ -123,3 +123,10 @@ directory, rotated logs, exports and configuration, and configure Windows
 ACLs and disk encryption separately. Standard SQLite remains unencrypted.
 Automatic resolved-text cleanup is opt-in. It is not secure erasure of
 WAL files, snapshots, backups or exported data.
+
+Optional encrypted backups use the independently maintained age command-line
+tool and an X25519 public recipient. The consistent SQLite snapshot is
+serialized in memory and passed to age without a plaintext staging file.
+Keep the decryption identity offline and separate from the server and its
+backups. Restore only to a new path and verify integrity. This does not
+encrypt the live database, other application files or process memory.

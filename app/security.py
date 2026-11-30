@@ -40,12 +40,30 @@ class WindowLimit:
             self.entries.popitem(last=False)
 
 
-def private_file(path: Path) -> None:
+def private_file(path: Path, *, create: bool = True) -> None:
     """Create an app-owned file privately, or tighten an existing POSIX file."""
-    flags = os.O_RDWR | os.O_CREAT
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        if not create:
+            return
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    else:
+        if not stat.S_ISREG(mode):
+            raise ValueError("Expected a regular application data file.")
+        # Avoid opening already-private SQLite files: closing another descriptor
+        # can interfere with process-associated POSIX record locks.
+        if os.name != "posix" or stat.S_IMODE(mode) == 0o600:
+            return
+        flags = os.O_RDONLY
     if os.name == "posix":
         flags |= os.O_NOFOLLOW
-    fd = os.open(path, flags, 0o600)
+    try:
+        fd = os.open(path, flags, 0o600)
+    except FileNotFoundError:
+        if not create:
+            return
+        raise
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("Expected a regular application data file.")

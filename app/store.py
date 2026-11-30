@@ -92,8 +92,7 @@ class Store:
         private_file(path)
         for suffix in ("-wal", "-shm"):
             sidecar = Path(str(path) + suffix)
-            if sidecar.exists() or sidecar.is_symlink():
-                private_file(sidecar)
+            private_file(sidecar, create=False)
         db = sqlite3.connect(path)
         try:
             db.execute("PRAGMA journal_mode=WAL")
@@ -357,20 +356,28 @@ class Store:
         month_start = day_start.replace(day=1)
         with self.tx(True) as db:
             for limit, start in ((daily_calls, day), (monthly_calls, month)):
-                if limit and db.execute(
-                    "SELECT COALESCE(SUM(calls), 0) FROM inference_calls WHERE day>=?",
-                    (start,),
-                ).fetchone()[0] >= limit:
+                if (
+                    limit
+                    and db.execute(
+                        "SELECT COALESCE(SUM(calls), 0) FROM inference_calls WHERE day>=?",
+                        (start,),
+                    ).fetchone()[0]
+                    >= limit
+                ):
                     return False
             for limit, start_time in (
                 (daily_tokens, day_start),
                 (monthly_tokens, month_start),
             ):
-                if limit and db.execute(
-                    """SELECT COALESCE(SUM(input_tokens+output_tokens), 0)
+                if (
+                    limit
+                    and db.execute(
+                        """SELECT COALESCE(SUM(input_tokens+output_tokens), 0)
                     FROM usage WHERE ts>=?""",
-                    (start_time.timestamp(),),
-                ).fetchone()[0] >= limit:
+                        (start_time.timestamp(),),
+                    ).fetchone()[0]
+                    >= limit
+                ):
                     return False
             db.execute(
                 """INSERT INTO inference_calls(day,calls) VALUES(?,1)

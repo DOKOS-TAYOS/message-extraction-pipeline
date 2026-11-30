@@ -65,6 +65,9 @@ class Settings:
                 )
             load_dotenv(env_file, override=False, interpolate=False)
         e = os.environ
+        for flag in ("DEMO_MODE", "AUTO_ACCEPT", "SITE_API_ALLOW_ORDERS"):
+            if flag in e and e[flag] not in {"0", "1"}:
+                raise ValueError(f"{flag} must be 0 or 1.")
         return cls(
             data=Path(e.get("DATA_DIR", "data")),
             config=Path(e.get("MAPPING_FILE", "config/mapping.json")),
@@ -167,6 +170,22 @@ class Settings:
             self.site_api_token == os.environ[key] for key in bridges.values()
         ):
             raise ValueError("Use an independent SITE_API_TOKEN.")
+        credentials = [
+            self.admin_password,
+            self.csrf_secret,
+            self.meta_secret,
+            self.meta_verify,
+            self.site_api_token,
+            *(os.environ[key] for key in bridges.values()),
+        ]
+        configured = [secret for secret in credentials if secret]
+        if len(configured) != len(set(configured)) or set(configured) & {
+            self.api_key,
+            self.ai_api_key,
+        }:
+            raise ValueError("Use independent authentication secrets.")
+        if self.text_retention_days > 36500:
+            raise ValueError("Text retention exceeds the supported range.")
         if self.output_format not in {"xlsx", "json"}:
             raise ValueError("Unknown output format.")
         if not self.demo and not (self.meta_phone_id or phones or bridges):

@@ -56,9 +56,7 @@ def process_one(
             settings.ai_monthly_token_limit,
         ):
             if telemetry:
-                telemetry.event(
-                    "inference_budget_exhausted", job=job["id"], role=role
-                )
+                telemetry.event("inference_budget_exhausted", job=job["id"], role=role)
             raise InferenceBudgetExceeded
 
     observe("claimed", {})
@@ -268,7 +266,12 @@ def process_one(
     except InferenceBudgetExceeded:
         observe("model_skipped", {"reason": "budget"})
         store.finish(
-            job, None, ["Límite de inferencia alcanzado: revisión manual"], "", False, False
+            job,
+            None,
+            ["Límite de inferencia alcanzado: revisión manual"],
+            "",
+            False,
+            False,
         )
         observe("stored", {"state": "review"})
     except Exception as exc:

@@ -118,3 +118,42 @@ TEXT_RETENTION_DAYS defaults to 0. After agreeing a retention policy,
 a positive value runs the existing resolved-text purge at worker startup
 and at most once per 24 hours thereafter. Pending jobs, message IDs and
 approved orders remain. No automatic backup or export deletion occurs.
+
+## Optional encrypted database backups
+
+Normal startup does not need any extra software. Install
+[age](https://github.com/FiloSottile/age) separately on the machine that
+runs maintenance (on Windows, use the official release; on Debian/Ubuntu,
+the distribution package is suitable). Run age-keygen once on a trusted
+machine, save the identity in protected offline storage, and copy only
+the public recipient to the backup machine.
+
+```sh
+age-keygen -o backup-identity.txt
+age-keygen -y backup-identity.txt
+python -m scripts.maintenance backup-encrypted /path/to/private/backups --recipient age1YOUR_PUBLIC_RECIPIENT
+python -m scripts.maintenance integrity-check
+python -m scripts.maintenance restore-encrypted backup.sqlite3.age restored.sqlite3 --identity /path/to/backup-identity.txt
+```
+
+Replace the example paths and recipient. Never store the private identity
+in the repo, pass its contents as a command argument or leave it next to
+the backups. On Windows, use your private user directory and appropriate
+ACLs. The encrypted backup does not require the private identity; the
+restore does. Ordinary failed outputs are removed. A sudden process kill
+can leave an incomplete file; only count a backup as recoverable after
+testing decryption and restore. Back up catalog, template and settings
+separately using protected storage. The existing plaintext backup command
+is still available for an encrypted volume or controlled local recovery.
+
+The encrypted backup snapshot is held in memory (default maximum SQLite
+size 128 MiB, configurable with --max-mib up to 1024). Peak RAM can exceed
+the snapshot size because SQLite and Python both hold copies. Use the
+default only on a host with enough free memory; the command refuses larger
+databases. Plaintext may be present in memory/swap, so encrypt the host
+volume and swap. Schedule this command with the OS if needed, copy the
+encrypted output off-host, and test restoration before relying on it.
+The optional age binary is not installed in the app container; run the
+command in a trusted maintenance environment with access to the data
+volume and the normal Python dependencies. No background backup service
+is started by the app.

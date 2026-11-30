@@ -1,6 +1,7 @@
 """Environment configuration; secrets never have production defaults."""
 
 import os
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -42,6 +43,13 @@ class Settings:
     timezone: str = "Europe/Madrid"
     site_api_token: str = field(default="", repr=False)
     site_api_allow_orders: bool = False
+    auth_failures_per_minute: int = 30
+    operator_requests_per_minute: int = 600
+    ai_daily_call_limit: int = 0
+    ai_monthly_call_limit: int = 0
+    ai_daily_token_limit: int = 0
+    ai_monthly_token_limit: int = 0
+    text_retention_days: int = 0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -49,6 +57,12 @@ class Settings:
         if "MEP_ENV_FILE" in os.environ and not env_file.is_file():
             raise ValueError("Configured MEP_ENV_FILE does not exist.")
         if env_file.is_file():
+            if os.name == "posix" and env_file.stat().st_mode & 0o077:
+                warnings.warn(
+                    "Private environment file has group/other permissions.",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
             load_dotenv(env_file, override=False, interpolate=False)
         e = os.environ
         return cls(
@@ -77,12 +91,32 @@ class Settings:
             timezone=e.get("TIMEZONE", "Europe/Madrid"),
             site_api_token=e.get("SITE_API_TOKEN", ""),
             site_api_allow_orders=e.get("SITE_API_ALLOW_ORDERS", "0") == "1",
+            auth_failures_per_minute=int(e.get("AUTH_FAILURES_PER_MINUTE", "30")),
+            operator_requests_per_minute=int(
+                e.get("OPERATOR_REQUESTS_PER_MINUTE", "600")
+            ),
+            ai_daily_call_limit=int(e.get("AI_DAILY_CALL_LIMIT", "0")),
+            ai_monthly_call_limit=int(e.get("AI_MONTHLY_CALL_LIMIT", "0")),
+            ai_daily_token_limit=int(e.get("AI_DAILY_TOKEN_LIMIT", "0")),
+            ai_monthly_token_limit=int(e.get("AI_MONTHLY_TOKEN_LIMIT", "0")),
+            text_retention_days=int(e.get("TEXT_RETENTION_DAYS", "0")),
         )
 
     def validate(self, *, custom_provider: bool = False) -> None:
         from zoneinfo import ZoneInfo
 
         ZoneInfo(self.timezone)
+        limits = (
+            self.auth_failures_per_minute,
+            self.operator_requests_per_minute,
+            self.ai_daily_call_limit,
+            self.ai_monthly_call_limit,
+            self.ai_daily_token_limit,
+            self.ai_monthly_token_limit,
+            self.text_retention_days,
+        )
+        if any(type(value) is not int or value < 0 for value in limits):
+            raise ValueError("Security limits must be nonnegative integers.")
         if (
             not self.admin_user
             or len(self.admin_password) < 16
@@ -91,6 +125,8 @@ class Settings:
             raise ValueError(
                 "Set ADMIN_PASSWORD (16+ characters) and CSRF_SECRET (32+ characters)."
             )
+        if self.admin_password == self.csrf_secret:
+            raise ValueError("Use independent ADMIN_PASSWORD and CSRF_SECRET.")
         if self.site_api_token and (
             len(self.site_api_token) < 32
             or not self.site_api_token.isascii()

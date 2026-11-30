@@ -16,6 +16,7 @@ from app.observability import Telemetry, failure_code
 from app.order_task import build_request, validate_result
 from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
+from app.security import InferenceBudgetExceeded
 from app.settings import Settings
 from app.sources import sender_of
 from app.store import Store
@@ -46,6 +47,19 @@ def process_one(
 
     def observe(phase: str, data: dict) -> None:
         record_flow(store, job, phase, {"role": role, **data})
+
+    def reserve() -> None:
+        if not store.reserve_inference(
+            settings.ai_daily_call_limit,
+            settings.ai_monthly_call_limit,
+            settings.ai_daily_token_limit,
+            settings.ai_monthly_token_limit,
+        ):
+            if telemetry:
+                telemetry.event(
+                    "inference_budget_exhausted", job=job["id"], role=role
+                )
+            raise InferenceBudgetExceeded
 
     observe("claimed", {})
     if telemetry:
@@ -85,6 +99,7 @@ def process_one(
                 telemetry.event("job_finished", job=job["id"], state="review")
             return True
         stage = "provider"
+        reserve()
         started = time.monotonic()
         result, usage = extract(
             client,
@@ -128,6 +143,7 @@ def process_one(
         if issues and settings.fallback and settings.fallback != model:
             try:
                 role = "fallback"
+                reserve()
                 started = time.monotonic()
                 other, usage = extract(
                     client,
@@ -180,6 +196,8 @@ def process_one(
                         "Modelo principal detectó incertidumbre; comprobar propuesta",
                         *other_issues,
                     ]
+            except InferenceBudgetExceeded:
+                issues.append("Límite de inferencia alcanzado; revisar propuesta")
             except Exception as exc:
                 observe("failed", {"code": failure_code(exc), "stage": "fallback"})
                 # Keep the primary proposal for review even if the optional model fails.
@@ -247,6 +265,12 @@ def process_one(
         record_flow(store, job, "stored", {"state": state, "issues": len(issues)})
         if telemetry:
             telemetry.event("job_finished", job=job["id"], state=state)
+    except InferenceBudgetExceeded:
+        observe("model_skipped", {"reason": "budget"})
+        store.finish(
+            job, None, ["Límite de inferencia alcanzado: revisión manual"], "", False, False
+        )
+        observe("stored", {"state": "review"})
     except Exception as exc:
         observe("failed", {"code": failure_code(exc), "stage": stage})
         # Do not log exception bodies: providers can echo personal data or credentials.
@@ -286,6 +310,7 @@ def run_worker(
         timeout=httpx.Timeout(35, connect=10), follow_redirects=False
     ) as client:
         recover = False
+        next_purge = 0.0
         try:
             while not stop.is_set():
                 try:
@@ -296,6 +321,11 @@ def run_worker(
                             telemetry.event("worker_recovered")
                     if telemetry:
                         telemetry.tick("idle")
+                    if settings.text_retention_days and time.monotonic() >= next_purge:
+                        next_purge = time.monotonic() + 86400
+                        count = store.purge_processed_text(settings.text_retention_days)
+                        if telemetry:
+                            telemetry.event("retention_purge", messages=count)
                     if not process_one(
                         store,
                         settings,

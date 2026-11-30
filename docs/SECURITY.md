@@ -92,3 +92,34 @@ packet capture or proof that arbitrary personal data is anonymized. Keep raw
 messages, credentials and production records out of the repository and logs.
 Continue using `AUTO_ACCEPT=0` until business-specific quality and security
 acceptance criteria have been met.
+
+## Built-in operator throttling and inference guard
+
+The application now limits requests per client address and channel (HTML panel
+or operator API), with defaults of 600 requests and 30 failed credential
+checks per 60-second fixed window. Ordinary missing Basic credentials do not
+count as failed guesses. A limit returns HTTP 429 with Retry-After.
+Webhook and JSON ingestion and health checks are not throttled by these
+operator limits. The in-memory counters reset on restart and retain at most
+1024 addresses each; they are not a distributed DDoS defense. The application
+uses the ASGI client address; configure the reverse proxy and trusted
+forwarded addresses carefully. Shared proxy addresses can share quotas.
+Use perimeter rate limits for hostile public traffic. Keep access credentials
+strong and independent; do not treat throttling as an authentication factor.
+
+Optional AI call limits count reservations before provider calls, including
+fallbacks, retries and failed calls, persistently by UTC calendar day/month.
+Optional token limits use recorded successful response usage and are soft
+thresholds: an in-flight call can exceed the remaining token threshold, and
+failed calls may not report tokens. They are not a billing guarantee; use
+provider-side spend limits too. Reaching a limit sends the affected batch
+to manual review without discarding its messages. Reprocess explicitly after
+the limit resets or is adjusted. All inference limits default to disabled.
+
+New database and operational log files are created privately, with POSIX
+permissions tightened for existing application-owned files; existing
+permissive dotenv files trigger a warning on POSIX. Restrict the entire data
+directory, rotated logs, exports and configuration, and configure Windows
+ACLs and disk encryption separately. Standard SQLite remains unencrypted.
+Automatic resolved-text cleanup is opt-in. It is not secure erasure of
+WAL files, snapshots, backups or exported data.

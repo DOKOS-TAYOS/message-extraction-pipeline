@@ -168,3 +168,13 @@ masking; Excel template fidelity; authenticated operator actions; backup and
 restore/export; limits, availability and costs. Keep the current Python
 implementation working until the new runtime passes the same contracts.
 Do not move business secrets or the live Meta callback for an experiment.
+
+## Operator throttling
+
+HTTP 429 includes Retry-After (seconds). Preserve it in the server proxy
+response and display a temporary rate-limit state rather than treating it
+as a failed order. Back off polling, keeping existing data visible and
+marked stale. Never automatically retry a write; refresh state and ask
+the operator before resubmitting. The v1 routes, bearer token, review scope
+and revision contract are unchanged. Inference budget exhaustion is a normal
+manual review with a reason; the original messages remain available.

@@ -6,6 +6,7 @@ from copy import deepcopy
 import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
+from app.security import private_file
 from app.settings import Settings
 
 
@@ -15,7 +16,8 @@ def main() -> None:
     args = parser.parse_args()
     settings = Settings.from_env()
     folder = settings.data / "logs"
-    folder.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_file(folder / "operations.log")
     config = deepcopy(LOGGING_CONFIG)
     config["handlers"]["operations"] = {
         "class": "logging.handlers.RotatingFileHandler",

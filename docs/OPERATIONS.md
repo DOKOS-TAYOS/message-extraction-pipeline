@@ -99,3 +99,22 @@ mapping and template, test restoration, and follow [DEPLOYMENT.md](DEPLOYMENT.md
 
 These are operational acceptance requirements, not claims of tested live
 outage or configured external alerts.
+
+## Optional local safety limits
+
+Existing .env files and start commands remain valid. The default operator
+limits are AUTH_FAILURES_PER_MINUTE=30 and OPERATOR_REQUESTS_PER_MINUTE=600.
+Set a value to 0 only deliberately (e.g. behind a managed rate limiter).
+If 429 occurs, wait for Retry-After and check whether multiple clients
+share a proxy address. Do not retry mutations automatically.
+
+For a small trial, consider AI_DAILY_CALL_LIMIT=100 (set explicitly in .env)
+and a monthly limit appropriate to the budget. AI_DAILY_TOKEN_LIMIT and
+AI_MONTHLY_TOKEN_LIMIT are soft thresholds based on recorded usage, not
+hard spending caps. Counters survive restart. Limits default to 0 (disabled).
+Exhausted jobs are available for manual review and explicit reprocessing.
+
+TEXT_RETENTION_DAYS defaults to 0. After agreeing a retention policy,
+a positive value runs the existing resolved-text purge at worker startup
+and at most once per 24 hours thereafter. Pending jobs, message IDs and
+approved orders remain. No automatic backup or export deletion occurs.

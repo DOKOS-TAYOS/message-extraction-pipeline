@@ -3,7 +3,6 @@
 import argparse
 import os
 import sqlite3
-import time
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,21 +34,7 @@ def backup(source: Path, folder: Path) -> Path:
 
 
 def purge_processed_text(store: Store, days: int) -> int:
-    if days < 1:
-        raise ValueError("Retention days must be positive")
-    cutoff = time.time() - days * 86400
-    with store.tx(True) as db:
-        # Keep message IDs for deduplication; keep order snapshots and audit separately.
-        result = db.execute(
-            """UPDATE messages SET text='' WHERE text<>'' AND job_id IN
-            (SELECT id FROM jobs WHERE state IN ('applied','ignored') AND finished < ?)""",
-            (cutoff,),
-        )
-        db.execute(
-            "UPDATE jobs SET result=NULL,issues=NULL WHERE state IN ('applied','ignored') AND finished < ?",
-            (cutoff,),
-        )
-        return result.rowcount
+    return store.purge_processed_text(days)
 
 
 def main() -> None:

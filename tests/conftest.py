@@ -21,5 +21,6 @@ def isolated_app_environment(
         monkeypatch.delenv(key)
     empty = tmp_path / "test.env"
     empty.write_text("", encoding="utf-8")
+    empty.chmod(0o600)
     monkeypatch.setenv("MEP_ENV_FILE", str(empty))
     yield

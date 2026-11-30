@@ -72,9 +72,13 @@ def main() -> None:
             integrity_check(path)
             print("SQLite integrity check: ok")
         else:
-            print(f"Purged message bodies: {purge_processed_text(Store(path), args.days)}")
+            print(
+                f"Purged message bodies: {purge_processed_text(Store(path), args.days)}"
+            )
     except FileNotFoundError:
-        parser.exit(1, "Required file or executable (age for encrypted backup) missing.\n")
+        parser.exit(
+            1, "Required file or executable (age for encrypted backup) missing.\n"
+        )
     except subprocess.CalledProcessError:
         parser.exit(1, "age failed; verify recipient/identity and input file.\n")
     except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:

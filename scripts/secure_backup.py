@@ -16,9 +16,7 @@ def check_database(db: sqlite3.Connection) -> None:
 
 
 def integrity_check(path: Path) -> None:
-    with closing(
-        sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
-    ) as db:
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
         check_database(db)
 
 
@@ -81,8 +79,10 @@ def encrypted_backup(
 def restore_encrypted(source: Path, target: Path, identity: Path) -> None:
     """Decrypt only to a new file, then check it; never replace the live DB."""
     sidecars = [Path(str(target) + suffix) for suffix in ("-wal", "-shm", "-journal")]
-    if target.exists() or target.is_symlink() or any(
-        p.exists() or p.is_symlink() for p in sidecars
+    if (
+        target.exists()
+        or target.is_symlink()
+        or any(p.exists() or p.is_symlink() for p in sidecars)
     ):
         raise FileExistsError("Restore requires a new target and no SQLite sidecars")
     with source.open("rb") as encrypted:

@@ -129,11 +129,11 @@ machine, save the identity in protected offline storage, and copy only
 the public recipient to the backup machine.
 
 ```sh
-age-keygen -o backup-identity.txt
-age-keygen -y backup-identity.txt
+age-keygen -o /path/to/offline/backup-identity.txt
+age-keygen -y /path/to/offline/backup-identity.txt
 python -m scripts.maintenance backup-encrypted /path/to/private/backups --recipient age1YOUR_PUBLIC_RECIPIENT
 python -m scripts.maintenance integrity-check
-python -m scripts.maintenance restore-encrypted backup.sqlite3.age restored.sqlite3 --identity /path/to/backup-identity.txt
+python -m scripts.maintenance restore-encrypted /path/to/private/backups/backup.sqlite3.age /path/to/private/restored.sqlite3 --identity /path/to/offline/backup-identity.txt
 ```
 
 Replace the example paths and recipient. Never store the private identity

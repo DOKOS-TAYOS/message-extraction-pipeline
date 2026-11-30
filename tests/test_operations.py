@@ -45,6 +45,7 @@ def test_dotenv_precedence_and_secret_repr(
         "OPENAI_MODEL=from-file\n",
         encoding="utf-8",
     )
+    path.chmod(0o600)
     monkeypatch.setenv("MEP_ENV_FILE", str(path))
     monkeypatch.setenv("OPENAI_MODEL", "from-shell")
     settings = Settings.from_env()

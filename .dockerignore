@@ -25,3 +25,8 @@ dependency-inventory.json
 resolved-versions.txt
 logs
 *.log.*
+
+*.age
+**/*.age
+backup-identity.txt
+**/backup-identity.txt

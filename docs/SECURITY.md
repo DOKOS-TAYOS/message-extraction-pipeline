@@ -130,3 +130,8 @@ serialized in memory and passed to age without a plaintext staging file.
 Keep the decryption identity offline and separate from the server and its
 backups. Restore only to a new path and verify integrity. This does not
 encrypt the live database, other application files or process memory.
+
+Configuration rejects non-binary demo/automatic acceptance/order-access
+flags and reused authentication secrets, including bridge signing secrets.
+A deployment with reused credentials must generate separate secrets before
+starting again; no valid existing independent configuration needs changing.

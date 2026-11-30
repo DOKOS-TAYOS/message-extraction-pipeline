@@ -135,3 +135,30 @@ def test_security_settings_are_validated(config: Settings) -> None:
         replace(config, ai_daily_call_limit=-1).validate()
     with pytest.raises(ValueError, match="independent"):
         replace(config, admin_password=config.csrf_secret).validate()
+
+
+def test_reused_bridge_secret_is_rejected(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BRIDGE_SECRET", config.csrf_secret)
+    settings = replace(config, json_sources='{"email":"BRIDGE_SECRET"}')
+    with pytest.raises(ValueError, match="independent"):
+        settings.validate()
+
+
+def test_invalid_demo_flag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEMO_MODE", "true")
+    with pytest.raises(ValueError, match="DEMO_MODE"):
+        Settings.from_env()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX mode check")
+def test_permissive_env_warns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "permissive.env"
+    path.write_text("", encoding="utf-8")
+    path.chmod(0o644)
+    monkeypatch.setenv("MEP_ENV_FILE", str(path))
+    with pytest.warns(RuntimeWarning, match="group/other permissions"):
+        Settings.from_env()

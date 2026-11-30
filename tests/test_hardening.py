@@ -153,9 +153,7 @@ def test_invalid_demo_flag_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX mode check")
-def test_permissive_env_warns(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_permissive_env_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "permissive.env"
     path.write_text("", encoding="utf-8")
     path.chmod(0o644)

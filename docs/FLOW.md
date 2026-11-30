@@ -34,7 +34,7 @@ it. Each processing attempt has its own observed events.
 | extracted | Intent, operation-action counts and ambiguity count |
 | validation_started / validation_finished | Local deterministic validation and issue count |
 | fallback_selected | Alternate proposal chosen, still subject to existing review safeguards |
-| model_skipped | Demo or oversized batch; no model invocation |
+| model_skipped | Demo, oversized batch or exhausted inference budget; no model invocation |
 | stored | Processing result committed to SQLite |
 | failed | Safe failure code and broad stage; retry/review follows existing policy |
 
@@ -74,7 +74,8 @@ SITE_API_ALLOW_ORDERS=1. Existing UI authentication stays independent.
   includes intent, actions (object of action counts), ambiguities.
   validation_finished includes issues (count), has_proposal (boolean).
   stored includes state and optionally issues. failed includes code and stage.
-  batch_prepared includes messages. model_skipped includes reason.
+  batch_prepared includes messages. model_skipped includes reason (demo,
+  batch_limit or budget).
   Unknown fields/phases should be rendered defensively as text, not HTML.
 
 Trace metadata is stored in a new SQLite table created automatically; at most

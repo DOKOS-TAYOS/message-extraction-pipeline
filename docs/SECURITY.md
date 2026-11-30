@@ -22,7 +22,7 @@ Review date: 2026-11-27. Scope: inbound HTTP, source configuration, HMAC/authent
 
 - **Inference safety:** a schema, evidence quote and numeric checks cannot prove intent, negation, operation type or full extraction. An LLM can misclassify an actual order as non-order. The default remains `AUTO_ACCEPT=0`. Test real vocabulary and failures before accepting anything automatically.
 - **Privacy:** regexes do not identify all names, addresses, unusual formatting or obfuscated identifiers. They are intentionally conservative and may mask some SKUs. Raw messages, order snapshots and identifiers remain local and sensitive; use protected disks and backups, access control and retention procedures. Do not put sensitive data in schema metadata or keys. No claim of anonymization is made.
-- **Authentication and abuse:** single Basic Auth credential over HTTPS, no built-in per-user roles, MFA, rate limiting or lockout. Use strong secrets, provider firewall, restrict access to operator routes via VPN/identity proxy where practical, monitor abusive requests and provider spend. Preserve public signed webhook reachability. Signed ingestion credentials are trusted; rotate them if compromised. No anonymous sending or ERP write endpoint exists.
+- **Authentication and abuse:** single Basic Auth credential over HTTPS, no built-in per-user roles or MFA. Basic bounded operator throttling is described below. Use strong secrets, provider firewall, restrict access to operator routes via VPN/identity proxy where practical, monitor abusive requests and provider spend. Preserve public signed webhook reachability. Signed ingestion credentials are trusted; rotate them if compromised. No anonymous sending or ERP write endpoint exists.
 - **Dependencies:** the pinned set passed a clean Python install and the regression suite. Prior dependency and image scans are summarized in the [publication audit](PUBLICATION.md). Rerun both scans in the intended environment and exercise the full Compose/TLS deployment before production.
 - **Operational safety:** one process and one worker only, SQLite on local disk, pending reviews do not block later inference for the same customer, but dependent approvals are ordered and stale context requires reprocessing; export blocks for pending jobs. Snapshot export is not exactly-once dispatch; never import it twice without reconciliation. A single VPS is not high availability. Maintain off-host encrypted backups and test restoration.
 - **Integration:** live Meta/OpenAI/other providers, real catalog and template, real traffic/load, legal agreements and user workflows remain unvalidated. Native email adapters and ERP dispatch remain future extensions.
@@ -92,3 +92,46 @@ packet capture or proof that arbitrary personal data is anonymized. Keep raw
 messages, credentials and production records out of the repository and logs.
 Continue using `AUTO_ACCEPT=0` until business-specific quality and security
 acceptance criteria have been met.
+
+## Built-in operator throttling and inference guard
+
+The application now limits requests per client address and channel (HTML panel
+or operator API), with defaults of 600 requests and 30 failed credential
+checks per 60-second fixed window. Ordinary missing Basic credentials do not
+count as failed guesses. A limit returns HTTP 429 with Retry-After.
+Webhook and JSON ingestion and health checks are not throttled by these
+operator limits. The in-memory counters reset on restart and retain at most
+1024 addresses each; they are not a distributed DDoS defense. The application
+uses the ASGI client address; configure the reverse proxy and trusted
+forwarded addresses carefully. Shared proxy addresses can share quotas.
+Use perimeter rate limits for hostile public traffic. Keep access credentials
+strong and independent; do not treat throttling as an authentication factor.
+
+Optional AI call limits count reservations before provider calls, including
+fallbacks, retries and failed calls, persistently by UTC calendar day/month.
+Optional token limits use recorded successful response usage and are soft
+thresholds: an in-flight call can exceed the remaining token threshold, and
+failed calls may not report tokens. They are not a billing guarantee; use
+provider-side spend limits too. Reaching a limit sends the affected batch
+to manual review without discarding its messages. Reprocess explicitly after
+the limit resets or is adjusted. All inference limits default to disabled.
+
+New database and operational log files are created privately, with POSIX
+permissions tightened for existing application-owned files; existing
+permissive dotenv files trigger a warning on POSIX. Restrict the entire data
+directory, rotated logs, exports and configuration, and configure Windows
+ACLs and disk encryption separately. Standard SQLite remains unencrypted.
+Automatic resolved-text cleanup is opt-in. It is not secure erasure of
+WAL files, snapshots, backups or exported data.
+
+Optional encrypted backups use the independently maintained age command-line
+tool and an X25519 public recipient. The consistent SQLite snapshot is
+serialized in memory and passed to age without a plaintext staging file.
+Keep the decryption identity offline and separate from the server and its
+backups. Restore only to a new path and verify integrity. This does not
+encrypt the live database, other application files or process memory.
+
+Configuration rejects non-binary demo/automatic acceptance/order-access
+flags and reused authentication secrets, including bridge signing secrets.
+A deployment with reused credentials must generate separate secrets before
+starting again; no valid existing independent configuration needs changing.

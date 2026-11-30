@@ -28,3 +28,7 @@ dependency-inventory.json
 resolved-versions.txt
 logs/
 *.log.*
+
+# Optional age backup identities (keep all identities outside the repo)
+*.age
+backup-identity.txt

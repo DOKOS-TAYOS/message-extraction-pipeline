@@ -39,6 +39,7 @@ from app.operator_api import operator_router
 from app.order_task import build_request, validate_result
 from app.outputs import ExcelOutput, JsonOutput, Output
 from app.providers import Provider, StructuredRequest
+from app.security import WindowLimit
 from app.settings import Settings
 from app.sources import Incoming, JsonSource, WhatsAppSource, identity, source_configs
 from app.store import Store
@@ -133,6 +134,8 @@ def create_app(
     app.state.store = store
     app.state.telemetry = telemetry
     auth = HTTPBasic()
+    failures = WindowLimit(s.auth_failures_per_minute)
+    requests = WindowLimit(s.operator_requests_per_minute)
 
     def operator(credentials: Annotated[HTTPBasicCredentials, Depends(auth)]) -> str:
         ok_user = hmac.compare_digest(
@@ -185,8 +188,30 @@ def create_app(
     async def headers(request: Request, call_next: Any) -> Response:
         request_id = uuid4().hex
         started = time.monotonic()
+        # Keep ingestion and health probes independent of operator throttling.
+        path = request.url.path
+        protected = path not in {
+            "/health",
+            "/ready",
+            "/webhook",
+        } and not path.startswith(("/ingest/", "/assets/"))
+        scope = "api" if path.startswith("/api/v1/") else "panel"
+        peer = request.client.host if request.client else "unknown"
+        key = f"{scope}:{peer}"
+        wait = 0
+        if protected:
+            wait = max(failures.remaining_wait(key), requests.remaining_wait(key))
+            if not wait:
+                requests.record(key)
         try:
-            response = await call_next(request)
+            if wait:
+                response = JSONResponse(
+                    {"detail": "Too many requests"},
+                    status_code=429,
+                    headers={"Retry-After": str(wait)},
+                )
+            else:
+                response = await call_next(request)
         except Exception as exc:
             telemetry.event(
                 "http_error",
@@ -197,6 +222,11 @@ def create_app(
             response = JSONResponse(
                 {"detail": "Internal service error"}, status_code=500
             )
+        if protected and response.status_code == 401:
+            # An ordinary Basic challenge without credentials is not a failed guess.
+            if request.headers.get("authorization"):
+                failures.record(key)
+                telemetry.event("authentication_failed", channel=scope)
         route = request.scope.get("route")
         path = getattr(route, "path", "unmatched")
         if (
@@ -226,6 +256,11 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=(), payment=()"
+        )
+        if request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         response.headers["Content-Security-Policy"] = (
             "default-src 'none'; style-src 'self' 'unsafe-inline'; "
             "script-src 'self'; connect-src 'self'; form-action 'self'; "

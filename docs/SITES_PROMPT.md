@@ -7,7 +7,7 @@ frontend of the existing Python backend, not a replacement backend. If
 no existing Site is accessible, report that limitation before creating a
 duplicate.
 
-Use the private GitHub repository DOKOS-TAYOS/message-extraction-pipeline
+Use the public GitHub repository DOKOS-TAYOS/message-extraction-pipeline
 (main), especially docs/SITES.md, docs/FLOW.md, app/operator_api.py,
 app/flow.py, app/templates/flow.html, app/templates/base.html and
 app/static/panel.css. If access is unavailable, ask me for these exact files
@@ -71,7 +71,11 @@ new-order and reprocess actions. Keep unsaved review edits out of polling.
 Use the existing API and preserve all gate and revision checks.
 Do not duplicate extraction or persistence, relax
 validation or automatically retry uncertain writes; refresh on HTTP 409,
-explain conflicts and show X-Request-ID for errors. Do not publish publicly.
+explain conflicts and show X-Request-ID for errors. Preserve Retry-After
+on HTTP 429; pause polling until the indicated delay, display the existing
+data as stale, and never retry writes automatically. Show budget-related
+manual review reasons and skipped model stages using backend data.
+Do not publish publicly.
 
 Prefer the simplest supported Sites runtime, minimal dependencies and
 maintainable code. Test unauthorized access, no secret leakage, status/flow

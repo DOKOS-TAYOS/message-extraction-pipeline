@@ -89,8 +89,9 @@
   const status = document.getElementById("live-status");
   if (!toggle || !refresh || !status) return;
   let busy = false;
+  let retryAt = 0;
   async function update() {
-    if (busy) return;
+    if (busy || Date.now() < retryAt) return;
     busy = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
@@ -98,6 +99,14 @@
       const response = await fetch(location.pathname + location.search, {
         cache: "no-store", credentials: "same-origin", signal: controller.signal
       });
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get("Retry-After"));
+        const wait = Number.isFinite(seconds) && seconds > 0 ? seconds : 60;
+        retryAt = Date.now() + Math.min(wait, 300) * 1000;
+        status.textContent = "Límite temporal de peticiones. Datos anteriores; espera antes de actualizar.";
+        status.className = "danger";
+        return;
+      }
       if (!response.ok) throw new Error("Unavailable");
       const next = new DOMParser().parseFromString(await response.text(), "text/html");
       const replacement = next.getElementById("live-flow");

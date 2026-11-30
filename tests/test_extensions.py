@@ -228,7 +228,7 @@ def signed(body, secret):
 
 def test_multiple_whatsapp_and_mail_sources(setup, monkeypatch):
     settings, catalog, store = setup
-    monkeypatch.setenv("GMAIL_SECRET", "a" * 32)
+    monkeypatch.setenv("GMAIL_SECRET", "g" * 32)
     monkeypatch.setenv("MS_SECRET", "b" * 32)
     settings = replace(
         settings,
@@ -278,7 +278,7 @@ def test_multiple_whatsapp_and_mail_sources(setup, monkeypatch):
                 ).status_code
                 == 200
             )
-            for source, secret in [("gmail", "a" * 32), ("outlook", "b" * 32)]:
+            for source, secret in [("gmail", "g" * 32), ("outlook", "b" * 32)]:
                 assert (
                     client.post(
                         f"/ingest/{source}",
@@ -291,7 +291,7 @@ def test_multiple_whatsapp_and_mail_sources(setup, monkeypatch):
             client.post(
                 "/ingest/outlook",
                 content=generic,
-                headers={"X-Source-Signature": signed(generic, "a" * 32)},
+                headers={"X-Source-Signature": signed(generic, "g" * 32)},
             ).status_code
             == 403
         )
@@ -301,7 +301,7 @@ def test_multiple_whatsapp_and_mail_sources(setup, monkeypatch):
             client.post(
                 "/ingest/gmail",
                 content=invalid,
-                headers={"X-Source-Signature": signed(invalid, "a" * 32)},
+                headers={"X-Source-Signature": signed(invalid, "g" * 32)},
             ).status_code
             == 400
         )

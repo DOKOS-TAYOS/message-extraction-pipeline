@@ -4,10 +4,12 @@ import json
 import sqlite3
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
 from app.domain import Order
+from app.security import private_file
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -61,6 +63,10 @@ CREATE TABLE IF NOT EXISTS usage (
     output_tokens INTEGER NOT NULL,
     ts REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS inference_calls (
+    day TEXT PRIMARY KEY,
+    calls INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS flow_events (
     id INTEGER PRIMARY KEY,
     job_id INTEGER NOT NULL REFERENCES jobs(id),
@@ -69,6 +75,7 @@ CREATE TABLE IF NOT EXISTS flow_events (
     ts REAL NOT NULL,
     data TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS usage_ts ON usage(ts);
 CREATE INDEX IF NOT EXISTS flow_events_job ON flow_events(job_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open ON orders(customer) WHERE status='open';
 CREATE INDEX IF NOT EXISTS messages_queue ON messages(job_id, customer, received);
@@ -81,7 +88,11 @@ CREATE INDEX IF NOT EXISTS jobs_customer_state ON jobs(customer, state);
 class Store:
     def __init__(self, path: Path) -> None:
         self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_file(path)
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(path) + suffix)
+            private_file(sidecar, create=False)
         db = sqlite3.connect(path)
         try:
             db.execute("PRAGMA journal_mode=WAL")
@@ -329,6 +340,71 @@ class Store:
                 (job["id"], job["customer"], job["id"]),
             ).fetchone()
             return row is not None
+
+    def reserve_inference(
+        self,
+        daily_calls: int,
+        monthly_calls: int,
+        daily_tokens: int,
+        monthly_tokens: int,
+    ) -> bool:
+        """Reserve a call before sending it, including retries and fallback."""
+        now = datetime.now(timezone.utc)
+        day = now.date().isoformat()
+        month = day[:7] + "-01"
+        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        month_start = day_start.replace(day=1)
+        with self.tx(True) as db:
+            for limit, start in ((daily_calls, day), (monthly_calls, month)):
+                if (
+                    limit
+                    and db.execute(
+                        "SELECT COALESCE(SUM(calls), 0) FROM inference_calls WHERE day>=?",
+                        (start,),
+                    ).fetchone()[0]
+                    >= limit
+                ):
+                    return False
+            for limit, start_time in (
+                (daily_tokens, day_start),
+                (monthly_tokens, month_start),
+            ):
+                if (
+                    limit
+                    and db.execute(
+                        """SELECT COALESCE(SUM(input_tokens+output_tokens), 0)
+                    FROM usage WHERE ts>=?""",
+                        (start_time.timestamp(),),
+                    ).fetchone()[0]
+                    >= limit
+                ):
+                    return False
+            db.execute(
+                """INSERT INTO inference_calls(day,calls) VALUES(?,1)
+                ON CONFLICT(day) DO UPDATE SET calls=calls+1""",
+                (day,),
+            )
+            return True
+
+    def purge_processed_text(self, days: int) -> int:
+        """Clear only resolved text and model outputs, retaining message IDs."""
+        if days < 1:
+            raise ValueError("Retention days must be positive")
+        cutoff = time.time() - days * 86400
+        with self.tx(True) as db:
+            db.execute("PRAGMA secure_delete=ON")
+            result = db.execute(
+                """UPDATE messages SET text='' WHERE text<>'' AND job_id IN
+                (SELECT id FROM jobs WHERE state IN ('applied','ignored')
+                AND finished < ?)""",
+                (cutoff,),
+            )
+            db.execute(
+                """UPDATE jobs SET result=NULL,issues=NULL
+                WHERE state IN ('applied','ignored') AND finished < ?""",
+                (cutoff,),
+            )
+            return result.rowcount
 
     def usage(self, jid: int, model: str, usage: dict) -> None:
         with self.tx(True) as db:

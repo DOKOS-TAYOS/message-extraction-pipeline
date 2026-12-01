@@ -265,4 +265,3 @@ class Settings:
                 raise ValueError("AI provider credentials required.")
         else:
             raise ValueError("Unknown AI provider.")
-

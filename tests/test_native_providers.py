@@ -43,7 +43,9 @@ def test_native_provider_privacy_schema_and_usage(kind: str, incomplete: bool) -
                     "choices": [
                         {
                             "finish_reason": "length" if incomplete else "stop",
-                            "message": {"content": json.dumps({"email": data["email"]})},
+                            "message": {
+                                "content": json.dumps({"email": data["email"]})
+                            },
                         }
                     ],
                     "usage": {"prompt_tokens": 7, "completion_tokens": 3},
@@ -51,13 +53,17 @@ def test_native_provider_privacy_schema_and_usage(kind: str, incomplete: bool) -
             )
         assert str(request.url) == "https://api.anthropic.com/v1/messages"
         assert request.headers["x-api-key"] == "test-key"
-        assert payload["output_config"]["format"]["schema"] == Contact.model_json_schema()
+        assert (
+            payload["output_config"]["format"]["schema"] == Contact.model_json_schema()
+        )
         data = json.loads(payload["messages"][0]["content"])
         return httpx.Response(
             200,
             json={
                 "stop_reason": "refusal" if incomplete else "end_turn",
-                "content": [{"type": "text", "text": json.dumps({"email": data["email"]})}],
+                "content": [
+                    {"type": "text", "text": json.dumps({"email": data["email"]})}
+                ],
                 "usage": {
                     "input_tokens": 2,
                     "cache_read_input_tokens": 5,
@@ -77,7 +83,9 @@ def test_native_provider_privacy_schema_and_usage(kind: str, incomplete: bool) -
                 provider,
                 "test-model",
                 request,
-                lambda result, masking: masking.restore_identifier(result.email, "EMAIL"),
+                lambda result, masking: masking.restore_identifier(
+                    result.email, "EMAIL"
+                ),
             )
 
         if incomplete:

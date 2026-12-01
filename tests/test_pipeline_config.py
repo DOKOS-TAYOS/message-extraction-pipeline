@@ -59,10 +59,10 @@ instructions_file = "instructions.txt"
     "content",
     [
         '[ai]\napi_key = "secret"',
-        '[ai]\nmodel = 123',
-        '[inputs]\njson = { mail = 123 }',
+        "[ai]\nmodel = 123",
+        "[inputs]\njson = { mail = 123 }",
         '[processing]\nauto_accept = "false"',
-        '[unrecognized]\nvalue = 1',
+        "[unrecognized]\nvalue = 1",
         'ai = "not a table"',
     ],
 )

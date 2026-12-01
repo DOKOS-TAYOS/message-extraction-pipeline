@@ -41,7 +41,7 @@ def test_installed_launcher_uses_separate_state(tmp_path: Path) -> None:
     if os.name == "posix":
         env_file.chmod(0o600)
     env = {key: value for key, value in os.environ.items() if key not in values}
-    for mode in ("check", "proxy"):
+    for mode in ("preflight", "check", "proxy"):
         result = subprocess.run(
             [
                 sys.executable,
@@ -59,9 +59,34 @@ def test_installed_launcher_uses_separate_state(tmp_path: Path) -> None:
             check=False,
         )
         assert result.returncode == 0, result.stderr
+        if mode == "preflight":
+            assert not (state / "data" / "orders.sqlite3").exists()
     assert (state / "data" / "orders.sqlite3").is_file()
     caddy = (state / "Caddyfile.local").read_text(encoding="utf-8")
     assert "path /webhook" in caddy and "/api" not in caddy
+
+    # Invalid business files fail before touching the database.
+    database = state / "data" / "orders.sqlite3"
+    original = database.read_bytes()
+    (state / "config" / "mapping.json").write_text("{}", encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(WINDOWS / "launch.py"),
+            "preflight",
+            "--state-dir",
+            str(state),
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert database.read_bytes() == original
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell parser")

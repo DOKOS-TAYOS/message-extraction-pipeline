@@ -30,3 +30,4 @@ logs
 **/*.age
 backup-identity.txt
 **/backup-identity.txt
+pipeline.toml

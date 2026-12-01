@@ -44,7 +44,9 @@ def main() -> None:
         from scripts.local_proxy import public_routes
 
         text = render_caddyfile(
-            os.environ.get("DOMAIN", ""), 8000, public_routes(settings, args.public_json)
+            os.environ.get("DOMAIN", ""),
+            8000,
+            public_routes(settings, args.public_json),
         )
         with (state / "Caddyfile.local").open("x", encoding="utf-8") as stream:
             stream.write(text)

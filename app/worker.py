@@ -11,7 +11,7 @@ import httpx
 
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
-from app.llm import PROMPT_VERSION, extract, prepare
+from app.llm import extract, prepare, prompt_version
 from app.observability import Telemetry, failure_code
 from app.order_task import build_request, validate_result
 from app.privacy import Masking
@@ -241,7 +241,7 @@ def process_one(
             audit_mask.mask_tree(
                 {
                     "model": model,
-                    "prompt_version": PROMPT_VERSION,
+                    "prompt_version": prompt_version(settings),
                     "extraction": result.model_dump(),
                 },
                 (sender,),

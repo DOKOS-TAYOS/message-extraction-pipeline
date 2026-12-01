@@ -310,7 +310,9 @@ def run_worker(
     ] = validate_result,
 ) -> None:
     with httpx.Client(
-        timeout=httpx.Timeout(35, connect=10), follow_redirects=False
+        timeout=httpx.Timeout(35, connect=10),
+        follow_redirects=False,
+        trust_env=settings.ai_provider != "llama_cpp",
     ) as client:
         recover = False
         next_purge = 0.0

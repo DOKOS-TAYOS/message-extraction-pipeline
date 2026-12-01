@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
-from app.pipeline_config import load_pipeline_config
+from app.pipeline_config import load_pipeline_config, read_task_instructions
 from app.sources import source_configs
 
 
@@ -33,6 +33,7 @@ class Settings:
     api_key: str = field(default="", repr=False)
     model: str = "gpt-6-luna"
     fallback: str = ""
+    extra_instructions: str = field(default="", repr=False)
     api_base: str = "https://api.openai.com/v1"
     debounce: int = 5
     max_wait: int = 60
@@ -95,6 +96,7 @@ class Settings:
             api_key=e.get("OPENAI_API_KEY", ""),
             model=e.get("AI_MODEL") or e.get("OPENAI_MODEL", "gpt-6-luna"),
             fallback=e.get("OPENAI_FALLBACK_MODEL", ""),
+            extra_instructions=read_task_instructions(e.get("TASK_INSTRUCTIONS_FILE", "")),
             api_base=e.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
             debounce=int(e.get("DEBOUNCE_SECONDS", "5")),
             max_wait=int(e.get("MAX_WAIT_SECONDS", "60")),

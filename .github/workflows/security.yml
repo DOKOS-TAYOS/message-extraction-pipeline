@@ -67,6 +67,11 @@ jobs:
               jq 'del(.vulnerabilities)' > "$RUNNER_TEMP/sboms/$name.cdx.json"
             echo "$name vulnerability counts"
             jq '[.Results[].Vulnerabilities[]?] | group_by(.Severity) | map({severity: .[0].Severity, records: length})' "$report"
+            echo "$name high and critical vulnerabilities"
+            jq '[.Results[] | .Target as $target | .Vulnerabilities[]? |
+              select(.Severity == "CRITICAL" or .Severity == "HIGH") |
+              {target: $target, id: .VulnerabilityID, package: .PkgName, installed: .InstalledVersion,
+               fixed: .FixedVersion, severity: .Severity}]' "$report"
           }
           scan app message-pipeline:audit
           scan caddy "$caddy"

@@ -28,9 +28,7 @@ def validate_domain(domain: str) -> str:
     return domain
 
 
-def render_caddyfile(
-    domain: str, port: int, routes: tuple[PublicRoute, ...]
-) -> str:
+def render_caddyfile(domain: str, port: int, routes: tuple[PublicRoute, ...]) -> str:
     domain = validate_domain(domain)
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("Invalid local application port.")

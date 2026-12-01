@@ -7,6 +7,7 @@ on:
       - 'scripts/**'
       - 'config/**'
       - 'Dockerfile'
+      - 'Dockerfile.caddy'
       - 'compose.yaml'
       - 'Caddyfile'
       - '.dockerignore'
@@ -56,7 +57,7 @@ jobs:
           mkdir "$RUNNER_TEMP/sboms"
           docker build --pull -t message-pipeline:audit .
           caddy=$(docker compose --env-file .env.example config --no-env-resolution --images caddy)
-          docker pull "$caddy"
+          docker build --pull -f Dockerfile.caddy -t "$caddy" .
           trivy="$RUNNER_TEMP/trivy"
           "$trivy" image --download-db-only --no-progress --db-repository ghcr.io/aquasecurity/trivy-db:2
           scan() {
@@ -77,15 +78,21 @@ jobs:
           scan caddy "$caddy"
       - name: Enforce container vulnerability policy
         run: |
-          # Keep reported residuals tied to the reviewed Caddy image.
+          # Preserve the existing exceptions only for the byte-identical reviewed binary.
           caddy=$(docker compose --env-file .env.example config --no-env-resolution --images caddy)
-          jq -e -s --arg caddy "$caddy" '
+          reviewed_caddy="caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+          grep -Fxq "FROM $reviewed_caddy" Dockerfile.caddy
+          docker pull "$reviewed_caddy"
+          reviewed_hash=$(docker run --rm --network none --entrypoint sha256sum "$reviewed_caddy" /usr/bin/caddy)
+          built_hash=$(docker run --rm --network none --entrypoint sha256sum "$caddy" /usr/bin/caddy)
+          test "$reviewed_hash" = "$built_hash"
+          jq -e -s '
             [to_entries[] | .key as $image |
-             .value.Results[].Vulnerabilities[]? |
+             .value.Results[] | .Target as $target | .Vulnerabilities[]? |
              select(.Severity == "CRITICAL" or .Severity == "HIGH") |
              select(
                ($image == 1 and
-                $caddy == "caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0" and
+                $target == "usr/bin/caddy" and
                 ((.VulnerabilityID == "CVE-2026-78661" and .PkgName == "golang.org/x/net" and .InstalledVersion == "v0.60.0") or
                  (.VulnerabilityID == "CVE-2026-116587" and .PkgName == "github.com/go-jose/go-jose/v3" and .InstalledVersion == "v3.0.5"))) | not)
             ] | length == 0

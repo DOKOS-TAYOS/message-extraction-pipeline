@@ -67,6 +67,21 @@ def page(template: str, title: str, status: int = 200, **context: Any) -> HTMLRe
     return HTMLResponse(html, status_code=status)
 
 
+def load_catalog_and_output(
+    settings: Settings, output: Output | None = None
+) -> tuple[Catalog, Output]:
+    """Validate business files without opening or migrating the live database."""
+    mapping = read_mapping(settings.config)
+    catalog = read_catalog(settings.data / "catalog.xlsx", mapping)
+    output = output or (
+        ExcelOutput(settings.data / "template.xlsx", mapping, catalog)
+        if settings.output_format == "xlsx"
+        else JsonOutput()
+    )
+    output.render([])
+    return catalog, output
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -82,14 +97,7 @@ def create_app(
 ) -> FastAPI:
     s = settings or Settings.from_env()
     s.validate(custom_provider=provider is not None)
-    mapping = read_mapping(s.config)
-    catalog = read_catalog(s.data / "catalog.xlsx", mapping)
-    output = output or (
-        ExcelOutput(s.data / "template.xlsx", mapping, catalog)
-        if s.output_format == "xlsx"
-        else JsonOutput()
-    )
-    output.render([])  # Fail fast on an incompatible output configuration.
+    catalog, output = load_catalog_and_output(s, output)
     whatsapp = [
         WhatsAppSource(name, phone)
         for name, phone in source_configs(s.whatsapp_sources).items()

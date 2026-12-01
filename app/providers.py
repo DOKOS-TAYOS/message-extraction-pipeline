@@ -158,9 +158,7 @@ class AnthropicProvider:
         if payload.get("stop_reason") != "end_turn":
             raise ValueError("Incomplete or refused model response")
         text = "".join(
-            block["text"]
-            for block in payload["content"]
-            if block.get("type") == "text"
+            block["text"] for block in payload["content"] if block.get("type") == "text"
         )
         usage = payload.get("usage") or {}
         return request.schema.model_validate_json(text), {
@@ -243,4 +241,3 @@ def make_provider(client: httpx.Client, settings: "Settings") -> Provider:
             client, settings.api_base, settings.api_key, settings.max_output_tokens
         )
     raise ValueError("Unknown AI provider")
-

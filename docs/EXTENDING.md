@@ -2,6 +2,10 @@
 
 The application remains a single process and SQLite database, with no new dependencies. The current product is an order-management application, not a general workflow engine. The inference pipeline is reusable independently of orders, while order persistence, lifecycle and the review UI deliberately remain specific to that domain.
 
+The optional [runtime TOML configuration](CONFIGURATION.md) selects the existing
+adapters at startup without a rebuild. The Windows deployment uses the same
+configuration and does not contain any order-specific business logic.
+
 ## Choose the change you want to make
 
 - Change a model, add numbers under the same Meta app, enable a JSON bridge or switch between Excel and JSON: edit `.env`.

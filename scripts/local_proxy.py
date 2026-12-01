@@ -9,7 +9,9 @@ from app.sources import source_configs
 from deployment.caddy_config import PublicRoute, render_caddyfile
 
 
-def public_routes(settings: Settings, public_json: list[str]) -> tuple[PublicRoute, ...]:
+def public_routes(
+    settings: Settings, public_json: list[str]
+) -> tuple[PublicRoute, ...]:
     if settings.demo:
         raise ValueError("Do not expose demo installations publicly.")
     configured = source_configs(settings.json_sources)

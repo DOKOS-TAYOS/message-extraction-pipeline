@@ -1,8 +1,9 @@
 #Requires -Version 5.1
 #Requires -RunAsAdministrator
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Provided')]
 param(
-    [Parameter(Mandatory)][string]$PythonExe,
+    [Parameter(Mandatory, ParameterSetName = 'Provided')][string]$PythonExe,
+    [Parameter(Mandatory, ParameterSetName = 'Bundled')][string]$PythonPackage,
     [string]$ConfigDirectory,
     [string]$CaddyExe,
     [string]$BundledCaddy,
@@ -15,9 +16,11 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lifecycle.ps1')
 
 $source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
-$python = (Resolve-Path -LiteralPath $PythonExe).ProviderPath
-if (-not $python.StartsWith($env:ProgramFiles + '\', [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'Select an all-users, administrator-owned Python executable under Program Files.'
+if ($PythonExe) {
+    $python = (Resolve-Path -LiteralPath $PythonExe).ProviderPath
+    if (-not $python.StartsWith($env:ProgramFiles + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Select an all-users, administrator-owned Python executable under Program Files.'
+    }
 }
 if ($DisableCaddy -and ($CaddyExe -or $PSBoundParameters.ContainsKey('PublicJson'))) {
     throw 'DisableCaddy cannot be combined with CaddyExe or PublicJson.'
@@ -104,9 +107,15 @@ try {
     if ($oldProxy -and $oldProxy.Actions[0].Execute -eq (Join-Path $release 'caddy.exe')) {
         throw 'Active tasks refer to inconsistent releases. Inspect them before updating.'
     }
-    Invoke-Checked $python @('-I', '-c', 'import sys; assert sys.version_info[:2] in {(3,12),(3,13),(3,14)} and sys.maxsize > 2**32')
     Remove-ReleaseSlot $slot
     New-Item -ItemType Directory -Path $release | Out-Null
+    if ($PythonPackage) {
+        $pythonRoot = Join-Path $release 'python'
+        Expand-Archive -LiteralPath $PythonPackage -DestinationPath $pythonRoot
+        $python = Join-Path $pythonRoot 'tools\python.exe'
+        Assert-OfficialPython $python
+    }
+    Invoke-Checked $python @('-I', '-c', 'import sys; assert sys.version_info[:2] in {(3,12),(3,13),(3,14)} and sys.maxsize > 2**32')
     foreach ($item in @('app', 'scripts', 'deployment', 'requirements.txt', 'constraints.txt', 'LICENSE')) {
         Copy-Item -LiteralPath (Join-Path $source $item) -Destination $release -Recurse
     }

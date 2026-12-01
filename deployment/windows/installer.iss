@@ -17,7 +17,7 @@ SolidCompression=yes
 
 [Files]
 Source: "{#Stage}\payload.zip"; Flags: dontcopy
-Source: "{#Stage}\python-installer.exe"; Flags: dontcopy
+Source: "{#Stage}\python-runtime.zip"; Flags: dontcopy
 Source: "{#Stage}\payload\deployment\windows\setup.ps1"; Flags: dontcopy
 Source: "{#Stage}\payload\deployment\windows\unregister.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\payload\deployment\windows\lifecycle.ps1"; DestDir: "{app}"; Flags: ignoreversion
@@ -77,10 +77,10 @@ begin
   end;
 
   ExtractTemporaryFile('payload.zip');
-  ExtractTemporaryFile('python-installer.exe');
+  ExtractTemporaryFile('python-runtime.zip');
   ExtractTemporaryFile('setup.ps1');
   Args := ExpandConstant('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{tmp}\setup.ps1" ' +
-    '-Payload "{tmp}\payload.zip" -PythonInstaller "{tmp}\python-installer.exe"');
+    '-Payload "{tmp}\payload.zip" -PythonPackage "{tmp}\python-runtime.zip"');
   if not ExistingConfig then
     Args := Args + ' -ConfigDirectory "' + AddBackslash(ConfigDir) + '."';
   if not ExistingConfig and ProxyPage.Values[0] then

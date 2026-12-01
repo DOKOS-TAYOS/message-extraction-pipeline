@@ -47,9 +47,8 @@ configuration. Leave HTTPS unchecked for a demo.
    **Message Extraction Pipeline** in the Start menu or visit
    <http://127.0.0.1:8000/>. Sign in with the operator credentials from `.env`.
 
-The EXE installs the bundled official all-users Python 3.14, or reuses a
-sufficiently recent Python 3.14 at its standard Program Files location.
-The app has its own virtual environment. The scheduled application task
+The EXE installs the bundled official Python 3.14 and creates a virtual
+environment under Program Files for the pipeline. The scheduled application task
 starts at Windows boot as LocalService and retries an unexpected process
 failure up to three times. Sign-in is only needed to use the local panel.
 It listens on 127.0.0.1:8000. Database, configuration and catalog are at
@@ -142,8 +141,8 @@ To remove the program, use **Settings → Apps → Installed apps → Message
 Extraction Pipeline → Uninstall**. Script-only installs can use
 `deployment\windows\unregister.ps1 -RemoveProgram` from an elevated shell.
 This stops and removes the app and proxy tasks, removes their firewall rule
-and deletes the installed runtime. Configuration, orders, catalogs and the
-separately installed Python remain. A subsequent setup can use the preserved
+and deletes the installed runtime. Configuration, orders, catalogs and any
+Python you installed independently remain. A subsequent setup can use the preserved
 state. Use your backup and retention policy if you also intend to erase data.
 
 ### Troubleshooting
@@ -169,10 +168,10 @@ From a clean checkout, build with Windows PowerShell:
 
 The version labels the EXE. The script packages an allowlist from the Git
 index, independent of local settings and data. It verifies pinned SHA-256
-values for [Python](https://www.python.org/downloads/release/python-31410/),
+values for the official [Python package](https://www.nuget.org/packages/python/3.14.10),
 [Caddy](https://github.com/caddyserver/caddy/releases/tag/v2.11.9) and
 [Inno Setup](https://jrsoftware.org/inno-setup/downloads), plus Authenticode
-for the Python and Inno installers. Use `-ISCC` to supply a trusted existing
+for the Python executable and Inno installer. Use `-ISCC` to supply a trusted existing
 Inno Setup compiler. The output and its printed hash are for
 `dist\MessageExtractionPipeline-<version>-x64.exe`. Use the applicable
 [Inno Setup license](https://jrsoftware.org/inno-setup/purchase) and your

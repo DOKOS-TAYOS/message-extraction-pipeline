@@ -37,12 +37,11 @@ try {
     $prefix = ($payload -replace '\\', '/') + '/'
     Invoke-Checked 'git' (@('checkout-index', "--prefix=$prefix", '--') + $files)
 
-    $pythonInstaller = Join-Path $stage 'python-installer.exe'
-    Save-VerifiedDownload 'https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.exe' `
-        $pythonInstaller '92480239264744fe0386a1bd8275786fefa126e3129e56a68e22b52c73329965'
-    if ((Get-AuthenticodeSignature -LiteralPath $pythonInstaller).Status -ne 'Valid') {
-        throw 'Invalid Authenticode signature on the official Python installer.'
-    }
+    $pythonPackage = Join-Path $stage 'python-runtime.zip'
+    Save-VerifiedDownload 'https://api.nuget.org/v3-flatcontainer/python/3.14.10/python.3.14.10.nupkg' `
+        $pythonPackage 'f54ba67c9951c3d773ea47d2bb095150c037c399f0423a968bcda22809241784'
+    Expand-Archive -LiteralPath $pythonPackage -DestinationPath (Join-Path $stage 'python')
+    Assert-OfficialPython (Join-Path $stage 'python\tools\python.exe')
 
     $caddyZip = Join-Path $stage 'caddy.zip'
     Save-VerifiedDownload 'https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip' `

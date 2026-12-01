@@ -19,6 +19,15 @@ function Invoke-Checked {
     }
 }
 
+function Assert-OfficialPython {
+    param([string]$Executable)
+    $signature = Get-AuthenticodeSignature -LiteralPath $Executable
+    if ($signature.Status -ne 'Valid' -or
+        $signature.SignerCertificate.Subject -notmatch 'CN=Python Software Foundation(?:,|$)') {
+        throw 'The bundled Python does not have a valid Python Software Foundation signature.'
+    }
+}
+
 function Assert-RealDirectory {
     param([string]$Path)
     if (Test-Path -LiteralPath $Path) {

@@ -62,7 +62,10 @@ visible in the counts for the current pinned Caddy image:
   if adding JWT/JWK features and update when the official image drops the
   affected module. [Upstream advisory](https://github.com/advisories/GHSA-mgcc-cww5-fp2q).
 
-The CI exception applies only to those CVEs, package versions and Caddy digest.
+The CI exceptions apply only to those CVEs and package versions in the Caddy
+binary. CI checks the pinned upstream digest and verifies that the binary in
+the derived image is byte-identical to it. The derived image refreshes Alpine
+libcrypto3 and libssl3 to address CVE-2026-124709; no OS package exception is added.
 The pinned official release still contains both modules. Keep the supplied
 reverse-proxy configuration and request body limit, and review applicability
 again before any image release or production deployment.

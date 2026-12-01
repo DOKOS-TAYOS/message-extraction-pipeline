@@ -128,4 +128,9 @@ For ERP integration, design a separate idempotent delivery adapter keyed by orde
 
 ## Compatibility and operations
 
+The [native Windows installer](WINDOWS_LOCAL.md) deploys the same Python
+entry points and contracts. Use `.env` and `pipeline.toml` for settings and
+external JSON adapters for other systems. Package reviewed changes to typed
+tasks or validators as a new runtime build.
+
 Existing order databases and Excel mappings continue to work without schema migration. Back up before upgrading. A newly namespaced source must not replace the legacy phone configuration without an explicit migration of identities. Keep `AUTO_ACCEPT=0` until validating the new provider, sources and task with approved examples. Existing tests plus `tests/test_extensions.py` verify the privacy boundary, alternate schema/provider, multiple simultaneous sources, duplicate isolation, and output rendering with mock services. No live email/Meta/AI service or ERP is exercised by these tests.

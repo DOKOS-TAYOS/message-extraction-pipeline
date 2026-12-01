@@ -36,10 +36,11 @@ Isolated Compose verification covers local HTTPS, health, data persistence and r
 
 ## Image maintenance
 
-The application uses the digest-pinned official Python Alpine image and Caddy
-uses a digest-pinned official Caddy image. Update each tag and digest together,
-build with docker compose build --pull --no-cache app, then pull Caddy and
-scan both exact images. The no-cache rebuild refreshes the Alpine Kerberos, OpenSSL and zlib patches and time-zone data. Review the [image audit](VERIFICATION.md) and CI
+The application and Caddy build from digest-pinned official Alpine images.
+Update each tag and digest together, build both with
+`docker compose build --pull --no-cache app caddy`, then scan the exact built
+images. The no-cache rebuild refreshes Alpine security packages, including
+OpenSSL in both images, without changing the pinned Caddy executable. Review the [image audit](VERIFICATION.md) and CI
 SBOMs before deployment. The application runs as UID 10001. Both root
 filesystems are read-only and only Caddy retains the low-port capability.
 Keep the application data and Caddy certificate volumes writable.

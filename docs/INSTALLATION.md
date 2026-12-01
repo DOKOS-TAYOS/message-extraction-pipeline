@@ -42,12 +42,13 @@ unset OPENAI_API_KEY
 
 Use a different supported model ID if the project does not have the default. See [EVALUATION.md](EVALUATION.md) for the JSONL schema. On Windows, set the environment through a secure local mechanism and run the same Python module. `.env` is passed by Compose and loaded by standalone Python commands; explicit process environment values take precedence. Set `MEP_ENV_FILE` to an explicit private file path if needed. Restart the service after changes. Keep the dataset de-identified and do not commit it. `--allow-paid-api` deliberately enables external calls; no live benchmark was executed in development.
 
-## Native Windows deployment (pilot)
+## Native Windows deployment
 
-For an always-on dedicated Windows laptop, see [WINDOWS_LOCAL.md](WINDOWS_LOCAL.md).
+For graphical setup, updates and removal on a dedicated Windows PC, see
+[WINDOWS_LOCAL.md](WINDOWS_LOCAL.md).
 The optional Caddy proxy exposes only explicitly selected inbound routes;
 no VPS or Cloudflare is required when the ISP provides reachable public IPv4.
-This path still requires a clean-machine installation and restart test.
+Verify boot and any public ingress on the target machine before production use.
 
 ## Production server (CPU only)
 

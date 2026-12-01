@@ -28,23 +28,37 @@ def validate_domain(domain: str) -> str:
     return domain
 
 
-def render_caddyfile(domain: str, port: int, routes: tuple[PublicRoute, ...]) -> str:
+def render_caddyfile(
+    domain: str, port: int, routes: tuple[PublicRoute, ...], *, storage: str = ""
+) -> str:
     domain = validate_domain(domain)
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("Invalid local application port.")
     if not routes or len({route.path for route in routes}) != len(routes):
         raise ValueError("Supply unique, explicit public routes.")
-    lines = [
-        "{",
-        "    admin off",
-        "}",
-        "",
-        f"{domain} {{",
-        '    header Strict-Transport-Security "max-age=31536000"',
-        "    request_body {",
-        "        max_size 1MB",
-        "    }",
-    ]
+    lines = ["{", "    admin off", "    persist_config off"]
+    if storage:
+        if any(char in storage for char in '"`{}$\\\r\n'):
+            raise ValueError("Unsupported Caddy storage path.")
+        lines.extend(
+            [
+                f'    storage file_system "{storage}"',
+                "    log {",
+                f'        output file "{storage}/caddy.log"',
+                "    }",
+            ]
+        )
+    lines.extend(
+        [
+            "}",
+            "",
+            f"{domain} {{",
+            '    header Strict-Transport-Security "max-age=31536000"',
+            "    request_body {",
+            "        max_size 1MB",
+            "    }",
+        ]
+    )
     for index, route in enumerate(routes):
         if (
             not _PATH.fullmatch(route.path)

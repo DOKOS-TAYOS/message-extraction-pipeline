@@ -35,3 +35,6 @@ backup-identity.txt
 
 # Machine-specific pipeline configuration
 pipeline.toml
+
+# Locally built Windows installer
+dist/

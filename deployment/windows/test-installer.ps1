@@ -17,10 +17,14 @@ if ((Test-Path -LiteralPath $state) -or (Test-Path -LiteralPath $install) -or (T
 }
 
 function Invoke-InstallerTest {
-    param([string]$Executable, [string[]]$Arguments)
+    param([string]$Executable, [string[]]$Arguments, [switch]$ExpectFailure)
     $process = Start-Process -FilePath $Executable -ArgumentList (
         @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $Arguments
     ) -WindowStyle Hidden -Wait -PassThru
+    if ($ExpectFailure) {
+        if ($process.ExitCode -eq 0) { throw 'Setup unexpectedly succeeded.' }
+        return
+    }
     if ($process.ExitCode -ne 0) {
         $log = Join-Path $receipt 'diagnostics\setup.log'
         if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | Write-Host }
@@ -116,6 +120,24 @@ do {
 if ($new.Count -ne 1 -or $new[0].OwningProcess -eq $oldPid) { throw 'The launcher did not restart the failed process.' }
 Wait-DeploymentReady
 Write-Host 'The scheduled launcher recovered after an unexpected application process exit.'
+
+# A bad mapping must not stop or replace the healthy running release.
+$mappingFile = Join-Path $state 'config\mapping.json'
+$originalMapping = [IO.File]::ReadAllBytes($mappingFile)
+$activePid = (Get-NetTCPConnection -LocalPort 8000 -State Listen).OwningProcess
+try {
+    [IO.File]::WriteAllText($mappingFile, '{}')
+    Invoke-InstallerTest $Update @('/LOG') -ExpectFailure
+    Wait-DeploymentReady
+    if ((Get-NetTCPConnection -LocalPort 8000 -State Listen).OwningProcess -ne $activePid -or
+        (Get-ManagedTask $appTask).Actions[0].Execute -ne $app.Actions[0].Execute -or
+        (Test-Path -LiteralPath $journal)) {
+        throw 'Invalid staged configuration interrupted the healthy release.'
+    }
+} finally {
+    [IO.File]::WriteAllBytes($mappingFile, $originalMapping)
+}
+Write-Host 'Invalid staged mapping was rejected without stopping the active release.'
 
 # Put the machine into the same state as an interruption between stopping the
 # old release and activating the candidate. The next EXE must recover it.

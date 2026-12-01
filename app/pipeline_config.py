@@ -21,6 +21,7 @@ FIELDS: dict[str, dict[str, tuple[str, type]]] = {
         "base_url": ("AI_BASE_URL", str),
         "openai_base_url": ("OPENAI_BASE_URL", str),
         "fallback_model": ("OPENAI_FALLBACK_MODEL", str),
+        "timeout_seconds": ("AI_TIMEOUT_SECONDS", int),
     },
     "processing": {
         "debounce_seconds": ("DEBOUNCE_SECONDS", int),

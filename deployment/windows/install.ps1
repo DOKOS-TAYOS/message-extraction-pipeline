@@ -151,6 +151,10 @@ try {
         Invoke-Checked $caddy @('validate', '--config', $caddyfile, '--adapter', 'caddyfile')
     }
 
+    # Validate the staged application while the current release is still serving.
+    # Do not open or migrate its live database during staging.
+    Invoke-Checked $venv @('-I', $launcher, 'preflight', '--state-dir', $state)
+
     Save-DeploymentJournal
     try {
         Stop-Deployment

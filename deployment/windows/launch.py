@@ -32,7 +32,7 @@ def supervise(state: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "app", "serve", "proxy"])
+    parser.add_argument("mode", choices=["check", "preflight", "app", "serve", "proxy"])
     parser.add_argument("--state-dir", required=True, type=Path)
     parser.add_argument("--public-json", action="append", default=[])
     parser.add_argument("--proxy-output", type=Path)
@@ -63,6 +63,11 @@ def main() -> None:
         from scripts.run import main as run
 
         run([], stop_file=state / "stop.request")
+    elif args.mode == "preflight":
+        from app.main import load_catalog_and_output
+
+        load_catalog_and_output(settings)
+        print("Configuration, catalog and output checked without opening the database.")
     elif args.mode == "check":
         from app.main import create_app
 

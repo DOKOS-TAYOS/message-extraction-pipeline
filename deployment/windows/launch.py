@@ -32,7 +32,9 @@ def supervise(state: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "preflight", "app", "serve", "proxy"])
+    parser.add_argument(
+        "mode", choices=["check", "preflight", "app", "serve", "proxy"]
+    )
     parser.add_argument("--state-dir", required=True, type=Path)
     parser.add_argument("--public-json", action="append", default=[])
     parser.add_argument("--proxy-output", type=Path)

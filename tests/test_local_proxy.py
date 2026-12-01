@@ -13,7 +13,9 @@ def test_only_configured_webhook_and_opt_in_json_are_public() -> None:
         meta_phone_id="123",
         json_sources='{"remote":"REMOTE_SECRET","local":"LOCAL_SECRET"}',
     )
-    text = render_caddyfile("orders.example.com", 8000, public_routes(settings, ["remote"]))
+    text = render_caddyfile(
+        "orders.example.com", 8000, public_routes(settings, ["remote"])
+    )
     assert "path /webhook" in text
     assert "method GET POST" in text
     assert "path /ingest/remote" in text
@@ -29,7 +31,8 @@ def test_only_configured_webhook_and_opt_in_json_are_public() -> None:
 
 
 @pytest.mark.parametrize(
-    "domain", ["localhost", "127.0.0.1", "*.example.com", "https://example.com", "a.es\n{}"]
+    "domain",
+    ["localhost", "127.0.0.1", "*.example.com", "https://example.com", "a.es\n{}"],
 )
 def test_invalid_domains(domain: str) -> None:
     with pytest.raises(ValueError):
@@ -45,7 +48,9 @@ def test_wildcards_and_injected_routes_are_rejected(path: str) -> None:
 def test_demo_and_no_public_routes_are_rejected() -> None:
     with pytest.raises(ValueError):
         public_routes(Settings(), [])
-    routes = public_routes(Settings(demo=False, json_sources='{"mail":"MAIL_SECRET"}'), [])
+    routes = public_routes(
+        Settings(demo=False, json_sources='{"mail":"MAIL_SECRET"}'), []
+    )
     assert not routes
     with pytest.raises(ValueError):
         render_caddyfile("orders.example.com", 8000, routes)

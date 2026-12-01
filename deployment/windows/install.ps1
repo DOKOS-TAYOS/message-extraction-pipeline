@@ -159,7 +159,8 @@ try {
             throw 'Port 8000 is already in use. Close the other local application before retrying.'
         }
         Set-DeploymentFirewall
-        Register-LocalApplicationTask $appTask $venv ('-I "{0}" app --state-dir "{1}"' -f $launcher, $state) $release
+        Register-LocalApplicationTask $appTask $venv `
+            ('-I "{0}" app --state-dir "{1}"' -f $launcher, $state) $release -RestartCount 0
         Start-ScheduledTask -TaskPath '\' -TaskName $appTask
         Wait-DeploymentReady
         if ($public) {

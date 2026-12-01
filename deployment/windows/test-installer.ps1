@@ -40,8 +40,7 @@ $principal = if ($app.Principal.UserId -like 'S-1-*') {
 $trigger = $app.Triggers[0]
 if ($principal -ne 'S-1-5-19' -or
     $app.Principal.LogonType -ne 'ServiceAccount' -or
-    $trigger.CimClass.CimClassName -ne 'MSFT_TaskBootTrigger' -or
-    $app.Settings.RestartCount -ne 3) {
+    $trigger.CimClass.CimClassName -ne 'MSFT_TaskBootTrigger') {
     throw 'Startup task settings do not match the LocalService boot and recovery policy.'
 }
 if ((Get-ManagedTask $proxyTask) -or (Get-ManagedFirewall)) { throw 'Local installation opened public ingress.' }
@@ -109,14 +108,14 @@ $listener = @(Get-NetTCPConnection -LocalPort 8000 -State Listen)
 if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1') { throw 'Expected a single loopback listener.' }
 $oldPid = $listener[0].OwningProcess
 Stop-Process -Id $oldPid -Force
-$deadline = (Get-Date).AddSeconds(100)
+$deadline = (Get-Date).AddSeconds(30)
 do {
     Start-Sleep -Seconds 2
     $new = @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)
 } until (($new.Count -eq 1 -and $new[0].OwningProcess -ne $oldPid) -or (Get-Date) -gt $deadline)
-if ($new.Count -ne 1 -or $new[0].OwningProcess -eq $oldPid) { throw 'Task Scheduler did not restart the failed process.' }
+if ($new.Count -ne 1 -or $new[0].OwningProcess -eq $oldPid) { throw 'The launcher did not restart the failed process.' }
 Wait-DeploymentReady
-Write-Host 'Task Scheduler recovered after an unexpected application process exit.'
+Write-Host 'The scheduled launcher recovered after an unexpected application process exit.'
 
 # Put the machine into the same state as an interruption between stopping the
 # old release and activating the candidate. The next EXE must recover it.

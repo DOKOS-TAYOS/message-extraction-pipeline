@@ -5,14 +5,24 @@ function Register-LocalApplicationTask {
         [Parameter(Mandatory)][string]$Executable,
         [Parameter(Mandatory)][string]$Arguments,
         [Parameter(Mandatory)][string]$WorkingDirectory,
-        [string]$ServiceSid = 'S-1-5-19'
+        [string]$ServiceSid = 'S-1-5-19',
+        [int]$RestartCount = 3
     )
 
     $action = New-ScheduledTaskAction -Execute $Executable -Argument $Arguments -WorkingDirectory $WorkingDirectory
     $principal = New-ScheduledTaskPrincipal -UserId $ServiceSid -LogonType ServiceAccount -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
-        -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) `
-        -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+    $options = @{
+        StartWhenAvailable = $true
+        AllowStartIfOnBatteries = $true
+        DontStopIfGoingOnBatteries = $true
+        MultipleInstances = 'IgnoreNew'
+        ExecutionTimeLimit = [TimeSpan]::Zero
+    }
+    if ($RestartCount) {
+        $options.RestartCount = $RestartCount
+        $options.RestartInterval = New-TimeSpan -Minutes 1
+    }
+    $settings = New-ScheduledTaskSettingsSet @options
     Register-ScheduledTask -TaskName $Name -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) `
         -Principal $principal -Settings $settings | Out-Null
 }

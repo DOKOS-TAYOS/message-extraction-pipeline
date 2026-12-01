@@ -49,8 +49,8 @@ configuration. Leave HTTPS unchecked for a demo.
 
 The EXE installs the bundled official Python 3.14 and creates a virtual
 environment under Program Files for the pipeline. The scheduled application task
-starts at Windows boot as LocalService and retries an unexpected process
-failure up to three times. Sign-in is only needed to use the local panel.
+starts at Windows boot as LocalService. Its launcher retries an unexpected
+application exit up to three times. Sign-in is only needed to use the local panel.
 It listens on 127.0.0.1:8000. Database, configuration and catalog are at
 `%ProgramData%\MessageExtractionPipeline`. Keep the PC connected to power
 and configure Windows to remain awake when it needs to receive requests.

@@ -189,7 +189,9 @@ def main() -> None:
     with (
         report as stream,
         httpx.Client(
-            timeout=httpx.Timeout(35, connect=10), follow_redirects=False
+            timeout=httpx.Timeout(35, connect=10),
+            follow_redirects=False,
+            trust_env=settings.ai_provider != "llama_cpp",
         ) as client,
     ):
         for case in cases:

@@ -15,7 +15,7 @@ import httpx
 
 from app.domain import Catalog, Order, check_order, propose
 from app.excel import read_catalog, read_mapping
-from app.llm import PROMPT_VERSION, extract
+from app.llm import extract, prompt_version
 from app.settings import Settings
 from scripts.evaluation_report import INTENTS, issue_codes, summarize
 
@@ -166,7 +166,7 @@ def main() -> None:
     metadata = dict(
         model=model,
         provider=settings.ai_provider,
-        prompt_version=PROMPT_VERSION,
+        prompt_version=prompt_version(settings),
         dataset_sha256=sha256(args.cases),
         catalog_sha256=sha256(catalog_path),
         mapping_sha256=sha256(settings.config),
@@ -189,7 +189,9 @@ def main() -> None:
     with (
         report as stream,
         httpx.Client(
-            timeout=httpx.Timeout(35, connect=10), follow_redirects=False
+            timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10),
+            follow_redirects=False,
+            trust_env=settings.ai_provider != "llama_cpp",
         ) as client,
     ):
         for case in cases:

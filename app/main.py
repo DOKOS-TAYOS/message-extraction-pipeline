@@ -128,7 +128,9 @@ def create_app(
         finally:
             if start_worker:
                 stop.set()
-                await run_in_threadpool(thread.join, 80)
+                await run_in_threadpool(
+                    thread.join, max(80, 2 * s.ai_timeout_seconds + 10)
+                )
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store

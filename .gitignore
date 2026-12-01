@@ -32,3 +32,6 @@ logs/
 # Optional age backup identities (keep all identities outside the repo)
 *.age
 backup-identity.txt
+
+# Machine-specific pipeline configuration
+pipeline.toml

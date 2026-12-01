@@ -1,0 +1,32 @@
+# Optional. Copy to pipeline.toml in the working directory.
+# Non-secret settings in this file override corresponding dotenv values.
+# Keep credentials in .env. Restart the process after editing.
+[inputs]
+# The legacy ID preserves the existing source/customer identity.
+whatsapp_phone_id = ""
+# Additional numbers under the same Meta app: source name = phone ID.
+whatsapp = {}
+# JSON sources: source name = name of an independent HMAC secret in .env.
+json = {}
+# Example: json = { sales_email = "SALES_EMAIL_SECRET" }
+
+[output]
+format = "xlsx"  # xlsx or json; these are reviewed snapshots, not dispatches.
+
+[ai]
+provider = "openai"  # openai, chat_completions, anthropic, llama_cpp
+model = "gpt-6-luna"  # Use an enabled API model ID or local server model alias.
+base_url = ""  # chat_completions: HTTPS /v1; llama_cpp: http://127.0.0.1:8080/v1
+fallback_model = ""  # Same provider; only enable after evaluation.
+timeout_seconds = 35  # Increase for slow local models after benchmarking.
+
+[processing]
+auto_accept = false
+debounce_seconds = 5
+max_wait_seconds = 60
+timezone = "Europe/Madrid"
+
+[task]
+# Optional UTF-8 business instructions, relative to the working directory.
+# Appended to the existing order prompt; deterministic rules still apply.
+instructions_file = ""

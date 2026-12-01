@@ -1,0 +1,133 @@
+# Runtime configuration
+
+Existing dotenv-only installations still work. For a native installation, copy
+[the TOML example](../config/pipeline.example.toml) to `pipeline.toml` in the
+application's working directory. Keep passwords, tokens and API keys in the
+private `.env` file. Do not copy real configuration into Git or an installer.
+
+At startup, process environment values take precedence over dotenv values as
+before. If TOML exists, its explicitly specified **non-secret** fields take
+precedence over the matching legacy settings. Unspecified fields keep their
+legacy values. `MEP_ENV_FILE` and `MEP_PIPELINE_FILE` select alternative files;
+an explicitly named missing file is an error. Paths in the configuration are
+relative to the application's working directory unless absolute. Unknown TOML
+fields and invalid types fail startup instead of being silently ignored.
+Restart the application after changes. There is no live module loading.
+
+## Inputs and outputs
+
+Use native WhatsApp sources (one or several numbers under one Meta app) or
+authenticated JSON ingress, including both at once. For example:
+
+```toml
+[inputs]
+whatsapp_phone_id = "123456789"
+whatsapp = { second_shop = "987654321" }
+json = { sales_email = "SALES_EMAIL_SECRET", other = "OTHER_SECRET" }
+
+[output]
+format = "xlsx"
+```
+
+Set independent HMAC secrets in `.env`; the values in the JSON source table
+are **names of environment variables**, not secrets. To disable a previously
+configured input, explicitly clear its corresponding TOML value. Keep source
+names and the legacy phone ID stable to preserve historical order identities.
+
+Use external adapters for Gmail, Outlook, other messaging systems and ERPs.
+Their input contract and signature verification are described in
+[EXTENDING.md](EXTENDING.md). For export, choose `xlsx` or `json`. A trusted
+local adapter can also retrieve reviewed order JSON via the authenticated
+[operator API](SITES.md), even when Excel is the selected download format.
+This is not a delivery queue; reconcile stable order IDs and versions before
+sending anything to an ERP. Do not infer completion of external delivery from
+a successful download.
+
+## AI provider
+
+Choose one provider and an enabled model ID. The fallback, if selected, uses
+the same provider; it is disabled by default.
+
+| Provider | API and credentials |
+| --- | --- |
+| `openai` | Responses API; `OPENAI_API_KEY`; approved standard/EU endpoint |
+| `chat_completions` | Explicit compatible HTTPS endpoint with strict JSON Schema; `AI_API_KEY` |
+| `anthropic` | Fixed Anthropic Messages API; `AI_API_KEY`; model with structured outputs |
+| `llama_cpp` | Local llama-server chat API with schema constraints; optional `AI_API_KEY` |
+
+Anthropic example:
+
+```toml
+[ai]
+provider = "anthropic"
+model = "YOUR_ENABLED_CLAUDE_MODEL"
+base_url = ""
+fallback_model = ""
+```
+
+Put the Anthropic key in `.env` as `AI_API_KEY`. No provider SDK is needed.
+The adapter uses the [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+contract; custom response schemas must be supported by that API. The same
+local schema and business validation still apply.
+
+For local inference, download and verify an appropriate official
+[llama.cpp release](https://github.com/ggml-org/llama.cpp/releases) and obtain a
+GGUF instruction model with an appropriate license and supported chat template.
+Run it separately; do not bind llama-server to a public interface:
+
+```powershell
+.\llama-server.exe --model C:\models\model.gguf --alias local-orders --host 127.0.0.1 --port 8080
+```
+
+```toml
+[ai]
+provider = "llama_cpp"
+model = "local-orders"
+base_url = "http://127.0.0.1:8080/v1"
+fallback_model = ""
+timeout_seconds = 120
+```
+
+Only explicit loopback HTTP URLs are accepted for this provider. Production
+worker and evaluation clients do not use environment proxies for it.
+The optional key must match the server if server authentication is enabled.
+Do not enable server request/prompt logging with customer data. No model or
+runtime is downloaded automatically. The server must already be running
+and its lifecycle is separate from the pipeline. Choose context size, hardware
+backend and model based on the actual laptop; CPU performance is not guaranteed.
+See the [llama-server protocol](https://github.com/ggml-org/llama.cpp/tree/master/tools/server).
+This local profile targets a native installation, not host loopback through
+a Docker container.
+
+`timeout_seconds` is optional (5–600 seconds, default 35). For slow local
+models, benchmark and increase it if needed. The default container stop grace
+period is sized for the default timeout; adjust the deployment grace period
+if deliberately increasing the timeout there.
+
+## Task and business instructions
+
+```toml
+[task]
+instructions_file = "instructions.txt"
+```
+
+The optional UTF-8 file (1–16000 characters) is loaded once at startup and
+appended to the existing order instructions, inside the existing local privacy
+boundary. It is trusted administrator-authored content, not customer input.
+It must not contradict the base safety rules or include customer data or secrets.
+The audit and evaluation record a SHA-256-derived instruction version when
+custom instructions are used. Re-run the evaluation when changing them, and
+keep automatic acceptance disabled until the quality gate is met.
+
+For code-level changes, use the existing typed task and validator injection
+points in `create_app` and the domain-independent `run_pipeline`; see
+[EXTENDING.md](EXTENDING.md). No dynamic imports or arbitrary executable
+paths are accepted from TOML. An unrelated application needs its own schema,
+persistence and review semantics; the deployer does not need to know those
+business rules.
+
+## Verification
+
+Run the test suite with mocked providers; real model/account compatibility
+and latency still need a synthetic live test and an approved business
+evaluation before deployment. Keep `AUTO_ACCEPT=0` initially.

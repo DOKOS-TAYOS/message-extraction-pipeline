@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
+from app.pipeline_config import load_pipeline_config, read_task_instructions
 from app.sources import source_configs
 
 
@@ -32,12 +33,14 @@ class Settings:
     api_key: str = field(default="", repr=False)
     model: str = "gpt-6-luna"
     fallback: str = ""
+    extra_instructions: str = field(default="", repr=False)
     api_base: str = "https://api.openai.com/v1"
     debounce: int = 5
     max_wait: int = 60
     max_messages: int = 30
     max_chars: int = 18000
     max_output_tokens: int = 2000
+    ai_timeout_seconds: int = 35
     max_attempts: int = 3
     worker_interval: float = 2.0
     timezone: str = "Europe/Madrid"
@@ -64,7 +67,13 @@ class Settings:
                     stacklevel=2,
                 )
             load_dotenv(env_file, override=False, interpolate=False)
-        e = os.environ
+        pipeline_file = Path(os.environ.get("MEP_PIPELINE_FILE", "pipeline.toml"))
+        if "MEP_PIPELINE_FILE" in os.environ and not pipeline_file.is_file():
+            raise ValueError("Configured MEP_PIPELINE_FILE does not exist.")
+        # TOML is authoritative only for its explicitly listed non-secret fields.
+        e = dict(os.environ)
+        if pipeline_file.is_file():
+            e.update(load_pipeline_config(pipeline_file))
         for flag in ("DEMO_MODE", "AUTO_ACCEPT", "SITE_API_ALLOW_ORDERS"):
             if flag in e and e[flag] not in {"0", "1"}:
                 raise ValueError(f"{flag} must be 0 or 1.")
@@ -88,6 +97,10 @@ class Settings:
             api_key=e.get("OPENAI_API_KEY", ""),
             model=e.get("AI_MODEL") or e.get("OPENAI_MODEL", "gpt-6-luna"),
             fallback=e.get("OPENAI_FALLBACK_MODEL", ""),
+            extra_instructions=read_task_instructions(
+                e.get("TASK_INSTRUCTIONS_FILE", "")
+            ),
+            ai_timeout_seconds=int(e.get("AI_TIMEOUT_SECONDS", "35")),
             api_base=e.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
             debounce=int(e.get("DEBOUNCE_SECONDS", "5")),
             max_wait=int(e.get("MAX_WAIT_SECONDS", "60")),
@@ -206,6 +219,11 @@ class Settings:
             raise ValueError("Invalid debounce/max wait settings.")
 
     def validate_provider(self, *, require_key: bool = True) -> None:
+        if (
+            type(self.ai_timeout_seconds) is not int
+            or not 5 <= self.ai_timeout_seconds <= 600
+        ):
+            raise ValueError("AI_TIMEOUT_SECONDS must be between 5 and 600.")
         if self.ai_provider == "openai":
             if self.api_base not in {
                 "https://api.openai.com/v1",
@@ -214,6 +232,24 @@ class Settings:
                 raise ValueError("Use an approved OpenAI HTTPS endpoint.")
             if require_key and not self.api_key:
                 raise ValueError("OpenAI credentials required.")
+        elif self.ai_provider == "anthropic":
+            if self.ai_base_url:
+                raise ValueError("Anthropic uses its fixed HTTPS API endpoint.")
+            if require_key and not self.ai_api_key:
+                raise ValueError("AI provider credentials required.")
+        elif self.ai_provider == "llama_cpp":
+            url = urlsplit(self.ai_base_url)
+            if (
+                url.scheme != "http"
+                or url.hostname not in {"127.0.0.1", "::1"}
+                or url.username is not None
+                or url.password is not None
+                or url.query
+                or url.fragment
+                or url.path.rstrip("/") != "/v1"
+                or not url.port
+            ):
+                raise ValueError("Use a loopback llama-server HTTP URL ending in /v1.")
         elif self.ai_provider == "chat_completions":
             url = urlsplit(self.ai_base_url)
             if (

@@ -40,6 +40,7 @@ class Settings:
     max_messages: int = 30
     max_chars: int = 18000
     max_output_tokens: int = 2000
+    ai_timeout_seconds: int = 35
     max_attempts: int = 3
     worker_interval: float = 2.0
     timezone: str = "Europe/Madrid"
@@ -96,7 +97,10 @@ class Settings:
             api_key=e.get("OPENAI_API_KEY", ""),
             model=e.get("AI_MODEL") or e.get("OPENAI_MODEL", "gpt-6-luna"),
             fallback=e.get("OPENAI_FALLBACK_MODEL", ""),
-            extra_instructions=read_task_instructions(e.get("TASK_INSTRUCTIONS_FILE", "")),
+            extra_instructions=read_task_instructions(
+                e.get("TASK_INSTRUCTIONS_FILE", "")
+            ),
+            ai_timeout_seconds=int(e.get("AI_TIMEOUT_SECONDS", "35")),
             api_base=e.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
             debounce=int(e.get("DEBOUNCE_SECONDS", "5")),
             max_wait=int(e.get("MAX_WAIT_SECONDS", "60")),
@@ -215,6 +219,11 @@ class Settings:
             raise ValueError("Invalid debounce/max wait settings.")
 
     def validate_provider(self, *, require_key: bool = True) -> None:
+        if (
+            type(self.ai_timeout_seconds) is not int
+            or not 5 <= self.ai_timeout_seconds <= 600
+        ):
+            raise ValueError("AI_TIMEOUT_SECONDS must be between 5 and 600.")
         if self.ai_provider == "openai":
             if self.api_base not in {
                 "https://api.openai.com/v1",

@@ -14,6 +14,7 @@ FIELDS: dict[str, dict[str, tuple[str, type]]] = {
         "json": ("JSON_SOURCES", dict),
     },
     "output": {"format": ("OUTPUT_FORMAT", str)},
+    "task": {"instructions_file": ("TASK_INSTRUCTIONS_FILE", str)},
     "ai": {
         "provider": ("AI_PROVIDER", str),
         "model": ("AI_MODEL", str),
@@ -55,3 +56,14 @@ def load_pipeline_config(path: Path) -> dict[str, str]:
             else:
                 result[env_key] = str(value)
     return result
+
+
+def read_task_instructions(filename: str) -> str:
+    """Load optional trusted business instructions once, not for each message."""
+    if not filename:
+        return ""
+    with Path(filename).open(encoding="utf-8") as stream:
+        text = stream.read(16_001)
+    if len(text) > 16_000 or not text.strip():
+        raise ValueError("Task instructions must contain 1–16000 characters.")
+    return text.strip()

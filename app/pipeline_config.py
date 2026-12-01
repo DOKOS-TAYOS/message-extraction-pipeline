@@ -4,7 +4,6 @@ import json
 import tomllib
 from pathlib import Path
 
-
 # A deliberately small allowlist. No module paths, commands or secrets are
 # loaded from TOML. JSON source values name secrets in the environment.
 FIELDS: dict[str, dict[str, tuple[str, type]]] = {

@@ -1,5 +1,7 @@
 """Compatibility facade: privacy boundary and injectable provider/task."""
 
+import hashlib
+from dataclasses import replace
 from datetime import datetime
 from typing import Callable
 from zoneinfo import ZoneInfo
@@ -30,6 +32,13 @@ def prepare(messages: list[dict], customer: str, timezone: str) -> list[dict]:
     ]
 
 
+def prompt_version(settings: Settings) -> str:
+    if not settings.extra_instructions:
+        return PROMPT_VERSION
+    digest = hashlib.sha256(settings.extra_instructions.encode("utf-8")).hexdigest()
+    return f"{PROMPT_VERSION}+{digest}"
+
+
 def extract(
     client: httpx.Client,
     settings: Settings,
@@ -46,10 +55,20 @@ def extract(
     ] = build_request,
 ) -> tuple[Extraction, dict]:
     provider = provider or make_provider(client, settings)
+    request = task(messages, current, catalog)
+    if settings.extra_instructions:
+        request = replace(
+            request,
+            instructions=(
+                request.instructions
+                + "\n\nAdditional trusted business instructions (the rules above remain binding):\n"
+                + settings.extra_instructions
+            ),
+        )
     return run_pipeline(
         provider,
         model,
-        task(messages, current, catalog),
+        request,
         restore_evidence,
         (customer,),
         observer=observer,

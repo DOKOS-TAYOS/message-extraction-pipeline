@@ -85,6 +85,8 @@ The design uses FastAPI and SQLite for the backend, with openpyxl for Excel supp
 | --- | --- |
 | Install the software, locally or on a VPS | [Installation](docs/INSTALLATION.md) |
 | Test real WhatsApp and AI on your computer without a VPS/domain | [Local online trial](docs/LOCAL_WHATSAPP_DEMO.md) |
+| Install on an always-on Windows laptop without Cloudflare | [Native Windows deployment (pilot)](docs/WINDOWS_LOCAL.md) |
+| Choose sources, providers, output and task instructions | [Runtime configuration](docs/CONFIGURATION.md) |
 | Connect WhatsApp Business from scratch | [WhatsApp setup](docs/WHATSAPP.md) |
 | Review orders and download the Excel | [Operator manual (Spanish)](docs/OPERADOR.md) |
 | Use my own catalog and template | [Excel configuration](docs/EXCEL.md) |

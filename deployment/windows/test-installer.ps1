@@ -1,0 +1,155 @@
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Installer,
+    [Parameter(Mandatory)][string]$Update,
+    [Parameter(Mandatory)][string]$Fixture,
+    [Parameter(Mandatory)][string]$TestPython
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lifecycle.ps1')
+$receipt = Join-Path $env:ProgramFiles 'MessageExtractionPipeline Setup'
+if ((Test-Path -LiteralPath $state) -or (Test-Path -LiteralPath $install) -or (Test-Path -LiteralPath $receipt)) {
+    throw 'Run this smoke test only on a fresh isolated Windows installation.'
+}
+
+function Invoke-InstallerTest {
+    param([string]$Executable, [string[]]$Arguments)
+    $process = Start-Process -FilePath $Executable -ArgumentList (
+        @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $Arguments
+    ) -WindowStyle Hidden -Wait -PassThru
+    if ($process.ExitCode -ne 0) {
+        $log = Join-Path $receipt 'diagnostics\setup.log'
+        if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | Write-Host }
+        throw "Setup exited with code $($process.ExitCode)."
+    }
+}
+
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'prepare', $Fixture)
+Invoke-InstallerTest $Installer @('/LOG', ('/CONFIGDIR="{0}"' -f $Fixture))
+Wait-DeploymentReady
+$app = Get-ManagedTask $appTask
+$principal = if ($app.Principal.UserId -like 'S-1-*') {
+    $app.Principal.UserId
+} else {
+    ([Security.Principal.NTAccount]$app.Principal.UserId).Translate([Security.Principal.SecurityIdentifier]).Value
+}
+$trigger = $app.Triggers[0]
+if ($principal -ne 'S-1-5-19' -or
+    $app.Principal.LogonType -ne 'ServiceAccount' -or
+    $trigger.CimClass.CimClassName -ne 'MSFT_TaskBootTrigger' -or
+    $app.Settings.RestartCount -ne 3) {
+    throw 'Startup task settings do not match the LocalService boot and recovery policy.'
+}
+if ((Get-ManagedTask $proxyTask) -or (Get-ManagedFirewall)) { throw 'Local installation opened public ingress.' }
+
+$envFile = Join-Path $state '.env'
+$standardSids = @('S-1-1-0', 'S-1-5-11', 'S-1-5-20', 'S-1-5-32-545')
+foreach ($path in @($envFile, (Join-Path $state 'data\orders.sqlite3'))) {
+    $sids = (Get-Acl -LiteralPath $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+        ForEach-Object { $_.IdentityReference.Value }
+    if ($sids | Where-Object { $_ -in $standardSids }) { throw "Unexpected access on $path." }
+}
+Write-Host 'LocalService opened the protected database and responded to readiness.'
+
+$release = $app.Actions[0].WorkingDirectory
+$proxyStorage = Join-Path $state 'proxy'
+New-Item -ItemType Directory -Path $proxyStorage | Out-Null
+Set-InstallAcl $proxyStorage '' 'M'
+$check = Join-Path $release 'check-proxy-acl.ps1'
+@'
+$ErrorActionPreference = 'Stop'
+$state = Join-Path $env:ProgramData 'MessageExtractionPipeline'
+try {
+    Get-Content -LiteralPath (Join-Path $state '.env') | Out-Null
+    exit 2
+} catch [UnauthorizedAccessException] {}
+Set-Content -LiteralPath (Join-Path $state 'proxy\probe.txt') -Value 'ok'
+'@ | Set-Content -LiteralPath $check -Encoding UTF8
+$probeTask = 'MEP-TestProxyPermissions'
+$powershell = Join-Path $PSHOME 'powershell.exe'
+Register-LocalApplicationTask $probeTask $powershell `
+    ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $check) $release 'S-1-5-20'
+try {
+    Start-ScheduledTask -TaskPath '\' -TaskName $probeTask
+    $probeFile = Join-Path $proxyStorage 'probe.txt'
+    $deadline = (Get-Date).AddSeconds(15)
+    while (-not (Test-Path -LiteralPath $probeFile) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not (Test-Path -LiteralPath $probeFile)) { throw 'NetworkService ACL probe failed.' }
+} finally {
+    Unregister-ScheduledTask -TaskPath '\' -TaskName $probeTask -Confirm:$false
+    Remove-Item -LiteralPath $check
+}
+$testProgram = Join-Path $release 'caddy.exe'
+Set-DeploymentFirewall $testProgram 'False'
+try {
+    $rule = Get-ManagedFirewall
+    $ports = $rule | Get-NetFirewallPortFilter
+    if ($rule.Direction -ne 'Inbound' -or $rule.Enabled -ne 'False' -or $ports.Protocol -ne 'TCP' -or
+        (@($ports.LocalPort | Sort-Object) -join ',') -ne '443,80') {
+        throw 'Unexpected Windows Firewall rule scope.'
+    }
+} finally { Set-DeploymentFirewall }
+Write-Host 'NetworkService can write proxy storage but cannot read .env. The disabled test rule is scoped to Caddy and TCP 80/443.'
+
+$sourceFiles = @('.env', 'pipeline.toml', 'data\catalog.xlsx', 'data\template.xlsx', 'config\mapping.json')
+$hashes = @{}
+foreach ($file in $sourceFiles) {
+    $hashes[$file] = (Get-FileHash -LiteralPath (Join-Path $state $file)).Hash
+}
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'insert', $state)
+
+# End only the process that owns the test installation's local socket.
+$listener = @(Get-NetTCPConnection -LocalPort 8000 -State Listen)
+if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1') { throw 'Expected a single loopback listener.' }
+$oldPid = $listener[0].OwningProcess
+Stop-Process -Id $oldPid -Force
+$deadline = (Get-Date).AddSeconds(100)
+do {
+    Start-Sleep -Seconds 2
+    $new = @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)
+} until (($new.Count -eq 1 -and $new[0].OwningProcess -ne $oldPid) -or (Get-Date) -gt $deadline)
+if ($new.Count -ne 1 -or $new[0].OwningProcess -eq $oldPid) { throw 'Task Scheduler did not restart the failed process.' }
+Wait-DeploymentReady
+Write-Host 'Task Scheduler recovered after an unexpected application process exit.'
+
+# Put the machine into the same state as an interruption between stopping the
+# old release and activating the candidate. The next EXE must recover it.
+Save-DeploymentJournal
+Stop-Deployment
+Remove-DeploymentTasks
+Invoke-InstallerTest $Update @('/LOG')
+Wait-DeploymentReady
+$newTask = Get-ManagedTask $appTask
+if ($newTask.Actions[0].Execute -eq $app.Actions[0].Execute -or (Test-Path -LiteralPath $journal)) {
+    throw 'The interrupted update was not recovered and committed.'
+}
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify', $state)
+$operations = Join-Path $state 'data\logs\operations.log'
+if (-not (Select-String -LiteralPath $operations -Pattern 'Application shutdown complete' -Quiet)) {
+    throw 'The application did not complete graceful shutdown.'
+}
+Write-Host 'Installer recovered the interrupted update and preserved the synthetic order.'
+
+$uninstaller = @(Get-ChildItem -LiteralPath $receipt -Filter 'unins*.exe')
+if ($uninstaller.Count -ne 1) { throw 'Expected one registered installer uninstaller.' }
+Invoke-InstallerTest $uninstaller[0].FullName @()
+if ((Get-ManagedTask $appTask) -or (Get-ManagedTask $proxyTask) -or (Get-ManagedFirewall) -or
+    @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue).Count) {
+    throw 'An installed task, firewall rule or listener remains after uninstall.'
+}
+foreach ($slot in $slots) {
+    if (Test-Path -LiteralPath (Join-Path $install $slot)) { throw 'A release remains after uninstall.' }
+}
+foreach ($file in $sourceFiles) {
+    if ((Get-FileHash -LiteralPath (Join-Path $state $file)).Hash -ne $hashes[$file]) {
+        throw "Configuration or catalog changed: $file"
+    }
+}
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify', $state)
+Write-Host 'Uninstall removed the runtime and preserved configuration, catalog, and the synthetic order.'

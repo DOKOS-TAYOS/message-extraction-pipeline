@@ -1,19 +1,27 @@
+#Requires -Version 5.1
 #Requires -RunAsAdministrator
-# Stops future automatic execution and closes the dedicated firewall rule.
-# Intentionally preserves both the installed code and all configuration/data.
 [CmdletBinding(SupportsShouldProcess)]
-param()
+param([switch]$RemoveProgram)
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-foreach ($name in @('MEP-Caddy', 'MEP-Application')) {
-    if ((Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) -and
-        $PSCmdlet.ShouldProcess($name, 'Stop and unregister scheduled task')) {
-        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName $name -Confirm:$false
+. (Join-Path $PSScriptRoot 'lifecycle.ps1')
+if (-not $PSCmdlet.ShouldProcess('Message Extraction Pipeline', 'Stop and unregister tasks and remove the firewall rule')) {
+    return
+}
+if (-not (Test-Path -LiteralPath $install)) { return }
+$lock = Open-DeploymentLock
+try {
+    Stop-Deployment
+    Remove-DeploymentTasks
+    Set-DeploymentFirewall
+    if ($RemoveProgram) {
+        foreach ($slot in $slots) { Remove-ReleaseSlot $slot }
+        Remove-LegacyProgram
     }
+    # Uninstall explicitly abandons any pending deployment instead of re-enabling it.
+    if (Test-Path -LiteralPath $journal) { Remove-Item -LiteralPath $journal }
+} finally {
+    $lock.Dispose()
 }
-if ((Get-NetFirewallRule -Name 'MEP-Caddy-Inbound' -ErrorAction SilentlyContinue) -and
-    $PSCmdlet.ShouldProcess('MEP-Caddy-Inbound', 'Remove firewall rule')) {
-    Remove-NetFirewallRule -Name 'MEP-Caddy-Inbound'
-}
-Write-Host 'No application files, configuration, or orders have been deleted.'
+Write-Host "Configuration and orders are preserved at $state."

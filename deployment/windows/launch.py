@@ -11,6 +11,8 @@ def main() -> None:
     parser.add_argument("mode", choices=["check", "app", "proxy"])
     parser.add_argument("--state-dir", required=True, type=Path)
     parser.add_argument("--public-json", action="append", default=[])
+    parser.add_argument("--proxy-output", type=Path)
+    parser.add_argument("--proxy-storage", type=Path)
     args = parser.parse_args()
     state = args.state_dir.resolve(strict=True)
     # The installed code is administrator-owned; never import from ProgramData.
@@ -33,7 +35,7 @@ def main() -> None:
     if args.mode == "app":
         from scripts.run import main as run
 
-        run([])
+        run([], stop_file=state / "stop.request")
     elif args.mode == "check":
         from app.main import create_app
 
@@ -47,8 +49,10 @@ def main() -> None:
             os.environ.get("DOMAIN", ""),
             8000,
             public_routes(settings, args.public_json),
+            storage=args.proxy_storage.as_posix() if args.proxy_storage else "",
         )
-        with (state / "Caddyfile.local").open("x", encoding="utf-8") as stream:
+        target = args.proxy_output or state / "Caddyfile.local"
+        with target.open("x", encoding="utf-8") as stream:
             stream.write(text)
         print("Public ingress configuration generated.")
 

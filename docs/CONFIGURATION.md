@@ -2,7 +2,9 @@
 
 Existing dotenv-only installations still work. For a native installation, copy
 [the TOML example](../config/pipeline.example.toml) to `pipeline.toml` in the
-application's working directory. Keep passwords, tokens and API keys in the
+application's working directory. For the Windows installer, put it alongside
+`.env` in `%ProgramData%\MessageExtractionPipeline` after setup. See
+[Windows setup and restart instructions](WINDOWS_LOCAL.md). Keep passwords, tokens and API keys in the
 private `.env` file. Do not copy real configuration into Git or an installer.
 
 At startup, process environment values take precedence over dotenv values as
@@ -78,6 +80,9 @@ Run it separately; do not bind llama-server to a public interface:
 ```powershell
 .\llama-server.exe --model C:\models\model.gguf --alias local-orders --host 127.0.0.1 --port 8080
 ```
+
+Keep the window open while serving, or press Ctrl+C to stop the server. Check
+`http://127.0.0.1:8080/health` before sending work to this provider.
 
 ```toml
 [ai]

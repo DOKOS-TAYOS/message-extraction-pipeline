@@ -1,148 +1,189 @@
-# Native Windows deployment (pilot)
+# Native Windows deployment
 
-This is the script-based installation path for an always-on, dedicated Windows
-laptop. It does not need Docker, a VPS or Cloudflare. The application remains
-ordinary Python; all application data and configuration live on the laptop.
-The optional public reverse proxy is Caddy. This installation path must be
-validated on a clean Windows machine before using real customer data.
+Run Message Extraction Pipeline on a dedicated, always-on Windows PC. The
+graphical installer sets up native Python and a local startup task. Your
+configuration and order data stay in a private folder on that PC. Caddy is
+optional and is only needed for inbound webhooks from outside the PC.
 
-## 1. Prepare the machine and configuration
+## 1. Prepare your settings
 
-Use a supported, patched 64-bit Windows installation. Install Python 3.12
-or 3.13 **for all users** from [python.org](https://www.python.org/downloads/windows/).
-Use the full path of the actual installed executable (not a Store alias).
-If public ingress is required, download and verify an official recent
-[Caddy](https://caddyserver.com/docs/install) Windows binary. The installer
-does not fetch unverified binaries or change global execution policy.
-
-Use a clean trusted checkout at the selected version. Prepare a private folder
-outside the checkout with this structure:
+Use a supported, updated x64 Windows PC, an administrator account for setup
+and an internet connection for downloading the pinned Python packages. Create
+a private folder such as `C:\Private\setup` with these files.
 
 ```text
 setup/
   .env
   pipeline.toml         (optional)
   instructions.txt     (optional)
-  config/mapping.json  (optional; default mapping is used otherwise)
+  config/mapping.json  (optional)
   data/catalog.xlsx
   data/template.xlsx   (required for Excel output)
 ```
 
-Start from `.env.example` and `config/pipeline.example.toml`. Read
-[CONFIGURATION.md](CONFIGURATION.md) for what belongs in each file.
-Set `DEMO_MODE=0`, independent strong credentials and the actual source and
-model configuration. Keep automatic approval disabled. Do not use the example
-catalog for real orders. The installer fixes the installed data and mapping
-paths to its private state directory. Use a relative `instructions.txt`
-path for the optional bundled instructions. Protect the original setup
-folder as well: copying it does not erase it.
+Copy [the environment example](../.env.example) to `.env` and
+[the TOML example](../config/pipeline.example.toml) to `pipeline.toml` if you
+want TOML overrides. Windows Explorer may hide extensions, so confirm the names
+are exactly `.env` and `pipeline.toml`.
+[Runtime configuration](CONFIGURATION.md) explains the settings, provider keys
+and outputs. Keep `AUTO_ACCEPT=0` until you have tested your configuration.
+Use `DEMO_MODE=0` for real orders and independent passwords and secrets. Keep
+the original setup folder private after installation.
 
-## 2. DNS and network (only for public inbound webhooks)
+For a local rehearsal with synthetic data, use the
+[local demo](INSTALLATION.md#local-development-or-trial-no-api-calls), reuse
+its sample catalog and template, and set `DEMO_MODE=1` in the rehearsal
+configuration. Leave HTTPS unchecked for a demo.
 
-If all inputs are local JSON adapters, omit Caddy and do not open router ports.
-Otherwise:
+## 2. Run the installer
 
-1. Ask the ISP for a publicly reachable IPv4 address without CG-NAT. Dynamic
-   public IPv4 is sufficient. Reserve a private LAN address for the laptop.
-2. Use a subdomain under the organization's existing DNS domain or register
-   a new domain. Set `DOMAIN` in the private dotenv file to the exact public
-   hostname, e.g. `pedidos.example.com` (no scheme or path).
-3. Point its A record at the public address. For dynamic IPv4, preferably
-   configure the router's built-in DynDNS client. OVHcloud users can create
-   a narrowly scoped [DynHost login](https://docs.ovhcloud.com/es/guides/web-cloud/domains/dns-dynhost)
-   for that single hostname. If the router cannot update DynHost, install a
-   trusted separate updater; do not put DNS credentials in the application.
-   A static public IPv4 does not need an updater. Do not publish an AAAA record
-   unless IPv6 routing and firewall have been deliberately configured.
-4. Forward TCP 80/443 to the laptop. Never forward port 8000, RDP or llama-server.
-   Do not expose the router's administration interface. Check that the ISP
-   does not filter inbound HTTPS.
+1. Open `MessageExtractionPipeline-<version>-x64.exe` from your maintainer
+   and approve the Windows administrator prompt. Verify its SHA-256 against
+   the value supplied with the file.
+2. Select your private setup folder. Leave **Enable Caddy HTTPS** unchecked
+   unless you have prepared the DNS and network requirements below. Existing
+   installations reuse their saved configuration and ingress choices.
+3. Wait for the installer to check that the application responds. Open
+   **Message Extraction Pipeline** in the Start menu or visit
+   <http://127.0.0.1:8000/>. Sign in with the operator credentials from `.env`.
 
-Caddy handles certificate issuance and renewal. The generated configuration
-allows only exact configured public routes: WhatsApp GET/POST at /webhook and
-explicitly selected JSON POST routes. All other paths receive 404. The panel
-and operator API remain reachable only on localhost. No CDN is required.
+The EXE installs the bundled official all-users Python 3.14, or reuses a
+sufficiently recent Python 3.14 at its standard Program Files location.
+The app has its own virtual environment. The scheduled application task
+starts at Windows boot as LocalService and retries an unexpected process
+failure up to three times. Sign-in is only needed to use the local panel.
+It listens on 127.0.0.1:8000. Database, configuration and catalog are at
+`%ProgramData%\MessageExtractionPipeline`. Keep the PC connected to power
+and configure Windows to remain awake when it needs to receive requests.
 
-## 3. Install
+### PowerShell installation for administrators
 
-Open **Windows PowerShell 5.1 as administrator** in the checkout. Use actual
-paths; the following are examples.
+Run Windows PowerShell 5.1 as administrator in a clean, trusted checkout.
+Use an all-users x64 Python 3.12, 3.13 or 3.14 under Program Files. Use an
+[official Caddy binary](https://caddyserver.com/docs/install) verified against
+its publisher's release checksum if you need HTTPS.
 
 ```powershell
 .\deployment\windows\install.ps1 `
-    -PythonExe 'C:\Program Files\Python312\python.exe' `
-    -ConfigDirectory 'C:\Private\setup' `
-    -CaddyExe 'C:\Tools\caddy.exe'
+    -PythonExe 'C:\Program Files\Python314\python.exe' `
+    -ConfigDirectory 'C:\Private\setup'
 ```
 
-Omit `-CaddyExe` for local-only ingestion. Remote JSON bridge endpoints are
-not exposed by default. To expose specific configured bridges, supply
-`-PublicJson @('sales_email')` with Caddy. A separate approval is needed
-for every additional public source.
+Add `-CaddyExe 'C:\Tools\caddy.exe'` for public HTTPS. The optional
+`-PublicJson @('sales_email')` enables only that configured, authenticated JSON
+bridge. Use `-PublicJson @()` to clear the public JSON list and `-DisableCaddy`
+to remove the proxy and its rule on an update. Omitted ingress options retain
+the current choices on an update. A signed local JSON adapter can simply use
+loopback. See [integration contracts](EXTENDING.md).
 
-The script creates a fresh installation under
-`%ProgramFiles%\MessageExtractionPipeline` and private state under
-`%ProgramData%\MessageExtractionPipeline`. It refuses to overwrite an
-existing installation, state directory, task or firewall rule. It creates a
-virtual environment, installs the repository's pinned binary dependencies,
-checks the catalog and export configuration, generates and validates Caddy
-configuration if requested, then registers startup tasks using the limited
-LocalService account. The application binds to 127.0.0.1:8000. Only Caddy's
-TCP 80/443 are permitted by the dedicated inbound firewall rule.
+## 3. Set up HTTPS only for external webhooks
 
-LocalService is a shared Windows identity; this profile assumes a dedicated
-trusted laptop without untrusted services. Administrators manage the config
-and data directories; an ordinary operator uses the local authenticated panel.
-Review the effective ACLs before real data. The installer will not change
-router settings, install a model, or modify global power settings.
+1. Confirm with your ISP that inbound IPv4 is publicly reachable without
+   carrier-grade NAT. Reserve a LAN address for the PC.
+2. Set `DOMAIN` in `.env` to an exact DNS hostname such as
+   `pedidos.example.com`. Point its A record at your public IP. For a dynamic
+   address, use the router's built-in DynDNS client when available. An
+   [OVHcloud DynHost login](https://docs.ovhcloud.com/es/guides/web-cloud/domains/dns-dynhost)
+   can be scoped to one hostname. Publish an AAAA record only after separately
+   configuring and verifying IPv6 access.
+3. On the router, forward TCP 80 and 443 to the PC. Keep port 8000, RDP,
+   router administration and llama-server off the public network. Keep the
+   Windows firewall on. Setup creates a TCP 80/443 inbound rule limited to
+   the installed Caddy executable, and enables it after Caddy is listening.
+4. From another network, verify the certificate and confirm `/`,
+   `/api/v1/orders`, `/ready` and `/status` return 404. Verify WhatsApp
+   with a Meta test account as described in [WHATSAPP.md](WHATSAPP.md).
+   Test explicitly exposed JSON bridges with synthetic signed requests.
 
-## 4. Validate and operate
+Caddy starts as NetworkService, with its own certificate and log directory.
+Its admin API is disabled. The generated Caddyfile forwards WhatsApp GET/POST
+at `/webhook` and POST for explicitly selected JSON sources. HTTPS requests
+for other paths or methods return 404. HTTP is used for automatic HTTPS
+redirection and certificate validation. The panel and operator API stay on
+loopback, SQLite has no network listener, and local AI must bind to loopback.
+Caddy issues and renews certificates when DNS and inbound connectivity are
+in place.
 
-Run `deployment/windows/status.ps1` from an elevated PowerShell. A successful
-registration is not proof of readiness; verify the local endpoint and log in
-at <http://127.0.0.1:8000>. Disable suspension while connected to AC power,
-prefer wired networking and configure Windows updates with an appropriate
-maintenance window. The startup tasks restart on failure a bounded number
-of times; they are not high availability.
+## 4. Operate, update or uninstall
 
-From a different connection (e.g. mobile data), verify the public TLS
-certificate and that `https://pedidos.example.com/` and
-`https://pedidos.example.com/api/v1/orders` return 404. Validate the webhook
-with a Meta test account as described in [WHATSAPP.md](WHATSAPP.md).
-Test a signed JSON bridge if enabled, restart Windows, verify startup without
-interactive login, and complete an approved business pilot. Never use real
-customer data for connectivity diagnostics. Check Caddy diagnostics locally;
-error logs may contain sensitive URLs or request metadata.
+The example uses Windows PowerShell as administrator and the installed copy
+of the maintenance script. For a script-only installation, use the copy under
+`deployment\windows` in the checkout.
 
-Edit `.env`, `pipeline.toml` and optional instructions under ProgramData
-as an administrator, then restart the application task during a maintenance
-window. Changes to exposed sources require a reviewed regeneration of the
-Caddyfile as well; do not automatically publish a new source merely because
-it was configured. Stop public ingress before changing the allowlist. Preserve
-the old Caddyfile, remove it from its active name, run the installed launcher
-with mode `proxy` and the same explicit `--public-json` options, then run
-`caddy validate` before restarting the proxy.
+```powershell
+$status = "$env:ProgramFiles\MessageExtractionPipeline Setup\status.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $status
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $status -Action Stop
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File $status -Action Start
+```
 
-The script `deployment/windows/unregister.ps1` stops and unregisters the
-two named tasks and removes the dedicated firewall rule. It deliberately
-preserves the program and state directories; it is not a data-erasure tool.
-If setup fails after creating directories, inspect them before retrying.
-Never remove a directory containing real orders just to reinstall. Use a
-maintenance window and verified recovery copy before any manual upgrade.
-A tested upgrade/uninstall workflow and graphical installer are not yet
-provided by this pilot script.
+Use `Restart` after editing `.env`, `pipeline.toml` or the task instructions.
+Use setup again if the hostname or public allowlist changes, so setup can
+regenerate and validate the Caddyfile. Use `Stop` before a planned shutdown
+or offline backup. It disables the startup tasks and ingress, then allows the
+application to finish its work. Use `Start` to resume automatic boot startup.
+The wait can be longer for slow models. An unexpected power loss is handled
+by SQLite and the worker's recovery on next startup.
 
-## 5. For maintainers
+Back up the protected state before updating. See the
+[backup and restore guide](OPERATIONS.md#optional-encrypted-database-backups)
+for a consistent SQLite snapshot. To
+update, run the newer EXE, or run `install.ps1` from a newer clean checkout.
+Setup stages a second runtime while the first is running. It switches the
+tasks only after staging and validation, checks readiness, and restores the
+previous task definitions when activation fails. On an interruption, rerun
+setup to recover the previous task definitions before retrying. Setup never
+replaces existing configuration, catalogs or order data. If a configuration
+edit caused the failure, correct it or restore your previous files first.
+Existing pilot installs can use this path. Their first proxy restart under
+the new identity may need to obtain a new TLS certificate.
 
-The generic `deployment/caddy_config.py` renderer takes a DNS name, loopback
-port and an explicit list of exact paths and HTTP methods. It has no order
-dependencies. `deployment/windows/tasks.ps1` registers a startup task from an
-executable, arguments and working directory. The remaining scripts compose
-these utilities with the message pipeline's existing settings and launcher.
-A future installer can package the same native Python application without
-compilation or obfuscation. Do not duplicate its business rules in PowerShell.
+To remove the program, use **Settings → Apps → Installed apps → Message
+Extraction Pipeline → Uninstall**. Script-only installs can use
+`deployment\windows\unregister.ps1 -RemoveProgram` from an elevated shell.
+This stops and removes the app and proxy tasks, removes their firewall rule
+and deletes the installed runtime. Configuration, orders, catalogs and the
+separately installed Python remain. A subsequent setup can use the preserved
+state. Use your backup and retention policy if you also intend to erase data.
 
-Before shipping a GUI installer, validate installation, permissions, reboot,
-updates, failure recovery, proxy route isolation, certificate renewal and
-uninstallation with synthetic data on a clean Windows system. No real API
-calls or business accounts are required for initial local tests.
+### Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| The wizard stops | Open `%ProgramFiles%\MessageExtractionPipeline Setup\diagnostics\setup.log` as administrator. Check internet access to PyPI, the private setup files, and whether port 8000 is free. |
+| The panel fails to start | Run `status.ps1` and check `%ProgramData%\MessageExtractionPipeline\data\logs\operations.log`. Verify settings, catalog and mapping. |
+| The webhook is unreachable | Check DNS, ISP reachability, forwarding, Windows firewall and `%ProgramData%\MessageExtractionPipeline\proxy\caddy.log`. Local readiness does not validate the public certificate. |
+| Local AI does not answer | Start llama-server separately and check its loopback URL and model alias in [CONFIGURATION.md](CONFIGURATION.md). If a verified binary is blocked by Windows app control, ask the PC administrator for an approved binary or policy. |
+
+Keep logs private. LocalService and NetworkService are shared Windows system
+identities. This deployment is intended for a dedicated trusted PC where
+administrators control the installed services.
+
+## 5. Build and verify
+
+From a clean checkout, build with Windows PowerShell:
+
+```powershell
+.\deployment\windows\build-installer.ps1 -Version '0.1.0'
+```
+
+The version labels the EXE. The script packages an allowlist from the Git
+index, independent of local settings and data. It verifies pinned SHA-256
+values for [Python](https://www.python.org/downloads/release/python-31410/),
+[Caddy](https://github.com/caddyserver/caddy/releases/tag/v2.11.9) and
+[Inno Setup](https://jrsoftware.org/inno-setup/downloads), plus Authenticode
+for the Python and Inno installers. Use `-ISCC` to supply a trusted existing
+Inno Setup compiler. The output and its printed hash are for
+`dist\MessageExtractionPipeline-<version>-x64.exe`. Use the applicable
+[Inno Setup license](https://jrsoftware.org/inno-setup/purchase) and your
+code-signing process for commercial distribution.
+
+The Windows installer workflow runs an isolated installation, checks the
+running task and permissions, exercises recovery and removal with synthetic
+orders, and retains the pilot EXE as a short-lived build artifact. Local
+tests can exercise real Caddy and llama-server with `MEP_TEST_CADDY`,
+`MEP_TEST_LLAMA` and `MEP_TEST_GGUF` pointing to verified files. These
+tests use only loopback. Before a production pilot, verify boot before login
+on the target PC and verify certificate issuance and inbound reachability
+using approved DNS and a separate network. Production Meta and cloud AI
+credentials are separate from installer testing.

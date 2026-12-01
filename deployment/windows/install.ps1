@@ -1,174 +1,173 @@
 #Requires -Version 5.1
 #Requires -RunAsAdministrator
-<#
-.SYNOPSIS
-Install the native application on a dedicated Windows laptop.
-.DESCRIPTION
-Run Windows PowerShell as administrator from a clean, trusted checkout.
-Python must be installed for all users. Supply an official Caddy executable
-only when inbound HTTPS is needed. No credentials are passed in arguments.
-This is the script-based installation path, not a compiled GUI installer.
-#>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PythonExe,
-    [Parameter(Mandatory)][string]$ConfigDirectory,
+    [string]$ConfigDirectory,
     [string]$CaddyExe,
-    [string[]]$PublicJson = @()
+    [string]$BundledCaddy,
+    [string[]]$PublicJson,
+    [switch]$DisableCaddy
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'tasks.ps1')
+. (Join-Path $PSScriptRoot 'lifecycle.ps1')
 
-$source = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$config = (Resolve-Path $ConfigDirectory).Path
-$python = (Resolve-Path $PythonExe).Path
-$install = Join-Path $env:ProgramFiles 'MessageExtractionPipeline'
-$state = Join-Path $env:ProgramData 'MessageExtractionPipeline'
-$appTask = 'MEP-Application'
-$proxyTask = 'MEP-Caddy'
-$firewall = 'MEP-Caddy-Inbound'
-$public = -not [string]::IsNullOrWhiteSpace($CaddyExe)
-
-function Invoke-Checked {
-    param([string]$Executable, [string[]]$Arguments)
-    & $Executable @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "Command failed (exit $LASTEXITCODE): $Executable"
-    }
+$source = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
+$python = (Resolve-Path -LiteralPath $PythonExe).ProviderPath
+if (-not $python.StartsWith($env:ProgramFiles + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Select an all-users, administrator-owned Python executable under Program Files.'
 }
-
-function Set-InstallAcl {
-    param([string]$Path, [string]$ServiceAccess = 'RX')
-    # Well-known SIDs are independent of Windows display language.
-    Invoke-Checked 'icacls.exe' @(
-        $Path, '/inheritance:r', '/grant:r',
-        '*S-1-5-18:(OI)(CI)F',
-        '*S-1-5-32-544:(OI)(CI)F',
-        ("*S-1-5-19:(OI)(CI)" + $ServiceAccess)
-    )
+if ($DisableCaddy -and ($CaddyExe -or $PSBoundParameters.ContainsKey('PublicJson'))) {
+    throw 'DisableCaddy cannot be combined with CaddyExe or PublicJson.'
 }
-
-foreach ($path in @($install, $state)) {
-    if (Test-Path -LiteralPath $path) {
-        throw "Existing installation or data directory: $path. Do not overwrite it."
-    }
-}
-foreach ($name in @($appTask, $proxyTask)) {
-    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
-        throw "Existing task: $name. Inspect it before installing."
-    }
-}
-if (Get-NetFirewallRule -Name $firewall -ErrorAction SilentlyContinue) {
-    throw "Existing firewall rule: $firewall. Inspect it before installing."
-}
-foreach ($file in @('.env', 'data\catalog.xlsx')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $config $file) -PathType Leaf)) {
-        throw "Missing configuration file: $file"
-    }
-}
-if (-not $public -and $PublicJson.Count) {
-    throw 'Public JSON ingress requires Caddy.'
-}
-if ($public) {
-    $CaddyExe = (Resolve-Path $CaddyExe).Path
-    Invoke-Checked $CaddyExe @('version')
-}
-Invoke-Checked $python @('-c', 'import sys; assert sys.version_info[:2] in {(3, 12), (3, 13)}')
-
-# Do not put credentials in the administrator-owned program directory.
-New-Item -ItemType Directory -Path $install, $state | Out-Null
-Set-InstallAcl $install
-Set-InstallAcl $state
-foreach ($item in @('app', 'scripts', 'deployment', 'requirements.txt', 'constraints.txt', 'LICENSE')) {
-    Copy-Item -LiteralPath (Join-Path $source $item) -Destination $install -Recurse
-}
-$data = Join-Path $state 'data'
-$mapping = Join-Path $state 'config'
-New-Item -ItemType Directory -Path $data, $mapping | Out-Null
-Set-InstallAcl $data 'M'
-foreach ($file in @('.env', 'pipeline.toml', 'instructions.txt', 'data\catalog.xlsx', 'data\template.xlsx')) {
-    $from = Join-Path $config $file
-    if (Test-Path -LiteralPath $from -PathType Leaf) {
-        Copy-Item -LiteralPath $from -Destination (Join-Path $state $file)
-    }
-}
-$mappingSource = Join-Path $config 'config\mapping.json'
-if (-not (Test-Path -LiteralPath $mappingSource -PathType Leaf)) {
-    $mappingSource = Join-Path $source 'config\mapping.json'
-}
-Copy-Item -LiteralPath $mappingSource -Destination (Join-Path $mapping 'mapping.json')
-
-Invoke-Checked $python @('-m', 'venv', (Join-Path $install '.venv'))
-$venv = Join-Path $install '.venv\Scripts\python.exe'
-Invoke-Checked $venv @(
-    '-m', 'pip', 'install', '--only-binary=:all:',
-    '-r', (Join-Path $install 'requirements.txt'),
-    '-c', (Join-Path $install 'constraints.txt')
-)
-Invoke-Checked $venv @('-m', 'pip', 'check')
-
-$launcher = Join-Path $install 'deployment\windows\launch.py'
-Invoke-Checked $venv @('-I', $launcher, 'check', '--state-dir', $state)
-if ($public) {
-    $caddy = Join-Path $install 'caddy.exe'
-    Copy-Item -LiteralPath $CaddyExe -Destination $caddy
-    $proxyArgs = @('-I', $launcher, 'proxy', '--state-dir', $state)
-    foreach ($name in $PublicJson) {
-        $proxyArgs += @('--public-json', $name)
-    }
-    Invoke-Checked $venv $proxyArgs
-    $caddyfile = Join-Path $state 'Caddyfile.local'
-    Invoke-Checked $caddy @('validate', '--config', $caddyfile, '--adapter', 'caddyfile')
-}
-
-# Register tasks only after local validation. The app binds to loopback.
-$registered = @()
-$ruleCreated = $false
+$lock = Open-DeploymentLock
 try {
-    $appOptions = @{
-        Name = $appTask
-        Executable = $venv
-        Arguments = ('-I "{0}" app --state-dir "{1}"' -f $launcher, $state)
-        WorkingDirectory = $install
+    Set-InstallAcl $install 'RX' 'RX'
+    $legacy = Test-Path -LiteralPath (Join-Path $install 'deployment\windows\launch.py') -PathType Leaf
+    if (Test-Path -LiteralPath $state) { Initialize-PrivateState }
+    if ((Test-Path -LiteralPath $state) -and -not (Test-Path -LiteralPath $marker) -and -not $legacy) {
+        if (@(Get-ChildItem -LiteralPath $state -Force).Count) {
+            throw 'An unrecognized state directory exists. Inspect it before installing.'
+        }
     }
-    Register-LocalApplicationTask @appOptions
-    $registered += $appTask
+    Restore-Deployment
+    $oldApp = Get-ManagedTask $appTask
+    $oldProxy = Get-ManagedTask $proxyTask
+    $null = Get-ManagedFirewall
+    $data = Join-Path $state 'data'
+    $mapping = Join-Path $state 'config'
+    $seedFiles = @('.env', 'pipeline.toml', 'instructions.txt', 'data\catalog.xlsx', 'data\template.xlsx', 'config\mapping.json')
+    if (-not (Test-Path -LiteralPath $marker)) {
+        if (-not $legacy) {
+            if (-not $ConfigDirectory) { throw 'Select the private setup folder with .env and data\catalog.xlsx.' }
+            foreach ($file in @('.env', 'data\catalog.xlsx')) {
+                if (-not (Test-Path -LiteralPath (Join-Path $ConfigDirectory $file) -PathType Leaf)) {
+                    throw "Missing configuration file: $file"
+                }
+            }
+        }
+        Initialize-PrivateState
+        Set-InstallAcl $state 'RX'
+        New-Item -ItemType File -Path $marker | Out-Null
+    }
+    foreach ($directory in @($data, $mapping)) {
+        Assert-RealDirectory $directory
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    }
+    Set-InstallAcl $data 'M'
+    if ($ConfigDirectory -and -not $oldApp) {
+        foreach ($file in $seedFiles) {
+            $from = Join-Path $ConfigDirectory $file
+            $to = Join-Path $state $file
+            if ((Test-Path -LiteralPath $from -PathType Leaf) -and -not (Test-Path -LiteralPath $to)) {
+                Copy-Item -LiteralPath $from -Destination "$to.seed" -Force
+                Move-Item -LiteralPath "$to.seed" -Destination $to
+            }
+        }
+    }
+    $defaultMapping = Join-Path $mapping 'mapping.json'
+    if (-not (Test-Path -LiteralPath $defaultMapping)) {
+        Copy-Item -LiteralPath (Join-Path $source 'config\mapping.json') -Destination "$defaultMapping.seed" -Force
+        Move-Item -LiteralPath "$defaultMapping.seed" -Destination $defaultMapping
+    }
+
+    $public = -not $DisableCaddy -and ($CaddyExe -or $oldProxy)
+    if (-not $public -and $PublicJson) { throw 'Public JSON ingress requires Caddy.' }
+    if ($public -and $oldProxy) {
+        $oldCaddy = $oldProxy.Actions[0].Execute
+        if (-not $CaddyExe) {
+            $CaddyExe = if ($BundledCaddy) { $BundledCaddy } else { $oldCaddy }
+        }
+        if (-not $PSBoundParameters.ContainsKey('PublicJson')) {
+            $saved = Join-Path (Split-Path -Parent $oldCaddy) 'public-json.txt'
+            if (Test-Path -LiteralPath $saved) {
+                $PublicJson = @(Get-Content -LiteralPath $saved)
+            } else {
+                # Recover the explicit JSON list from the pilot's generated config.
+                $legacyConfig = Join-Path $state 'Caddyfile.local'
+                $PublicJson = @(Get-Content -LiteralPath $legacyConfig | ForEach-Object {
+                    if ($_ -cmatch '^\s+path /ingest/([a-z0-9_-]+)\s*$') { $Matches[1] }
+                })
+            }
+        }
+    }
+
+    # The running release keeps its absolute venv path throughout staging and rollback.
+    $slot = 'release-a'
+    $release = Join-Path $install $slot
+    if ($oldApp -and $oldApp.Actions[0].Execute -eq (Join-Path $release '.venv\Scripts\python.exe')) {
+        $slot = 'release-b'
+        $release = Join-Path $install $slot
+    }
+    if ($oldProxy -and $oldProxy.Actions[0].Execute -eq (Join-Path $release 'caddy.exe')) {
+        throw 'Active tasks refer to inconsistent releases. Inspect them before updating.'
+    }
+    Invoke-Checked $python @('-I', '-c', 'import sys; assert sys.version_info[:2] in {(3,12),(3,13),(3,14)} and sys.maxsize > 2**32')
+    Remove-ReleaseSlot $slot
+    New-Item -ItemType Directory -Path $release | Out-Null
+    foreach ($item in @('app', 'scripts', 'deployment', 'requirements.txt', 'constraints.txt', 'LICENSE')) {
+        Copy-Item -LiteralPath (Join-Path $source $item) -Destination $release -Recurse
+    }
+    Invoke-Checked $python @('-I', '-m', 'venv', (Join-Path $release '.venv'))
+    $venv = Join-Path $release '.venv\Scripts\python.exe'
+    $previousPipConfig = $env:PIP_CONFIG_FILE
+    try {
+        $env:PIP_CONFIG_FILE = 'nul'
+        Invoke-Checked $venv @(
+            '-I', '-m', 'pip', '--isolated', 'install', '--disable-pip-version-check', '--no-input',
+            '--index-url', 'https://pypi.org/simple', '--only-binary=:all:',
+            '-r', (Join-Path $release 'requirements.txt'), '-c', (Join-Path $release 'constraints.txt')
+        )
+    } finally {
+        $env:PIP_CONFIG_FILE = $previousPipConfig
+    }
+    Invoke-Checked $venv @('-I', '-m', 'pip', 'check')
+    $launcher = Join-Path $release 'deployment\windows\launch.py'
+
     if ($public) {
-        $proxyOptions = @{
-            Name = $proxyTask
-            Executable = $caddy
-            Arguments = ('run --config "{0}" --adapter caddyfile' -f $caddyfile)
-            WorkingDirectory = $state
+        $storage = Join-Path $state 'proxy'
+        Assert-RealDirectory $storage
+        New-Item -ItemType Directory -Path $storage -Force | Out-Null
+        Set-InstallAcl $storage '' 'M'
+        $caddy = Join-Path $release 'caddy.exe'
+        Copy-Item -LiteralPath $CaddyExe -Destination $caddy
+        $caddyfile = Join-Path $release 'Caddyfile.local'
+        $proxyArgs = @('-I', $launcher, 'proxy', '--state-dir', $state,
+            '--proxy-output', $caddyfile, '--proxy-storage', $storage)
+        foreach ($name in $PublicJson) { $proxyArgs += @('--public-json', $name) }
+        [IO.File]::WriteAllLines((Join-Path $release 'public-json.txt'), [string[]]@($PublicJson | Where-Object { $_ }))
+        Invoke-Checked $venv $proxyArgs
+        Invoke-Checked $caddy @('validate', '--config', $caddyfile, '--adapter', 'caddyfile')
+    }
+
+    Save-DeploymentJournal
+    try {
+        Stop-Deployment
+        Remove-DeploymentTasks
+        if (@(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue).Count) {
+            throw 'Port 8000 is already in use. Close the other local application before retrying.'
         }
-        Register-LocalApplicationTask @proxyOptions
-        $registered += $proxyTask
-        $ruleOptions = @{
-            Name = $firewall
-            DisplayName = 'MEP HTTPS ingress'
-            Direction = 'Inbound'
-            Action = 'Allow'
-            Protocol = 'TCP'
-            LocalPort = @(80, 443)
-            Program = $caddy
-            Profile = 'Any'
+        Set-DeploymentFirewall
+        Register-LocalApplicationTask $appTask $venv ('-I "{0}" app --state-dir "{1}"' -f $launcher, $state) $release
+        Start-ScheduledTask -TaskPath '\' -TaskName $appTask
+        Wait-DeploymentReady
+        if ($public) {
+            Register-LocalApplicationTask $proxyTask $caddy `
+                ('run --config "{0}" --adapter caddyfile' -f $caddyfile) $release 'S-1-5-20'
+            Set-DeploymentFirewall $caddy 'False'
+            Start-ScheduledTask -TaskPath '\' -TaskName $proxyTask
+            Wait-DeploymentReady -Proxy
+            Enable-NetFirewallRule -Name $firewall | Out-Null
         }
-        New-NetFirewallRule @ruleOptions | Out-Null
-        $ruleCreated = $true
+        Remove-Item -LiteralPath $journal
+    } catch {
+        $failure = $_
+        Restore-Deployment
+        throw $failure
     }
-    foreach ($name in $registered) {
-        Start-ScheduledTask -TaskName $name
-    }
-} catch {
-    foreach ($name in $registered) {
-        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
-    }
-    if ($ruleCreated) {
-        Remove-NetFirewallRule -Name $firewall -ErrorAction SilentlyContinue
-    }
-    throw
+    Write-Host 'The application is ready at http://127.0.0.1:8000.'
+} finally {
+    $lock.Dispose()
 }
-Write-Host 'Tasks registered. Open http://127.0.0.1:8000 after checking readiness.'
-Write-Host 'Configuration and orders remain in ProgramData. Router/DNS setup is separate.'

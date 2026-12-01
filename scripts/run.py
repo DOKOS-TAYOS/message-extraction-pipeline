@@ -2,7 +2,9 @@
 
 import argparse
 import os
+import threading
 from copy import deepcopy
+from pathlib import Path
 
 import uvicorn
 from uvicorn.config import LOGGING_CONFIG
@@ -11,7 +13,7 @@ from app.security import private_file
 from app.settings import Settings
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None, *, stop_file: Path | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
@@ -33,14 +35,35 @@ def main(argv: list[str] | None = None) -> None:
         "formatter": "default",
     }
     config["loggers"]["uvicorn.error"]["handlers"] = ["operations"]
-    uvicorn.run(
-        "app.main:create_app",
-        factory=True,
-        host="127.0.0.1",
-        port=args.port,
-        access_log=False,
-        log_config=config,
+    server = uvicorn.Server(
+        uvicorn.Config(
+            "app.main:create_app",
+            factory=True,
+            host="127.0.0.1",
+            port=args.port,
+            access_log=False,
+            log_config=config,
+            timeout_graceful_shutdown=15 if stop_file else None,
+        )
     )
+    finished = threading.Event()
+
+    def watch_shutdown() -> None:
+        while not finished.wait(0.25):
+            if stop_file is not None and stop_file.exists():
+                server.should_exit = True
+                return
+
+    if stop_file is not None:
+        if stop_file.exists():
+            return
+        threading.Thread(target=watch_shutdown, daemon=True).start()
+    try:
+        server.run()
+    finally:
+        finished.set()
+    if not server.started and (stop_file is None or not stop_file.exists()):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

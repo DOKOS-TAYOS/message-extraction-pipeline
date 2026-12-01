@@ -1,0 +1,73 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-installer.yml'
+      - 'deployment/**'
+      - 'app/**'
+      - 'config/mapping.json'
+      - 'scripts/**'
+      - 'requirements*.txt'
+      - 'constraints.txt'
+      - 'tests/windows_install_fixture.py'
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Build both installer versions
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\deployment\windows\build-installer.ps1
+          $compiler = Join-Path $env:LOCALAPPDATA 'Programs\MEP Build Tools\Inno Setup 6\ISCC.exe'
+          .\deployment\windows\build-installer.ps1 -Version '0.1.1' -ISCC $compiler
+      - name: Install, recover, update and remove synthetic deployment
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m venv .venv
+          if ($LASTEXITCODE) { throw 'Could not create fixture environment.' }
+          $python = (Resolve-Path .venv\Scripts\python.exe).Path
+          & $python -m pip install -r requirements-dev.txt -c constraints.txt
+          if ($LASTEXITCODE) { throw 'Could not install fixture dependencies.' }
+          .\deployment\windows\test-installer.ps1 `
+            -Installer (Resolve-Path dist\MessageExtractionPipeline-0.1.0-x64.exe).Path `
+            -Update (Resolve-Path dist\MessageExtractionPipeline-0.1.1-x64.exe).Path `
+            -Fixture (Join-Path $env:RUNNER_TEMP 'private synthetic setup') -TestPython $python
+      - name: Test real llama-server with a 1.19 MB synthetic fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = Join-Path $env:RUNNER_TEMP 'llama.zip'
+          $binaryDir = Join-Path $env:RUNNER_TEMP 'llama'
+          $env:MEP_TEST_GGUF = Join-Path $env:RUNNER_TEMP 'stories260K.gguf'
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest 'https://github.com/ggml-org/llama.cpp/releases/download/b12900/llama-b12900-bin-win-cpu-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne 'a42bf47b04636cc41a7bde6f3c8da2ce42435d8d8f5403123dc172aaf64316cc') {
+            throw 'Unexpected llama.cpp hash.'
+          }
+          Invoke-WebRequest 'https://huggingface.co/ggml-org/models-moved/resolve/688f41ddf8f3622d08c6954a061ff12999b6c8d8/tinyllamas/stories260K.gguf' -OutFile $env:MEP_TEST_GGUF
+          if ((Get-FileHash $env:MEP_TEST_GGUF).Hash -ne '047bf46455a544931cff6fef14d7910154c56afbc23ab1c5e56a72e69912c04b') {
+            throw 'Unexpected test model hash.'
+          }
+          Expand-Archive $archive $binaryDir
+          $env:MEP_TEST_LLAMA = Join-Path $binaryDir 'llama-server.exe'
+          .\.venv\Scripts\python.exe -m pytest -q tests/test_live_loopback.py -k llama
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer-pilot
+          path: dist/MessageExtractionPipeline-0.1.0-x64.exe
+          if-no-files-found: error
+          retention-days: 7

@@ -11,10 +11,10 @@ from app.security import private_file
 from app.settings import Settings
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if os.name == "posix":
         os.umask(0o077)
     settings = Settings.from_env()

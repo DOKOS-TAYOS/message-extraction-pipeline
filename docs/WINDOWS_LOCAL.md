@@ -5,6 +5,13 @@ graphical installer sets up native Python and a local startup task. Your
 configuration and order data stay in a private folder on that PC. Caddy is
 optional and is only needed for inbound webhooks from outside the PC.
 
+**Pilot status:** the EXE has passed isolated Windows CI, but is not signed
+with Authenticode. Before installation, confirm that your PC's application
+control policy allows the installer and its components. A signature is not
+currently part of the build. If the administrator requires one, postpone
+installation until an approved build is available. Do not disable or bypass
+security controls.
+
 ## 1. Prepare your settings
 
 Use a supported, updated x64 Windows PC, an administrator account for setup
@@ -37,9 +44,10 @@ configuration. Leave HTTPS unchecked for a demo.
 
 ## 2. Run the installer
 
+Obtain the pilot EXE from a successful [Windows installer workflow run](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/workflows/windows-installer.yml) for the desired commit, or ask the maintainer to build it using section 5. CI artifacts expire; they are not permanent releases. Verify the SHA-256 against a checksum supplied through a trusted channel before running the file. A checksum confirms file integrity, not publisher identity or policy approval.
+
 1. Open `MessageExtractionPipeline-<version>-x64.exe` from your maintainer
-   and approve the Windows administrator prompt. Verify its SHA-256 against
-   the value supplied with the file.
+   and approve the Windows administrator prompt if permitted by your PC's policy.
 2. Select your private setup folder. Leave **Enable Caddy HTTPS** unchecked
    unless you have prepared the DNS and network requirements below. Existing
    installations reuse their saved configuration and ingress choices.
@@ -149,6 +157,7 @@ state. Use your backup and retention policy if you also intend to erase data.
 
 | Symptom | Check |
 | --- | --- |
+| Windows blocks the EXE before the wizard opens | Ask the administrator to inspect Code Integrity events (for example 3077 or 3033). An unsigned installer may be disallowed. No installation has taken place if execution was blocked at launch. Do not bypass the policy; obtain an approved build or use an authorized test environment. |
 | The wizard stops | Open `%ProgramFiles%\MessageExtractionPipeline Setup\diagnostics\setup.log` as administrator. Check internet access to PyPI, the private setup files, and whether port 8000 is free. |
 | The panel fails to start | Run `status.ps1` and check `%ProgramData%\MessageExtractionPipeline\data\logs\operations.log`. Verify settings, catalog and mapping. |
 | The webhook is unreachable | Check DNS, ISP reachability, forwarding, Windows firewall and `%ProgramData%\MessageExtractionPipeline\proxy\caddy.log`. Local readiness does not validate the public certificate. |
@@ -179,10 +188,11 @@ code-signing process for commercial distribution.
 
 The Windows installer workflow runs an isolated installation, checks the
 running task and permissions, exercises recovery and removal with synthetic
-orders, and retains the pilot EXE as a short-lived build artifact. Local
+orders, including rejection of invalid staged configuration without stopping
+the active release, and retains the pilot EXE as a short-lived build artifact. Local
 tests can exercise real Caddy and llama-server with `MEP_TEST_CADDY`,
 `MEP_TEST_LLAMA` and `MEP_TEST_GGUF` pointing to verified files. These
 tests use only loopback. Before a production pilot, verify boot before login
 on the target PC and verify certificate issuance and inbound reachability
 using approved DNS and a separate network. Production Meta and cloud AI
-credentials are separate from installer testing.
+credentials are separate from installer testing. See the [verification record](VERIFICATION.md#native-windows-pilot-verification) and the [acceptance checklist](INSTALLATION.md#before-switching-to-real-messages).

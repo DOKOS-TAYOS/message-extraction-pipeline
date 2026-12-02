@@ -2,7 +2,7 @@
 
 Extract structured data from incoming messages with a modular, privacy-aware AI pipeline. Local pseudonymization and deterministic validation surround the model call. The included order workflow accepts WhatsApp messages or signed JSON and exports reviewed orders as Excel or JSON.
 
-**Status:** pilot software. The application has automated tests and a successful maintainer-reported synthetic live WhatsApp/AI trial. The real business catalog, Excel template, business account, representative model accuracy and production deployment still need validation. Human approval is enabled by default.
+**Status:** functional pilot, not a production-certified release. The native Windows installer and its update/recovery/removal paths passed isolated Windows CI. The installer is unsigned and may be blocked by Windows application-control policies. A synthetic live WhatsApp/AI trial was reported successful. Before using real orders, complete the [deployment acceptance checklist](docs/INSTALLATION.md#before-switching-to-real-messages). Human approval is enabled by default.
 
 ## What it does
 
@@ -77,7 +77,7 @@ Messages are stored before the webhook is acknowledged. One worker groups them (
 
 Sensitive identifiers such as DNI, CIF, IBAN and email are replaced locally with opaque tokens. The mapping never reaches the provider. Pattern-based masking does **not** guarantee removal of all personal information.
 
-The design uses FastAPI and SQLite for the backend, with openpyxl for Excel support. The included HTML panel is a reference frontend; independent clients can use the authenticated operator API, including a separately hosted ChatGPT Site. Business rules and persistence remain in Python. Docker Compose runs the application and Caddy (HTTPS) on a single VPS. No GPU, Redis, agents, frontend build or separate database service is required. Run only one application worker against each database.
+The design uses FastAPI and SQLite for the backend, with openpyxl for Excel support. The included HTML panel is a reference frontend; independent clients can use the authenticated operator API, including a separately hosted ChatGPT Site. Business rules and persistence remain in Python. Choose native Windows on a dedicated always-on PC, or Docker Compose with Caddy (HTTPS) on a VPS. No GPU, Redis, agents, frontend build or separate database service is required. Run only one application worker against each database.
 
 ## Which guide should I read?
 
@@ -99,7 +99,7 @@ The design uses FastAPI and SQLite for the backend, with openpyxl for Excel supp
 | Understand data protection and production requirements | [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md) |
 | Check tests and licenses | [Verification](docs/VERIFICATION.md) · [Dependencies](docs/DEPENDENCIES.md) |
 
-Recommended order for a new installation: offline demo → local WhatsApp test number → synthetic benchmark → real Excel mapping and approved business evaluation → VPS installation → supervised pilot. Do not migrate the business's existing number before verifying its onboarding/coexistence options.
+Recommended order: run the free offline demo; choose the Windows or VPS deployment; configure a test source, catalog and output; evaluate the chosen model; then complete the supervised pilot. For external webhooks, native Windows requires a reachable public IP and DNS, not Cloudflare. Local JSON-only ingestion needs neither public DNS nor Caddy. Do not migrate the business's existing WhatsApp number before checking onboarding/coexistence options.
 
 ## Where to change the code
 
@@ -114,7 +114,9 @@ Recommended order for a new installation: offline demo → local WhatsApp test n
 | Deterministic order rules and review thresholds | `app/domain.py`, `app/order_safety.py` |
 | Queue, retries and order storage | `app/worker.py`, `app/store.py` |
 | Output formats and Excel mapping | `app/outputs.py`, `app/excel.py`, `config/mapping.json` |
-| Environment and configuration | `app/settings.py`, `.env.example` |
+| Environment and configuration | `app/settings.py`, `app/pipeline_config.py`, `.env.example`, `config/pipeline.example.toml` |
+| Native installer and task lifecycle | `deployment/windows/`, `deployment/caddy_config.py`, `scripts/local_proxy.py` |
+| Container deployment | `compose.yaml`, `Dockerfile`, `Dockerfile.caddy`, `Caddyfile` |
 | Demo, evaluation and backups | `scripts/` |
 | Regression tests | `tests/` |
 
@@ -130,7 +132,7 @@ The generic inference pipeline is reusable for other tasks. The order database, 
 
 ## Costs and privacy
 
-The default model is `gpt-6-luna`; use an API model ID available to your project. The optional fallback is disabled by default. Requests contain the current batch, current order and up to 25 catalog candidates, not the complete workbook or history. The panel shows recorded token usage, not the provider's final bill. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and the privacy guide before using real data.
+The default model is `gpt-6-luna`; use an API model ID available to your project. The optional fallback is disabled by default. Requests contain the current batch, current order and up to 25 catalog candidates, not the complete workbook or history. The panel shows recorded token usage, not the provider's final bill. Choose a supported cloud provider or a separately running local llama-server; see [runtime configuration](docs/CONFIGURATION.md). Costs depend on the provider, hosting and actual usage. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and the privacy guide before using real data.
 
 ## License and contributions
 

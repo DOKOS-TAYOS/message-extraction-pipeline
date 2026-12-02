@@ -1,11 +1,17 @@
-# Public launch preparation
+# Publication and distribution checklist
 
-Keep Message Extraction Pipeline private until the maintainer explicitly
-approves publication. The planned release contains MIT-licensed source code
-and documentation. Wheels, executables and container images require their
-own redistribution review.
+The repository is publicly accessible as of 2026-12-02. Public source access
+is distinct from a production deployment or approval to redistribute a binary.
+The original application uses the MIT license. Wheels, executables and container
+images require their own redistribution review. The current Windows build is an
+unsigned pilot artifact, not a signed commercial release.
 
-## Clean repository verification
+The original pre-publication audit is retained below as historical evidence.
+Its author-metadata finding has not been reverified or remediated in the
+current documentation update. Do not interpret historical private-repository
+settings as current settings.
+
+## Original pre-publication verification (historical)
 
 The initial commit contains an export of the verified source and updated
 release documentation. It starts a new Git history using the maintainer's
@@ -38,7 +44,7 @@ Final pre-publication checklist:
 - [ ] After publication, verify anonymous clone access and enable the safeguards below as supported by the repository plan.
 [GitHub visibility consequences](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility).
 
-## Private-repository audit update (2026-11-29)
+## Private-repository audit update (2026-11-29, historical)
 
 - Local `main` and `origin/main` matched at
   `cea6ce917510f0a0eafc2f1f2a4345dff406d510` before this documentation update.
@@ -126,7 +132,9 @@ The version-update configuration covers pip, Docker and GitHub Actions.
 Keep Actions workflow permissions read-only, restrict external contributor
 workflows and keep production credentials out of CI.
 
-The current private plan restricts the controls below. Apply them when the repository becomes eligible, following separate publication approval.
+The historical private plan restricted some controls below. Check the actual
+repository settings and eligibility before applying them. Do not assume the
+settings listed in the historical audit are still current.
 
 1. In **Settings → Advanced Security**, enable secret scanning and push
    protection. Under **CodeQL analysis**, select **Set up → Default**,

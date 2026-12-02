@@ -1,6 +1,6 @@
 # Runtime configuration
 
-Existing dotenv-only installations still work. For a native installation, copy
+Existing dotenv-only installations still work. You do not need to rebuild the application to change a source, model or output. Keep `.env` for secrets and deployment settings, `pipeline.toml` for optional non-secret pipeline choices, and `instructions.txt` for optional business-specific instructions. The pipeline does not require all three files. For a native installation, copy
 [the TOML example](../config/pipeline.example.toml) to `pipeline.toml` in the
 application's working directory. For the Windows installer, put it alongside
 `.env` in `%ProgramData%\MessageExtractionPipeline` after setup. See
@@ -14,7 +14,7 @@ legacy values. `MEP_ENV_FILE` and `MEP_PIPELINE_FILE` select alternative files;
 an explicitly named missing file is an error. Paths in the configuration are
 relative to the application's working directory unless absolute. Unknown TOML
 fields and invalid types fail startup instead of being silently ignored.
-Restart the application after changes. There is no live module loading.
+Restart the application after changes. There is no live module loading. If using the full TOML example, fill in the input tables and model before starting; empty values in the example override existing matching `.env` settings. For Docker, use the existing `.env` settings unless you explicitly mount the TOML and instruction files into the container and configure their paths.
 
 ## Inputs and outputs
 
@@ -133,6 +133,6 @@ business rules.
 
 ## Verification
 
-Run the test suite with mocked providers; real model/account compatibility
+The test suite includes mocked cloud providers and the native Windows workflow exercises a real llama-server with a small synthetic fixture. Real model/account compatibility
 and latency still need a synthetic live test and an approved business
 evaluation before deployment. Keep `AUTO_ACCEPT=0` initially.

@@ -83,3 +83,39 @@ labels. Run `python -m pytest -q` and the repository's Ruff checks on the
 updated checkout. The historical test counts above describe their original snapshots, not the current suite. Current results are available in [GitHub Actions](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions); check the exact commit before publication. The expanded demo catalog and conditional review drafts have regression coverage; this does not establish live model accuracy. The reproducible 360-case generator needs no paid API; run
 the separately authorized evaluator for model accuracy and cost results.
 See [EVALUATION.md](EVALUATION.md) and [SECURITY.md](SECURITY.md).
+
+
+## Native Windows pilot verification
+
+The Windows installer and modular configuration were integrated in PRs
+[#13](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/pull/13) and
+[#14](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/pull/14).
+The validated PR #14 head was `319a9aecff4e1d9bd33f2a2883c11abc2b3881b8`;
+its squash merge was `6e9c42dfc264621cba6ce63de9586e205ef5b0c5`.
+
+On 2026-12-01, the following CI runs passed for the PR head:
+
+| Check | Evidence |
+| --- | --- |
+| Python 3.12/3.13 on Windows and Ubuntu, Ruff and secret scanning | [Tests](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/46709332557) |
+| Resolved dependencies and container images | [Security audit](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/46709332489) |
+| Native installer, isolated Windows setup, task permissions, recovery, update and removal, real local llama-server | [Windows installer](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/46709332542) |
+
+The installer rejected an invalid staged mapping without interrupting the
+running release, recovered an interrupted update, and preserved the synthetic
+order and configuration through removal. The audit confirmed updated Alpine
+OpenSSL packages in the derived Caddy image, retaining the reviewed Caddy
+binary. Two previously documented Go findings remain (see [SECURITY.md](SECURITY.md)).
+The Windows installer is unsigned; the separate Windows Caddy binary was not
+independently rescanned in this review. A maintainer-reported acceptance attempt
+on a different Windows PC was blocked before installation by Code Integrity
+(application-control events 3077 and 3033). No protection was relaxed. This
+is not a successful acceptance test of that PC. Cloud-provider adapters have
+mock coverage, not comprehensive live validation. The local llama-server
+fixture verifies protocol compatibility, not business-model accuracy.
+
+No signing service is configured, and no commercial binary release is implied
+by the CI artifact. Check the [installation acceptance checklist](INSTALLATION.md#before-switching-to-real-messages)
+on the actual target PC or VPS before processing real orders. Post-merge CI
+must be checked separately when available; the links above document the
+validated PR head, not a fresh run on the merge commit.

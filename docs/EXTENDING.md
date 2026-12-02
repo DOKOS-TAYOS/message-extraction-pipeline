@@ -8,9 +8,10 @@ configuration and does not contain any order-specific business logic.
 
 ## Choose the change you want to make
 
-- Change a model, add numbers under the same Meta app, enable a JSON bridge or switch between Excel and JSON: edit `.env`.
-- Add a different AI protocol, input format or output format: implement a small adapter.
-- Change how the AI interprets orders: edit the task and validate the resulting schema.
+- Change a model, add numbers under the same Meta app, enable a JSON bridge or switch between Excel and JSON: edit `pipeline.toml` or the corresponding legacy `.env` settings, then restart.
+- Connect a different messaging service or downstream system: prefer an external adapter using the existing authenticated JSON contracts.
+- Add an unsupported AI protocol: implement a small provider adapter.
+- Add business-specific instructions: configure an optional instructions file. Change the typed task and validator only when the existing schema or deterministic rules are insufficient.
 - Change the application’s purpose entirely: reuse the generic inference pipeline, but implement the new domain storage and UI.
 
 Do not introduce a second worker, a dynamic plugin system or a new service just to add an adapter.
@@ -79,6 +80,8 @@ The bridge should advance its provider cursor only after a successful response. 
 
 ## Change model/provider
 
+OpenAI Responses, compatible Chat Completions, Anthropic Messages and loopback llama-server are already implemented. Use [runtime configuration](CONFIGURATION.md#ai-provider) for the supported settings before writing a new adapter.
+
 For OpenAI, `OPENAI_MODEL` (or overriding `AI_MODEL`) selects the model. `OPENAI_FALLBACK_MODEL` uses the same selected provider and is disabled by default. For a compatible HTTPS Chat Completions endpoint:
 
 ```dotenv
@@ -89,7 +92,7 @@ AI_MODEL=provider-model-id
 OPENAI_FALLBACK_MODEL=
 ```
 
-The second adapter requires `max_completion_tokens` and strict JSON Schema response support; do not assume all OpenAI-compatible endpoints implement them. This protocol was tested with a mock, not a live alternative provider. Verify privacy/retention terms, schema compatibility, latency, cost and model accuracy before use. For a different API implement `Provider.generate()` in a small module and pass its instance to `create_app(provider=...)`; its response is validated again by the pipeline. Send only the protected request instructions/data and the static schema/name to the chosen provider; never raw messages or mappings. The provider authorization secret goes only to its configured HTTPS endpoint. Schema metadata and task names must not contain personal data. Providers must not log bodies or perform hidden tool calls.
+The second adapter requires `max_completion_tokens` and strict JSON Schema response support; do not assume all OpenAI-compatible endpoints implement them. This protocol was tested with a mock, not a live alternative provider. Verify privacy/retention terms, schema compatibility, latency, cost and model accuracy before use. For a different API implement `Provider.generate()` in a small module and pass its instance to `create_app(provider=...)`; its response is validated again by the pipeline. Send only the protected request instructions/data and the static schema/name to the chosen provider; never raw messages or mappings. The provider authorization secret goes only to the selected provider endpoint (HTTPS for cloud providers, explicit loopback HTTP for llama-server). Schema metadata and task names must not contain personal data. Providers must not log bodies or perform hidden tool calls.
 
 ## Change task, validation or objective
 
@@ -133,4 +136,4 @@ entry points and contracts. Use `.env` and `pipeline.toml` for settings and
 external JSON adapters for other systems. Package reviewed changes to typed
 tasks or validators as a new runtime build.
 
-Existing order databases and Excel mappings continue to work without schema migration. Back up before upgrading. A newly namespaced source must not replace the legacy phone configuration without an explicit migration of identities. Keep `AUTO_ACCEPT=0` until validating the new provider, sources and task with approved examples. Existing tests plus `tests/test_extensions.py` verify the privacy boundary, alternate schema/provider, multiple simultaneous sources, duplicate isolation, and output rendering with mock services. No live email/Meta/AI service or ERP is exercised by these tests.
+Existing order databases and Excel mappings continue to work without schema migration. Back up before upgrading. A newly namespaced source must not replace the legacy phone configuration without an explicit migration of identities. Keep `AUTO_ACCEPT=0` until validating the new provider, sources and task with approved examples. Existing tests plus `tests/test_extensions.py` verify the privacy boundary, alternate schema/provider, multiple simultaneous sources, duplicate isolation, and output rendering with mock services. These extension tests use mocks. The separate Windows installer workflow tests real llama-server on loopback; a synthetic live WhatsApp/OpenAI trial was previously reported by the maintainer. See [verification](VERIFICATION.md) for the distinction between these checks and production acceptance.

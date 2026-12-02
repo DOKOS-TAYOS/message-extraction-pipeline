@@ -4,9 +4,9 @@ Este manual está pensado para quien recibe y prepara los pedidos. No hace falta
 
 ## 1. Entrar en el panel
 
-Abre la dirección web del servicio e introduce tus credenciales. Hay cuatro secciones: **Pedidos**, **Flujo**, **Revisiones** y **Estado**. En Pedidos encontrarás los pedidos abiertos primero y enlaces para consultar más páginas. El contador indica también si hay mensajes pendientes de procesar.
+Abre la dirección web del servicio e introduce tus credenciales. Si está instalado en el ordenador Windows que utilizas para los pedidos, abre **Message Extraction Pipeline** desde el menú Inicio o visita <http://127.0.0.1:8000/>. No necesitas acceder al dominio público del webhook. Hay cuatro secciones: **Pedidos**, **Flujo**, **Revisiones** y **Estado**. En Pedidos encontrarás los pedidos abiertos primero y enlaces para consultar más páginas. El contador indica también si hay mensajes pendientes de procesar.
 
-El programa recibe mensajes nuevos de WhatsApp, pero no responde al cliente ni confirma existencias. Sigue utilizando el canal habitual para aclarar dudas.
+El programa recibe mensajes nuevos de WhatsApp o de las otras fuentes configuradas por el responsable técnico, pero no responde al cliente ni confirma existencias. Sigue utilizando el canal habitual para aclarar dudas.
 
 El panel tiene modo oscuro por defecto y un selector de tema. En **Flujo** puedes observar la recepción y seleccionar un lote para ver su cronología real, los tipos de datos pseudonimizados, los tiempos y el resultado. En **Estado** puedes comprobar la disponibilidad del worker y la cola. Ambas vistas permiten pausar la actualización automática. El historial antiguo puede carecer de trazas. No confundas una propuesta con un pedido ya guardado.
 
@@ -59,7 +59,7 @@ Ejemplo: si pide 3 kg de tomate y después escribe «mejor 5 kg», el pedido fin
 
 En **Pedidos**, pulsa **Cerrar** cuando un pedido se haya entregado al flujo comercial acordado. Un pedido cerrado sigue apareciendo en las exportaciones; cerrarlo permite que el siguiente pedido del cliente sea independiente.
 
-Para generar el archivo, selecciona opcionalmente una fecha de entrega y pulsa **Descargar**. Se incluyen los pedidos abiertos y cerrados no cancelados. Si no hay fecha de entrega, el pedido aparece en la exportación sin filtro.
+Para generar el archivo, selecciona opcionalmente una fecha de entrega y pulsa **Descargar**. El formato (Excel o JSON) depende de la configuración acordada con el responsable técnico. Se incluyen los pedidos abiertos y cerrados no cancelados. Si no hay fecha de entrega, el pedido aparece en la exportación sin filtro.
 
 **Importante:** la descarga contiene una fotografía del estado actual. No vuelvas a importar el mismo listado en otro programa sin comprobar qué pedidos ya se han tramitado. Si un cliente modifica un pedido que ya has exportado, avisa a la persona que gestiona su entrega.
 

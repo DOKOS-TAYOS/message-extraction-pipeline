@@ -1,6 +1,6 @@
 # Installation from an empty machine
 
-Choose the local trial if you only want to see the application working. For a real WhatsApp test on your computer without a VPS or domain, follow [the local online trial](LOCAL_WHATSAPP_DEMO.md). Use the server instructions for a persistent production deployment. You do not need a GPU in either case.
+Choose the local trial if you only want to see the application working. For a real WhatsApp test on your computer without a VPS or domain, follow [the local online trial](LOCAL_WHATSAPP_DEMO.md). For a persistent installation, choose the [native Windows installer](WINDOWS_LOCAL.md) on a dedicated always-on PC or the VPS instructions below. No GPU is required for cloud inference; local model performance depends on the hardware.
 
 ## Local development or trial (no API calls)
 
@@ -48,7 +48,7 @@ For graphical setup, updates and removal on a dedicated Windows PC, see
 [WINDOWS_LOCAL.md](WINDOWS_LOCAL.md).
 The optional Caddy proxy exposes only explicitly selected inbound routes;
 no VPS or Cloudflare is required when the ISP provides reachable public IPv4.
-Verify boot and any public ingress on the target machine before production use.
+The pilot installer is unsigned. Confirm compatibility with the target PC's security policy before proceeding; do not disable application control. Verify boot and any public ingress on the target machine before production use.
 
 ## Production server (CPU only)
 
@@ -116,7 +116,13 @@ Connect the test source and later the production source following [WHATSAPP.md](
 
 ## Before switching to real messages
 
-- [ ] The test number delivers a signed webhook and a proposal appears in the review panel.
+Complete this checklist on the intended deployment, using synthetic or approved test data before connecting real traffic.
+
+- [ ] The selected installation is permitted by the target machine's security policy and responds locally or through its approved operator endpoint.
+- [ ] For Windows, confirm automatic startup after an authorized reboot, before interactive login. Verify that stop/start and recovery work and that updates preserve existing data.
+- [ ] For external webhooks, confirm public DNS, HTTPS certificate issuance and renewal configuration, and route isolation from a separate network. For Windows, the panel and local AI must remain private.
+- [ ] The selected test source delivers a signed webhook or authenticated JSON event and a proposal appears in the review panel. Test the actual selected AI provider and model with approved examples; verify latency, cost and accuracy.
+- [ ] Keep a documented manual order-handling procedure for outages.
 - [ ] The real catalog and template have passed the checks in [EXCEL.md](EXCEL.md).
 - [ ] A backup was created and a restoration was tested.
 - [ ] The legal/privacy review and quality gate have been completed.
@@ -136,4 +142,4 @@ docker compose ps
 
 Check for changes to config, dependency compatibility and migrations before updating. Recreate rather than only restart when `.env` changes: `docker compose up -d --force-recreate app`. Do not run two app replicas on the same SQLite database. Keep the previous verified commit and image available. If rollback is needed, stop ingestion/application in a coordinated maintenance window, restore the matching software/configuration, restore the database **only** if necessary after reconciling newer orders, and verify with the operator. Never overwrite the database during an active worker. See [DEPLOYMENT.md](DEPLOYMENT.md) for recovery, monitoring and backup retention.
 
-A synthetic local trial through Meta, a temporary HTTPS tunnel and paid inference was reported successful by the maintainer. A production VPS and business account have separate acceptance requirements. See [VERIFICATION.md](VERIFICATION.md) for the scope of prior container and integration tests.
+A synthetic local trial through Meta, a temporary HTTPS tunnel and paid inference was reported successful by the maintainer. A production Windows PC or VPS and business account have separate acceptance requirements. See [VERIFICATION.md](VERIFICATION.md) for the scope of prior container and integration tests.

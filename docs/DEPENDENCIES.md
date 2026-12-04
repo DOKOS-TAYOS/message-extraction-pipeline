@@ -9,9 +9,9 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 | Package | Pinned version | License | Purpose |
 | --- | --- | --- | --- |
 | [FastAPI](https://pypi.org/project/fastapi/0.163.2/) | 0.163.2 | MIT | HTTP |
-| [Uvicorn](https://pypi.org/project/uvicorn/0.48.0/) | 0.48.0 | BSD-3-Clause | ASGI |
-| [Pydantic](https://pypi.org/project/pydantic/2.13.5/) | 2.13.5 | MIT | Validation |
-| [HTTPX](https://pypi.org/project/httpx/0.28.1/) | 0.28.1 | BSD-3-Clause | HTTP client |
+| [Uvicorn](https://pypi.org/project/uvicorn/0.55.0/) | 0.55.0 | BSD-3-Clause | ASGI |
+| [Pydantic](https://pypi.org/project/pydantic/2.14.4/) | 2.14.4 | MIT | Validation |
+| [HTTPX](https://pypi.org/project/httpx/0.29.0/) | 0.29.0 | BSD-3-Clause | HTTP client |
 | [openpyxl](https://pypi.org/project/openpyxl/3.1.5/) | 3.1.5 | MIT | Excel |
 | [RapidFuzz](https://pypi.org/project/RapidFuzz/3.14.3/) | 3.14.3 | MIT | Product matching |
 | [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSFL | XML |

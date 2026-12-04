@@ -80,5 +80,5 @@ typing-inspection==0.4.5
     #   pydantic
 tzdata==2026.6 ; sys_platform == 'win32'
     # via -r requirements.txt
-uvicorn==0.48.0
+uvicorn==0.55.0
     # via -r requirements.txt

@@ -29,7 +29,7 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httpx==0.28.1
+httpx==0.29.0
     # via -r requirements.txt
 idna==3.20
     # via
@@ -49,11 +49,11 @@ packaging==26.4
     # via pytest
 pluggy==1.7.0
     # via pytest
-pydantic==2.13.5
+pydantic==2.14.4
     # via
     #   -r requirements.txt
     #   fastapi
-pydantic-core==2.46.5
+pydantic-core==2.50.5
     # via pydantic
 python-dotenv==1.2.4
     # via -r requirements.txt
@@ -80,5 +80,5 @@ typing-inspection==0.4.5
     #   pydantic
 tzdata==2026.6 ; sys_platform == 'win32'
     # via -r requirements.txt
-uvicorn==0.48.0
+uvicorn==0.55.0
     # via -r requirements.txt

@@ -1,7 +1,7 @@
 fastapi==0.163.2
 uvicorn==0.48.0
 pydantic==2.13.5
-httpx==0.28.1
+httpx==0.29.0
 openpyxl==3.1.5
 rapidfuzz==3.14.3
 defusedxml==0.7.1

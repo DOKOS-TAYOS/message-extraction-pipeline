@@ -49,7 +49,7 @@ packaging==26.4
     # via pytest
 pluggy==1.7.0
     # via pytest
-pydantic==2.13.5
+pydantic==2.14.4
     # via
     #   -r requirements.txt
     #   fastapi

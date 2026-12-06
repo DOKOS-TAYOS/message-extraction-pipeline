@@ -1,19 +1,30 @@
-# Temporary upstream-source build until an official release includes both fixes.
+# Temporary official-release build with upstream-patched Go dependencies.
 FROM caddy:2.11.9-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS builder
 ENV GOTOOLCHAIN=local GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
 WORKDIR /src/caddy
 RUN git init \
     && git remote add origin https://github.com/caddyserver/caddy.git \
-    && git fetch --depth 1 origin 23ef0d17ecbf79da414e48e2918886d4d1356d34 \
+    && git fetch --depth 1 origin refs/tags/v2.11.9 \
     && git checkout --detach FETCH_HEAD \
-    && test "$(git rev-parse HEAD)" = "23ef0d17ecbf79da414e48e2918886d4d1356d34" \
-    && go mod download \
+    && test "$(git rev-parse HEAD)" = "0d98caea58f794f88e709b1bef2880996a471bca"
+# Build the official release entry point in a separate Go module. This preserves
+# its genuine v2.11.9 module version rather than a misleading (devel) main module.
+# The dependency updates are the versions used by upstream Caddy at 23ef0d17.
+WORKDIR /src/build
+RUN cp /src/caddy/cmd/caddy/main.go main.go \
+    && go mod init example.invalid/message-pipeline-caddy \
+    && go get github.com/caddyserver/caddy/v2@v2.11.9 \
+       github.com/smallstep/certificates@v0.30.3-0.20261105213751-6d5a251fbe01 \
+       github.com/smallstep/cli-utils@v0.13.0 \
+       go.step.sm/crypto@v0.92.0 \
+       github.com/go-jose/go-jose/v4@v4.1.9 \
+       golang.org/x/net@v0.62.0 \
+    && go mod tidy \
     && go mod verify \
     && mkdir -p /out \
-    && CGO_ENABLED=0 go build -mod=readonly -buildvcs=true -trimpath -ldflags="-s -w" -o /out/caddy ./cmd/caddy \
-    && test -z "$(git status --porcelain)" \
+    && CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/caddy . \
     && go version -m /out/caddy > /out/build-info.txt \
-    && grep -F 'vcs.revision=23ef0d17ecbf79da414e48e2918886d4d1356d34' /out/build-info.txt \
+    && awk '$1 == "dep" && $2 == "github.com/caddyserver/caddy/v2" && $3 == "v2.11.9" { found=1 } END { exit !found }' /out/build-info.txt \
     && awk '$1 == "dep" && $2 == "golang.org/x/net" && $3 == "v0.62.0" { found=1 } END { exit !found }' /out/build-info.txt \
     && awk '$1 == "dep" && $2 == "github.com/go-jose/go-jose/v4" && $3 == "v4.1.9" { found=1 } END { exit !found }' /out/build-info.txt \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/build-info.txt
@@ -23,7 +34,9 @@ FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9
 RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
 COPY --from=builder /out/caddy /usr/bin/caddy
 COPY --from=builder /out/build-info.txt /usr/share/caddy-build-info.txt
+COPY --from=builder /src/build/go.mod /usr/share/caddy-go.mod
+COPY --from=builder /src/build/go.sum /usr/share/caddy-go.sum
 COPY --from=builder /src/caddy/LICENSE /usr/share/licenses/caddy/LICENSE
 RUN setcap cap_net_bind_service=+p /usr/bin/caddy && caddy version
-LABEL org.opencontainers.image.revision="23ef0d17ecbf79da414e48e2918886d4d1356d34" \
-      org.opencontainers.image.version="upstream-source-23ef0d17"
+LABEL org.opencontainers.image.revision="0d98caea58f794f88e709b1bef2880996a471bca" \
+      org.opencontainers.image.version="2.11.9-dependency-refresh"

@@ -56,14 +56,19 @@ CVE-2026-78661 (Go HTML parser; fixed in x/net 0.62.0) and CVE-2026-116587
 (go-jose v3 RSA/JWK handling; no v3 fix). The configured reverse proxy does
 not parse HTML or accept submitted JWKs.
 
-The proposed replacement builds standard Caddy modules from the exact
-[upstream commit 23ef0d17](https://github.com/caddyserver/caddy/commit/23ef0d17ecbf79da414e48e2918886d4d1356d34),
-not a floating branch or an official release. The build verifies the pinned
-source revision, Go module checksums and actual linked dependency versions
-(x/net 0.62.0, go-jose v4.1.9 and no go-jose v3). Both builder and runtime
-base images are digest-pinned; the existing Alpine security refresh remains.
-The binary build metadata is retained in the image. No high/critical
-vulnerability exception remains in the proposed container CI policy.
+The proposed replacement preserves the official Caddy v2.11.9 source
+([release commit 0d98caea](https://github.com/caddyserver/caddy/commit/0d98caea58f794f88e709b1bef2880996a471bca)).
+It builds the release's standard entry point with pinned Go dependency updates
+taken from [upstream Caddy commit 23ef0d17](https://github.com/caddyserver/caddy/commit/23ef0d17ecbf79da414e48e2918886d4d1356d34).
+The first development-branch build removed the two original findings, but
+Trivy interpreted its unversioned main module as v2.0.0 and reported older
+Caddy CVEs. The replacement uses the real v2.11.9 dependency version in Go
+build metadata rather than suppressing those reports or changing scanner data.
+The build verifies the pinned release revision, Go module checksums and
+linked Caddy/dependency versions (x/net 0.62.0, go-jose v4.1.9 and no go-jose v3).
+Both builder and runtime base images are digest-pinned; the existing Alpine
+security refresh remains. The resolved Go manifests and binary build metadata
+are retained in the image. No high/critical vulnerability exception remains.
 Trivy must identify the Caddy Go binary, scan both runtime images and report
 no high/critical findings. A synthetic HTTPS test must also pass with the
 shipped Caddyfile, including HSTS, reverse proxy, POST and the 1 MB body limit.

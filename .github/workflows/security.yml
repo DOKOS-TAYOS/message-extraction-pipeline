@@ -78,25 +78,17 @@ jobs:
           scan caddy "$caddy"
       - name: Enforce container vulnerability policy
         run: |
-          # Preserve the existing exceptions only for the byte-identical reviewed binary.
-          caddy=$(docker compose --env-file .env.example config --no-env-resolution --images caddy)
-          reviewed_caddy="caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
-          grep -Fxq "FROM $reviewed_caddy" Dockerfile.caddy
-          docker pull "$reviewed_caddy"
-          reviewed_hash=$(docker run --rm --network none --entrypoint sha256sum "$reviewed_caddy" /usr/bin/caddy)
-          built_hash=$(docker run --rm --network none --entrypoint sha256sum "$caddy" /usr/bin/caddy)
-          test "$reviewed_hash" = "$built_hash"
+          # The candidate is scanned without exceptions. Require Go-binary inventory.
+          jq -e 'any(.Results[]; .Target == "usr/bin/caddy" and .Class == "lang-pkgs")' "$RUNNER_TEMP/caddy.json"
           jq -e -s '
-            [to_entries[] | .key as $image |
-             .value.Results[] | .Target as $target | .Vulnerabilities[]? |
-             select(.Severity == "CRITICAL" or .Severity == "HIGH") |
-             select(
-               ($image == 1 and
-                $target == "usr/bin/caddy" and
-                ((.VulnerabilityID == "CVE-2026-78661" and .PkgName == "golang.org/x/net" and .InstalledVersion == "v0.60.0") or
-                 (.VulnerabilityID == "CVE-2026-116587" and .PkgName == "github.com/go-jose/go-jose/v3" and .InstalledVersion == "v3.0.5"))) | not)
-            ] | length == 0
+            [.[] | .Results[] | .Vulnerabilities[]? |
+             select(.Severity == "CRITICAL" or .Severity == "HIGH")] | length == 0
           ' "$RUNNER_TEMP/app.json" "$RUNNER_TEMP/caddy.json"
+      - name: Verify Caddy HTTPS and proxy behavior
+        run: |
+          caddy=$(docker compose --env-file .env.example config --no-env-resolution --images caddy)
+          bash -n scripts/caddy_smoke.sh
+          bash scripts/caddy_smoke.sh "$caddy" message-pipeline:audit
       - name: Store software bills of materials
         id: upload-sboms
         continue-on-error: true

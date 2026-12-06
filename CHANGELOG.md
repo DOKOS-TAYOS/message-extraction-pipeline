@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Prepare a source-pinned Caddy container with corrected Go dependencies,
+- Prepare a release-pinned Caddy container with corrected Go dependencies,
   a no-exception vulnerability gate and a synthetic HTTPS/proxy smoke test.
 
 - Added an Inno Setup installer for native Windows with verified Python and

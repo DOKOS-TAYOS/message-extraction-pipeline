@@ -51,24 +51,29 @@ Gitleaks scan. The dependency and image workflow runs for relevant PRs and
 main changes, weekly and on demand. It audits resolved Python dependencies
 with pip-audit, scans both images with Trivy, and generates inventory-only CycloneDX SBOMs. GitHub stores them when artifact quota is available. Storage failures produce a warning. The vulnerability gate still runs.
 
-New high or critical image findings fail CI. Two reviewed high findings remain
-visible in the counts for the current pinned Caddy image:
+The previous official Caddy 2.11.9 binary contained two reviewed high findings:
+CVE-2026-78661 (Go HTML parser; fixed in x/net 0.62.0) and CVE-2026-116587
+(go-jose v3 RSA/JWK handling; no v3 fix). The configured reverse proxy does
+not parse HTML or accept submitted JWKs.
 
-- CVE-2026-78661 affects the bundled Go HTML parser. The fix is in x/net 0.62.0.
-  The reverse-proxy configuration does not parse HTML. Upgrade when the official
-  Caddy image incorporates the fix. [Go advisory](https://pkg.go.dev/vuln/GO-2026-6860).
-- CVE-2026-116587 affects parsing untrusted RSA keys in go-jose v3. There is no
-  v3 fix. The shipped Caddy configuration accepts no submitted JWKs. Reassess
-  if adding JWT/JWK features and update when the official image drops the
-  affected module. [Upstream advisory](https://github.com/advisories/GHSA-mgcc-cww5-fp2q).
+The proposed replacement builds standard Caddy modules from the exact
+[upstream commit 23ef0d17](https://github.com/caddyserver/caddy/commit/23ef0d17ecbf79da414e48e2918886d4d1356d34),
+not a floating branch or an official release. The build verifies the pinned
+source revision, Go module checksums and actual linked dependency versions
+(x/net 0.62.0, go-jose v4.1.9 and no go-jose v3). Both builder and runtime
+base images are digest-pinned; the existing Alpine security refresh remains.
+The binary build metadata is retained in the image. No high/critical
+vulnerability exception remains in the proposed container CI policy.
+Trivy must identify the Caddy Go binary, scan both runtime images and report
+no high/critical findings. A synthetic HTTPS test must also pass with the
+shipped Caddyfile, including HSTS, reverse proxy, POST and the 1 MB body limit.
 
-The CI exceptions apply only to those CVEs and package versions in the Caddy
-binary. CI checks the pinned upstream digest and verifies that the binary in
-the derived image is byte-identical to it. The derived image refreshes Alpine
-libcrypto3 and libssl3 to address CVE-2026-124709; no OS package exception is added.
-The pinned official release still contains both modules. Keep the supplied
-reverse-proxy configuration and request body limit, and review applicability
-again before any image release or production deployment.
+Do not deploy the proposed image until these gates pass. CI uses a local
+certificate authority, not a public ACME issuance test. Verify the real
+deployment, including DNS and public certificate renewal, before production.
+The native Windows Caddy installation is a separate dependency surface and
+is not changed here. Retain the previous official image as the rollback
+reference; switch back to a corrected official release when available.
 
 ## Lessons from the synthetic WhatsApp pilot
 

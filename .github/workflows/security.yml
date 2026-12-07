@@ -23,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: security-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -96,7 +96,7 @@ jobs:
         with:
           name: image-sboms
           path: ${{ runner.temp }}/sboms/*.cdx.json
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 7 }}
       - name: Report unavailable SBOM storage
         if: steps.upload-sboms.outcome == 'failure'
         run: echo "::warning::SBOMs were generated, but GitHub artifact storage did not accept the upload. Rebuild them locally using Trivy."

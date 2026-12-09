@@ -10,6 +10,7 @@ from typing import Iterator
 
 from app.domain import Order
 from app.security import private_file
+from app.sources import AUDIO_PENDING_TEXT, AudioMessage
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -37,6 +38,11 @@ CREATE TABLE IF NOT EXISTS messages (
     ts INTEGER NOT NULL,
     received REAL NOT NULL,
     job_id INTEGER REFERENCES jobs(id)
+);
+CREATE TABLE IF NOT EXISTS audio_messages (
+    message_id TEXT PRIMARY KEY REFERENCES messages(id),
+    media_id TEXT,
+    phone_id TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS orders (
     id INTEGER PRIMARY KEY,
@@ -133,6 +139,64 @@ class Store:
                 ((*message, time.time()) for message in messages),
             )
             return cursor.rowcount
+
+    def ingest_whatsapp(
+        self, events: list[tuple[str, str, str, int] | AudioMessage]
+    ) -> int:
+        """Commit mixed events and media references together before acknowledgement."""
+        accepted = 0
+        with self.tx(True) as db:
+            for event in events:
+                if isinstance(event, AudioMessage):
+                    message = (
+                        event.id,
+                        event.customer,
+                        AUDIO_PENDING_TEXT,
+                        event.timestamp,
+                    )
+                else:
+                    message = event
+                cursor = db.execute(
+                    "INSERT OR IGNORE INTO messages(id, customer, text, ts, received) "
+                    "VALUES(?,?,?,?,?)",
+                    (*message, time.time()),
+                )
+                accepted += cursor.rowcount
+                if cursor.rowcount and isinstance(event, AudioMessage):
+                    db.execute(
+                        "INSERT INTO audio_messages(message_id,media_id,phone_id) "
+                        "VALUES(?,?,?)",
+                        (event.id, event.media_id, event.phone_id),
+                    )
+        return accepted
+
+    def audio_for_job(self, jid: int) -> list[dict]:
+        with self.tx() as db:
+            rows = db.execute(
+                """SELECT a.* FROM audio_messages a JOIN messages m
+                ON a.message_id=m.id WHERE m.job_id=?
+                ORDER BY m.ts,m.received,m.id""",
+                (jid,),
+            )
+            return [dict(row) for row in rows]
+
+    def complete_audio(
+        self, job: dict, message_id: str, media_id: str, text: str
+    ) -> None:
+        if not text.strip() or len(text) > 100_000:
+            raise ValueError("Invalid transcription")
+        text.encode("utf-8")
+        with self.tx(True) as db:
+            cursor = db.execute(
+                """UPDATE audio_messages SET media_id=NULL
+                WHERE message_id=? AND media_id=? AND message_id IN
+                (SELECT m.id FROM messages m JOIN jobs j ON m.job_id=j.id
+                WHERE j.id=? AND j.state='processing' AND j.attempts=?)""",
+                (message_id, media_id, job["id"], job["attempts"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Audio job changed before transcription commit")
+            db.execute("UPDATE messages SET text=? WHERE id=?", (text, message_id))
 
     def recover(self) -> None:
         with self.tx(True) as db:
@@ -470,6 +534,11 @@ class Store:
             ).lastrowid
         else:
             raise ValueError("No order to cancel.")
+        db.execute(
+            "UPDATE audio_messages SET media_id=NULL WHERE message_id IN "
+            "(SELECT id FROM messages WHERE job_id=?)",
+            (job["id"],),
+        )
         self._audit(db, job["id"], oid, "apply", actor, snapshot)
         db.execute(
             "UPDATE jobs SET state='applied', proposed=?, review_options=NULL, finished=? WHERE id=?",
@@ -482,6 +551,11 @@ class Store:
         db.execute(
             "UPDATE jobs SET state='ignored', review_options=NULL, finished=? WHERE id=?",
             (time.time(), jid),
+        )
+        db.execute(
+            "UPDATE audio_messages SET media_id=NULL WHERE message_id IN "
+            "(SELECT id FROM messages WHERE job_id=?)",
+            (jid,),
         )
         self._audit(db, jid, None, "ignore", actor, detail)
 

@@ -9,6 +9,7 @@ from typing import Callable
 
 import httpx
 
+from app.audio import AUDIO_BATCH_TIMEOUT, transcribe_whatsapp
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
 from app.llm import extract, prepare, prompt_version
@@ -18,7 +19,7 @@ from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
 from app.security import InferenceBudgetExceeded
 from app.settings import Settings
-from app.sources import sender_of
+from app.sources import audio_source_names, identity, sender_of, source_configs
 from app.store import Store
 
 log = logging.getLogger(__name__)
@@ -64,6 +65,27 @@ def process_one(
         telemetry.tick("processing")
         telemetry.event("job_started", job=job["id"], attempt=job["attempts"])
     try:
+        audio = store.audio_for_job(job["id"])
+        pending = [row for row in audio if row["media_id"] is not None]
+        if pending:
+            stage = "audio"
+            name, _ = identity(job["customer"])
+            phones = source_configs(settings.whatsapp_sources)
+            if settings.meta_phone_id:
+                phones["whatsapp"] = settings.meta_phone_id
+            if settings.demo or name not in audio_source_names(
+                settings.whatsapp_audio_sources
+            ):
+                raise ValueError("Pending audio source is disabled")
+            deadline = time.monotonic() + AUDIO_BATCH_TIMEOUT
+            for row in pending:
+                if phones.get(name) != row["phone_id"]:
+                    raise ValueError("Pending audio phone configuration changed")
+                text = transcribe_whatsapp(
+                    settings, row["media_id"], row["phone_id"], deadline
+                )
+                store.complete_audio(job, row["message_id"], row["media_id"], text)
+            stage = "storage"
         current, raw = store.context(job)
         sender = sender_of(job["customer"])
         messages = prepare(raw, sender, settings.timezone)
@@ -236,6 +258,8 @@ def process_one(
             )
         if late:
             issues.append("Mensaje recibido fuera de orden; comprobar cronología")
+        if audio:
+            issues.append("Mensaje de audio: comprobar la transcripción y la propuesta")
         audit_mask = Masking()
         record = json.dumps(
             audit_mask.mask_tree(
@@ -254,7 +278,7 @@ def process_one(
             audit_mask.mask_tree(issues, (sender,)),
             record,
             result.intent == "non_order",
-            settings.auto_accept,
+            settings.auto_accept and not audio,
             review_options=review_options,
         )
         state = store.list_rows("SELECT state FROM jobs WHERE id=?", (job["id"],))[0][

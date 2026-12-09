@@ -1,6 +1,7 @@
 """Environment configuration; secrets never have production defaults."""
 
 import os
+import re
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,7 +10,7 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 from app.pipeline_config import load_pipeline_config, read_task_instructions
-from app.sources import source_configs
+from app.sources import audio_source_names, source_configs
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,12 @@ class Settings:
     meta_verify: str = field(default="", repr=False)
     meta_phone_id: str = ""
     whatsapp_sources: str = "{}"
+    whatsapp_audio_sources: str = "[]"
+    meta_media_token: str = field(default="", repr=False)
+    meta_graph_version: str = ""
+    audio_python: str = ""
+    audio_model_dir: str = ""
+    audio_language: str = "es"
     json_sources: str = "{}"
     output_format: str = "xlsx"
     ai_provider: str = "openai"
@@ -89,6 +96,12 @@ class Settings:
             meta_verify=e.get("META_VERIFY_TOKEN", ""),
             meta_phone_id=e.get("META_PHONE_ID", ""),
             whatsapp_sources=e.get("WHATSAPP_SOURCES", "{}"),
+            whatsapp_audio_sources=e.get("WHATSAPP_AUDIO_SOURCES", "[]"),
+            meta_media_token=e.get("META_MEDIA_ACCESS_TOKEN", ""),
+            meta_graph_version=e.get("META_GRAPH_VERSION", ""),
+            audio_python=e.get("AUDIO_PYTHON", ""),
+            audio_model_dir=e.get("AUDIO_MODEL_DIR", ""),
+            audio_language=e.get("AUDIO_LANGUAGE", "es"),
             json_sources=e.get("JSON_SOURCES", "{}"),
             output_format=e.get("OUTPUT_FORMAT", "xlsx"),
             ai_provider=e.get("AI_PROVIDER", "openai"),
@@ -211,12 +224,58 @@ class Settings:
             raise ValueError(
                 "WhatsApp requires Meta app secret and verification token."
             )
+        self.validate_audio()
         if self.demo and self.auto_accept:
             raise ValueError("Demo mode cannot auto-accept.")
         if not custom_provider:
             self.validate_provider(require_key=not self.demo)
         if not 0 <= self.debounce <= self.max_wait <= 3600:
             raise ValueError("Invalid debounce/max wait settings.")
+
+    def validate_audio(self) -> None:
+        selected = audio_source_names(self.whatsapp_audio_sources)
+        if not selected:
+            return
+        phones = source_configs(self.whatsapp_sources)
+        if self.meta_phone_id:
+            phones["whatsapp"] = self.meta_phone_id
+        if self.demo or not selected <= phones.keys():
+            raise ValueError("Audio requires explicitly selected live WhatsApp sources.")
+        if any(not re.fullmatch(r"[0-9]{1,32}", phones[name]) for name in selected):
+            raise ValueError("Invalid WhatsApp phone ID for audio.")
+        token = self.meta_media_token
+        if (
+            not token
+            or not token.isascii()
+            or any(not 33 <= ord(c) <= 126 for c in token)
+            or token in {
+                self.admin_password,
+                self.csrf_secret,
+                self.meta_secret,
+                self.meta_verify,
+                self.site_api_token,
+                self.api_key,
+                self.ai_api_key,
+                *(os.environ[key] for key in source_configs(self.json_sources).values()),
+            }
+        ):
+            raise ValueError("Set an independent META_MEDIA_ACCESS_TOKEN.")
+        if not re.fullmatch(r"v[0-9]{1,3}\.[0-9]{1,2}", self.meta_graph_version):
+            raise ValueError("Set META_GRAPH_VERSION to the supported Meta API version.")
+        python = Path(self.audio_python)
+        model = Path(self.audio_model_dir)
+        if (
+            not python.is_absolute()
+            or not python.is_file()
+            or not model.is_absolute()
+            or not all(
+                (model / name).is_file()
+                for name in ("config.json", "model.bin", "tokenizer.json")
+            )
+        ):
+            raise ValueError("Run optional audio setup and configure absolute paths.")
+        if self.audio_language not in {"es", "en", "auto"}:
+            raise ValueError("AUDIO_LANGUAGE must be es, en or auto.")
 
     def validate_provider(self, *, require_key: bool = True) -> None:
         if (

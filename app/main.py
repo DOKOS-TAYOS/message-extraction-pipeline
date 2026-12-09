@@ -29,6 +29,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData
 
+from app.audio import AUDIO_BATCH_TIMEOUT
 from app.domain import Catalog, Extraction, Line, Order, check_order
 from app.excel import read_catalog, read_mapping
 from app.flow import detail as flow_detail
@@ -41,7 +42,14 @@ from app.outputs import ExcelOutput, JsonOutput, Output
 from app.providers import Provider, StructuredRequest
 from app.security import WindowLimit
 from app.settings import Settings
-from app.sources import Incoming, JsonSource, WhatsAppSource, identity, source_configs
+from app.sources import (
+    Incoming,
+    JsonSource,
+    WhatsAppSource,
+    audio_source_names,
+    identity,
+    source_configs,
+)
 from app.store import Store
 from app.worker import run_worker
 
@@ -108,6 +116,7 @@ def create_app(
         name: (JsonSource(name), os.environ[key])
         for name, key in source_configs(s.json_sources).items()
     }
+    audio_sources = audio_source_names(s.whatsapp_audio_sources)
     store = Store(s.data / "orders.sqlite3")
     stop = threading.Event()
     telemetry = Telemetry()
@@ -137,7 +146,9 @@ def create_app(
             if start_worker:
                 stop.set()
                 await run_in_threadpool(
-                    thread.join, max(80, 2 * s.ai_timeout_seconds + 10)
+                    thread.join,
+                    max(80, 2 * s.ai_timeout_seconds + 10)
+                    + (AUDIO_BATCH_TIMEOUT if audio_sources else 0),
                 )
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -375,11 +386,18 @@ def create_app(
         try:
             payload = json.loads(body)
             messages = [
-                message for source in whatsapp for message in source.messages(payload)
+                message
+                for source in whatsapp
+                for message in (
+                    source.events(payload)
+                    if source.name in audio_sources
+                    else source.messages(payload)
+                )
             ]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(400, "Invalid webhook payload") from None
-        accepted = await run_in_threadpool(store.ingest, messages)
+        ingest = store.ingest_whatsapp if audio_sources else store.ingest
+        accepted = await run_in_threadpool(ingest, messages)
         telemetry.event("ingest", received=len(messages), accepted=accepted)
         return {"status": "ok"}
 

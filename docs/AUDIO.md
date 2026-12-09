@@ -1,0 +1,114 @@
+# Optional local WhatsApp audio (development preview)
+
+The default text and signed JSON ingestion paths are unchanged. Enable audio
+only for explicitly selected WhatsApp Cloud API source names. The same
+authenticated webhook receives voice notes; no new public endpoint, GPU,
+paid speech API or external transcription service is required. The order
+extraction provider is still separately configured and may be cloud-based.
+
+## Setup on a native Windows or Linux host
+
+Start with an already working text-only installation and a synthetic test
+number. The optional runtime uses Python 3.12 or 3.13 (64-bit), faster-whisper
+1.2.1, PyAV 18.1.1 and CTranslate2 4.9.2 in a **separate** environment.
+It does not modify the main app virtual environment, requirements or
+installer. The native installer has a separately bundled Python version;
+use an installed supported Python to provision audio. Native installer
+automation and container installation are not yet validated.
+
+From the repository checkout, with a supported Python:
+
+~~~powershell
+python -m scripts.setup_audio --directory data/audio-runtime
+~~~
+
+For an installed application, use the installed copy of
+`scripts/setup_audio.py` with a supported Python and an administrator-owned
+absolute runtime directory outside the replaceable application payload.
+The script refuses to overwrite an existing runtime directory. It installs
+binary wheels and downloads the multilingual base model from the pinned
+Systran model revision. Internet is required **only for this provisioning
+step** and for WhatsApp's API, not for speech recognition. It then tries to
+load the model in CPU INT8 mode. Download/install time depends on network
+and machine; no low-end laptop benchmark has yet been run. If setup fails,
+inspect the error, remove only the newly created incomplete runtime after
+confirming its path, and retry. Do not copy model files or dependencies into
+the application's main environment.
+
+Copy the two absolute paths printed by the script into the private `.env`,
+then set:
+
+~~~dotenv
+WHATSAPP_AUDIO_SOURCES=["whatsapp"]
+META_MEDIA_ACCESS_TOKEN=<authorized Meta access token>
+META_GRAPH_VERSION=<supported version, e.g. vXX.X>
+AUDIO_LANGUAGE=es
+~~~
+
+Use the actual supported Graph version shown by Meta (not the placeholder).
+The Meta token must have `whatsapp_business_messaging` permission and access
+to the selected phone asset. Use a separate production credential, keep it
+out of logs and Git, and rotate it according to Meta's requirements. See
+[official media URL retrieval](https://www.postman.com/meta/whatsapp-business-platform/request/ptjyi84/retrieve-media-url)
+and [download](https://www.postman.com/meta/whatsapp-business-platform/request/zsq66eh/download-media).
+The default source name is `whatsapp` for `META_PHONE_ID`; additional source
+names are the keys in `WHATSAPP_SOURCES`. Select only the intended names,
+not JSON sources. Multiple selected numbers need token access to each.
+Language is `es`, `en` or `auto`. Existing Meta app secret and webhook
+verification remain required. Restart the service normally.
+
+## Behavior and limits
+
+- Ogg/Opus only (standard voice notes), one audio stream, at most 4 MiB and
+  120 decoded seconds per note. Other audio formats or over-limit notes fail
+  visibly through the existing retry/review path rather than silently
+  producing an order. Audio is never accepted from the signed JSON bridge.
+- A signed event stores only its media reference and a pending placeholder
+  atomically in the existing SQLite inbox, before HTTP acknowledgement.
+  No downloading or transcription runs inside the webhook. Duplicate
+  message IDs are ignored; text/audio retain the existing batch chronology.
+- The worker retrieves metadata from the fixed Graph host, bound to the
+  configured phone ID, and downloads only an approved Meta attachment URL
+  over HTTPS. No redirects, caller URLs or environment proxies. It verifies
+  size, Ogg signature and SHA-256. A fresh URL is requested on a retry.
+- A separate bounded subprocess decodes and transcribes in memory with
+  local files only, CPU INT8 and at most four inference threads. It is not
+  a hardened OS sandbox. The worker has a 240-second audio budget per
+  attempt; existing retries apply. Long queues may delay text processing
+  because the app deliberately retains one worker.
+- Raw audio is not written to the application database, logs or files and
+  is not sent to an AI API. The successful transcript replaces the
+  placeholder atomically; the media reference is cleared, so a later
+  extraction retry need not download again. The transcript follows the
+  normal local privacy pipeline and text-retention policy; pseudonymization
+  is not anonymization. WhatsApp/Meta remains an external service. Obtain
+  appropriate authorization and privacy/retention approval before using
+  real voices. Review original voice messages in WhatsApp when needed.
+- Audio-derived batches always require human review, regardless of
+  `AUTO_ACCEPT`. Transcription errors, silence, ambiguous quantities and
+  uncommon names are possible. A failure must be reviewed or reprocessed;
+  never assume silence means no order.
+- Model weights, dependencies and their licenses must be reviewed for the
+  deployment. Faster-whisper and CTranslate2 are MIT; PyAV/FFmpeg and the
+  transitive packages retain their own licenses. No runtime or weights are
+  bundled or redistributed here. Model source:
+  <https://huggingface.co/Systran/faster-whisper-base/tree/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66>.
+
+## Pilot acceptance and disable
+
+1. Run the existing text-only tests, then the audio regression tests. Tests
+   use mocked Meta and transcription, not real customer data or paid APIs.
+2. On the target CPU, send a synthetic voice note containing catalog
+   products and quantities to an authorized test number; send a text
+   correction in the same batch. Confirm the transcript, proposal, forced
+   review, export and duplicate handling. Measure elapsed time and peak RAM.
+3. Test an unsupported or oversized note, expired media, a revoked token,
+   an interrupted worker and a disabled audio source. Check that no
+   placeholder is sent to the order extraction provider.
+4. To disable new audio, set `WHATSAPP_AUDIO_SOURCES=[]` and restart. Resolve
+   or explicitly ignore any outstanding audio reviews, or re-enable the
+   original source and reprocess. Do not change the phone ID to recover an
+   old reference. Remove the optional runtime only after draining or
+   resolving queued audio. Text and signed JSON sources continue unchanged.
+
+This is an experimental increment, not a production certification.

@@ -7,7 +7,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.meta import parse_messages
+from app.meta import parse_audio_events, parse_messages
 
 _PREFIX = "source:"
 
@@ -57,28 +57,59 @@ class Source(Protocol):
     def messages(self, payload: dict) -> list[tuple[str, str, str, int]]: ...
 
 
+AUDIO_PENDING_TEXT = "[Audio de WhatsApp pendiente de transcripción]"
+
+
+@dataclass(frozen=True)
+class AudioMessage:
+    id: str
+    customer: str
+    timestamp: int
+    media_id: str
+    phone_id: str
+
+
 @dataclass(frozen=True)
 class WhatsAppSource:
     name: str
     phone_id: str
     legacy: bool = False
 
+    def _normalize(
+        self, mid: str, sender: str, text: str, ts: int
+    ) -> tuple[str, str, str, int]:
+        item = Incoming(id=mid, sender=sender, text=text, timestamp=ts)
+        if self.legacy and (
+            item.id.startswith(_PREFIX) or item.sender.startswith(_PREFIX)
+        ):
+            raise ValueError("Reserved source namespace")
+        return (
+            item.id if self.legacy else scoped(self.name, item.id),
+            item.sender if self.legacy else scoped(self.name, item.sender),
+            item.text,
+            item.timestamp,
+        )
+
     def messages(self, payload: dict) -> list[tuple[str, str, str, int]]:
-        result = []
-        for mid, sender, text, ts in parse_messages(payload, self.phone_id):
-            item = Incoming(id=mid, sender=sender, text=text, timestamp=ts)
-            if self.legacy and (
-                item.id.startswith(_PREFIX) or item.sender.startswith(_PREFIX)
-            ):
-                raise ValueError("Reserved source namespace")
-            result.append(
-                (
-                    item.id if self.legacy else scoped(self.name, item.id),
-                    item.sender if self.legacy else scoped(self.name, item.sender),
-                    item.text,
-                    item.timestamp,
+        return [
+            self._normalize(*event)
+            for event in parse_messages(payload, self.phone_id)
+        ]
+
+    def events(
+        self, payload: dict
+    ) -> list[tuple[str, str, str, int] | AudioMessage]:
+        result: list[tuple[str, str, str, int] | AudioMessage] = []
+        for mid, sender, value, ts, is_audio in parse_audio_events(
+            payload, self.phone_id
+        ):
+            if is_audio:
+                mid, customer, _, ts = self._normalize(
+                    mid, sender, AUDIO_PENDING_TEXT, ts
                 )
-            )
+                result.append(AudioMessage(mid, customer, ts, value, self.phone_id))
+            else:
+                result.append(self._normalize(mid, sender, value, ts))
         return result
 
 
@@ -120,3 +151,14 @@ def source_configs(raw: str) -> dict[str, str]:
     ):
         raise ValueError("Invalid source configuration")
     return data
+
+def audio_source_names(raw: str) -> frozenset[str]:
+    """An empty list disables audio; JSON bridges cannot be selected."""
+    values = json.loads(raw)
+    if not isinstance(values, list) or any(
+        not isinstance(value, str) or not value for value in values
+    ):
+        raise ValueError("WHATSAPP_AUDIO_SOURCES must be a JSON list of source names.")
+    if len(set(values)) != len(values):
+        raise ValueError("Duplicate WhatsApp audio source.")
+    return frozenset(values)

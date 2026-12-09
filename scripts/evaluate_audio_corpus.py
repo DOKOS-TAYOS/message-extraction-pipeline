@@ -44,7 +44,9 @@ def installed_models(runtime: Path) -> list[tuple[str, str, Path]]:
     catalog = runtime / "catalog.json"
     if not catalog.is_file():
         directory = (runtime / "model").resolve(strict=True)
-        engine = "parakeet" if (directory / "encoder.int8.onnx").is_file() else "whisper"
+        engine = (
+            "parakeet" if (directory / "encoder.int8.onnx").is_file() else "whisper"
+        )
         return [(engine, engine, directory)]
     entries = json.loads(catalog.read_text(encoding="utf-8"))
     result = []

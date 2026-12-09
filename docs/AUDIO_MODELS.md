@@ -227,3 +227,28 @@ The separate path-filtered human-demo workflow uses only the single
 authorized public example and the pinned evaluation commit. It compares
 the same input across selected local CPU models and profiles. A green run
 means the benchmark executed, not that every transcription was correct.
+
+### First actual human-voice ASR result
+
+[Run 48423088724](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48423088724),
+commit `73ae0a2`, Ubuntu/Python 3.12. All sixteen combinations of four
+models and four profiles executed successfully on A02, a single 4.885 s
+human-voice order. Manual inspection of the returned text against the
+supplied reference found all three product/quantity/unit tuples correct
+for every combination; this is transcription review, not an end-to-end
+order-extraction test. Lexical differences were solely number formatting
+(two digit-versus-word differences for Base, one for the other models).
+
+| Model | Raw elapsed, including cold process/model load | Lexical WER | Correct order tuples |
+| --- | ---: | ---: | ---: |
+| Whisper Base | 1.364 s | 2/13 | 3/3 |
+| HiTZ Small ES | 2.348 s | 1/13 | 3/3 |
+| Parakeet v3 | 2.584 s | 1/13 | 3/3 |
+| Distil ES | 9.042 s | 1/13 | 3/3 |
+
+No profile produced a field-level benefit on this clean recording. Base
+deserves further evaluation for CPU/size efficiency, notwithstanding its
+prior synthetic quantity error. No general accuracy conclusion or default
+change is justified from one speaker and one short phrase. The remaining
+seven recordings, including decimal corrections and the 65-second time
+log, remain private and have not undergone real ASR in this run.

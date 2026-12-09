@@ -49,14 +49,12 @@ def check_dsp() -> None:
             raise AssertionError("Nonfinite input accepted")
     t = np.arange(32000) / 16000
     tone = (0.2 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
-    hum = (
-        0.1 * np.sin(2 * np.pi * 50 * t) + 0.1 * np.sin(2 * np.pi * 60 * t)
-    ).astype(np.float32)
+    hum = (0.1 * np.sin(2 * np.pi * 50 * t) + 0.1 * np.sin(2 * np.pi * 60 * t)).astype(
+        np.float32
+    )
     filtered = suppress_mains_hum(tone + hum)
     assert len(filtered) == len(tone)
-    assert rms(filtered[1600:-1600] - tone[1600:-1600]) < 0.05 * rms(
-        hum[1600:-1600]
-    )
+    assert rms(filtered[1600:-1600] - tone[1600:-1600]) < 0.05 * rms(hum[1600:-1600])
     assert np.array_equal(
         suppress_mains_hum(np.zeros(1, dtype=np.float32)), np.zeros(1)
     )

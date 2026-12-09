@@ -1,0 +1,32 @@
+{
+  "recordings": [
+    {
+      "id": "A02",
+      "duration_seconds": 4.885,
+      "reference": "Dos cajas de leche, una botella de agua y 2 kilos de patatas.",
+      "expected_records": [
+        {
+          "quantity": 2,
+          "unit": "cajas",
+          "product": "leche"
+        },
+        {
+          "quantity": 1,
+          "unit": "botella",
+          "product": "agua"
+        },
+        {
+          "quantity": 2,
+          "unit": "kilos",
+          "product": "patatas"
+        }
+      ],
+      "variants": {
+        "original": {
+          "path": "A02.ogg",
+          "sha256": "9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5"
+        }
+      }
+    }
+  ]
+}

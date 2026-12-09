@@ -1,0 +1,3 @@
+# Consented evaluation sample (2026-12-09)
+
+The speaker supplied this recording and authorized uploading recordings to GitHub for evaluation. This is a compressed mono 16 kHz Ogg/Opus conversion (24 kb/s target) of one human-voice note, not a native WhatsApp capture. The supplied reference is not independently annotated. It contains a fictional simple order. The other seven recordings are not published. This branch is evaluation-only: do not merge it into the product or bundle this recording in an installer. Permission to upload for evaluation is not a blanket grant of MIT or commercial redistribution rights for the voice recording. Application code remains MIT.

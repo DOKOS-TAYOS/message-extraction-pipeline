@@ -56,7 +56,7 @@ def main() -> None:
     long_text = recognize(long_note)
     print(f"Long synthetic note: {len(long_note) / 16000:.2f}s, {len(chunks)} chunks")
     print(f"Transcript: {long_text!r}")
-    assert len(re.findall(r"\bleche\b", long_text.lower())) >= 8, repr(long_text)
+    assert len(re.findall(r"\bleche\b", long_text.lower())) == 9, repr(long_text)
     print("Segmentation, silence rejection and long-note CPU smoke passed.")
 
 

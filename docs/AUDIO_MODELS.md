@@ -72,3 +72,20 @@ units and task words. The correction sentence matched all words. The
 results justify implementing an explicit optional Parakeet engine, not
 asserting a real-world WER or automatically approving orders. Separate
 production-path smoke and segmentation tests are required on the new code.
+
+## Integrated Parakeet smoke (2026-12-09)
+
+[Run 48413694447](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48413694447),
+commit `0005d19`: separate setup, production subprocess and strict short
+quantity/unit/product check passed on Linux 3.12 and Windows 3.14.
+End-to-end child-process times for the short fixture (including loading)
+were 3.00 s and 2.07 s, respectively, on those runners. A repeated synthetic
+24.8-second note was split into two segments, with no waveform samples
+lost, and transcribed all nine occurrences of "leche". Linux merged one
+"Dos cajas" into "Doscajas"; Windows also made unit/quantity and preposition
+errors near the end. This is segmentation and execution evidence, not a
+long-note accuracy pass. Keep human review mandatory.
+
+The subsequent smoke also requires exactly nine occurrences of the product
+and audits resolved Python packages in a separate audit environment. This
+does not scan native libraries bundled in wheels or certify the runtime.

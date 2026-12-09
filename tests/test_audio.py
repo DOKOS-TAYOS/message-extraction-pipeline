@@ -399,4 +399,6 @@ def test_explicit_engine_reaches_only_local_worker(
         return subprocess.CompletedProcess(command, 0, stdout=b'"Dos cajas"')
 
     monkeypatch.setattr("app.audio.subprocess.run", run)
-    assert transcribe_local(settings, b"OggS fake", time.monotonic() + 10) == "Dos cajas"
+    assert (
+        transcribe_local(settings, b"OggS fake", time.monotonic() + 10) == "Dos cajas"
+    )

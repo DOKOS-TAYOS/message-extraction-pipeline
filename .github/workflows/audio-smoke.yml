@@ -51,3 +51,14 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -m scripts.audio_smoke --runtime audio-smoke-runtime --engine parakeet
+      - name: Audit isolated audio Python dependencies
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './audio-smoke-runtime/venv/Scripts/python.exe' } else { './audio-smoke-runtime/venv/bin/python' }
+          $resolved = Join-Path $env:RUNNER_TEMP 'audio-resolved.txt'
+          & $python -m pip freeze | Set-Content -Encoding utf8 $resolved
+          python -m venv audio-audit-runtime
+          $audit = if ($IsWindows) { './audio-audit-runtime/Scripts/python.exe' } else { './audio-audit-runtime/bin/python' }
+          & $audit -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
+          & $audit -m pip_audit --no-deps --disable-pip --strict -r $resolved

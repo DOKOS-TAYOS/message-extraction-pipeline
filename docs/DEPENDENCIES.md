@@ -21,7 +21,7 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 
 ## Optional audio environment
 
-The optional [local transcription setup](AUDIO.md) installs a separate runtime with faster-whisper 1.2.1, PyAV 18.1.1 and CTranslate2 4.9.2, and a pinned multilingual Whisper Base model. It does not modify the main manifest or installer. The model and runtime are downloaded explicitly by the operator, not bundled. The separate transitive dependency inventory, security review and redistribution review are still required before commercial audio deployment.
+The optional [local transcription setup](AUDIO.md) installs a separate runtime with faster-whisper 1.2.1, PyAV 18.1.1 and CTranslate2 4.9.2, and a pinned multilingual Whisper Small model. It does not modify the main manifest or installer. The model and runtime are downloaded explicitly by the operator, not bundled. The separate transitive dependency inventory, security review and redistribution review are still required before commercial audio deployment.
 
 ## Indirect dependencies
 

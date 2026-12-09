@@ -8,7 +8,7 @@ import sys
 import venv
 from pathlib import Path
 
-MODEL_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
+MODEL_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
 
 
 def main() -> None:
@@ -45,7 +45,7 @@ def main() -> None:
             "-I",
             "-c",
             "import sys; from huggingface_hub import snapshot_download; "
-            "snapshot_download(repo_id='Systran/faster-whisper-base', "
+            "snapshot_download(repo_id='Systran/faster-whisper-small', "
             "revision=sys.argv[1], local_dir=sys.argv[2], token=False, "
             "allow_patterns=['config.json','model.bin','tokenizer.json',"
             "'vocabulary.txt','preprocessor_config.json'])",

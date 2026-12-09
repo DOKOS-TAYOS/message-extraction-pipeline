@@ -58,6 +58,7 @@ def main() -> None:
     if (
         not isinstance(text, str)
         or not re.search(r"\b(dos|2)\b", text.lower())
+        or not re.search(r"\bcajas\b", text.lower())
         or not re.search(r"\bleche\b", text.lower())
     ):
         raise SystemExit(f"Synthetic voice recognition mismatch: {text!r}")

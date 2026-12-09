@@ -29,10 +29,14 @@ For native Windows scheduled-task deployments, the separate Python must be
 available to LocalService and the runtime/model directory must have appropriate
 read/execute permissions for that account; do not make it writable by arbitrary
 users. The script refuses to overwrite an existing runtime directory. It installs
-binary wheels and downloads the multilingual base model from the pinned
+binary wheels and downloads the multilingual Small model from the pinned
 Systran model revision. Internet is required **only for this provisioning
 step** and for WhatsApp's API, not for speech recognition. It then tries to
-load the model in CPU INT8 mode. Download/install time depends on network
+load the model in CPU INT8 mode. The Small model download is about 486 MB;
+Base misrecognized the quantity in the synthetic acceptance test on both
+Windows and Linux, even with beam search. Small remains CPU-only. Keep an
+existing Base runtime untouched and provision a new directory if upgrading.
+Download/install time depends on network
 and machine; no low-end laptop benchmark has yet been run. If setup fails,
 inspect the error, remove only the newly created incomplete runtime after
 confirming its path, and retry. Do not copy model files or dependencies into
@@ -95,7 +99,7 @@ verification remain required. Restart the service normally.
   deployment. Faster-whisper and CTranslate2 are MIT; PyAV/FFmpeg and the
   transitive packages retain their own licenses. No runtime or weights are
   bundled or redistributed here. Model source:
-  <https://huggingface.co/Systran/faster-whisper-base/tree/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66>.
+  <https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120>.
 
 ## Pilot acceptance and disable
 

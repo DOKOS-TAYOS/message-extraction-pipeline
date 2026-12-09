@@ -9,12 +9,13 @@ extraction provider is still separately configured and may be cloud-based.
 ## Setup on a native Windows or Linux host
 
 Start with an already working text-only installation and a synthetic test
-number. The optional runtime uses Python 3.12 or 3.13 (64-bit), faster-whisper
+number. The optional runtime uses Python 3.12, 3.13 or 3.14 (64-bit), faster-whisper
 1.2.1, PyAV 18.1.1 and CTranslate2 4.9.2 in a **separate** environment.
 It does not modify the main app virtual environment, requirements or
 installer. The native installer has a separately bundled Python version;
 use an installed supported Python to provision audio. Native installer
-automation and container installation are not yet validated.
+automation and container installation are not yet validated. Python 3.14
+support is a candidate until the optional runtime smoke passes.
 
 From the repository checkout, with a supported Python:
 

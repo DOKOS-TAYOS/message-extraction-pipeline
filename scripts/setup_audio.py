@@ -15,8 +15,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=Path("data/audio-runtime"))
     args = parser.parse_args()
-    if sys.version_info[:2] not in {(3, 12), (3, 13)}:
-        parser.error("Use a supported 64-bit Python 3.12 or 3.13.")
+    if sys.version_info[:2] not in {(3, 12), (3, 13), (3, 14)} or sys.maxsize <= 2**32:
+        parser.error("Use a supported 64-bit Python 3.12, 3.13 or 3.14.")
     root = args.directory.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     environment = root / "venv"
@@ -38,6 +38,7 @@ def main() -> None:
         ],
         check=True,
     )
+    subprocess.run([str(python), "-I", "-m", "pip", "check"], check=True)
     model = root / "model"
     subprocess.run(
         [
@@ -47,6 +48,7 @@ def main() -> None:
             "import sys; from huggingface_hub import snapshot_download; "
             "snapshot_download(repo_id='Systran/faster-whisper-small', "
             "revision=sys.argv[1], local_dir=sys.argv[2], token=False, "
+            "endpoint='https://huggingface.co', "
             "allow_patterns=['config.json','model.bin','tokenizer.json',"
             "'vocabulary.txt','preprocessor_config.json'])",
             MODEL_REVISION,

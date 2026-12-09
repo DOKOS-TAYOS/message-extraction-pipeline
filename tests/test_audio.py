@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.audio import download_audio, transcribe_local
+from app.domain import Order
 from app.excel import read_catalog, read_mapping
 from app.main import create_app
 from app.settings import Settings
@@ -188,9 +189,10 @@ def test_signed_webhook_only_persists_audio(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     app = create_app(settings, start_worker=False)
     body = json.dumps(event_payload()).encode()
-    signature = "sha256=" + hmac.new(
-        settings.meta_secret.encode(), body, hashlib.sha256
-    ).hexdigest()
+    signature = (
+        "sha256="
+        + hmac.new(settings.meta_secret.encode(), body, hashlib.sha256).hexdigest()
+    )
     with TestClient(app) as client:
         assert client.post("/webhook", content=body).status_code == 403
         for _ in range(2):
@@ -203,9 +205,10 @@ def test_signed_webhook_only_persists_audio(tmp_path: Path) -> None:
     store = app.state.store
     assert len(store.list_rows("SELECT id FROM messages")) == 2
     assert len(store.list_rows("SELECT message_id FROM audio_messages")) == 1
-    assert store.list_rows("SELECT text FROM messages WHERE id='m1'")[0][
-        "text"
-    ] == AUDIO_PENDING_TEXT
+    assert (
+        store.list_rows("SELECT text FROM messages WHERE id='m1'")[0]["text"]
+        == AUDIO_PENDING_TEXT
+    )
 
 
 def test_audio_worker_masks_transcript_and_forces_review(
@@ -278,11 +281,22 @@ def test_audio_worker_masks_transcript_and_forces_review(
         assert job["state"] == "review"
         assert job["proposed"] is not None
         assert "audio" in job["issues"]
-        assert store.export_rows(None) == []
+        assert store.list_rows("SELECT id FROM orders") == []
+        with pytest.raises(ValueError, match="Resolve all pending messages"):
+            store.export_rows(None)
         assert store.audio_for_job(job["id"])[0]["media_id"] is None
         store.reprocess(job["id"], 0, "operator")
         assert process_one(store, settings, catalog, client)
     assert calls == ["456"]
+    job = store.list_rows("SELECT * FROM jobs")[0]
+    assert job["state"] == "review"
+    store.resolve(
+        job["id"],
+        Order.model_validate_json(job["proposed"]),
+        "operator",
+        revision=job["review_revision"],
+    )
+    assert len(store.export_rows(None)) == 1
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -342,8 +356,7 @@ def test_transcriber_environment_excludes_secrets(
 
     monkeypatch.setattr("app.audio.subprocess.run", run)
     assert (
-        transcribe_local(settings, b"OggS fake", time.monotonic() + 10)
-        == "Dos cajas"
+        transcribe_local(settings, b"OggS fake", time.monotonic() + 10) == "Dos cajas"
     )
 
 

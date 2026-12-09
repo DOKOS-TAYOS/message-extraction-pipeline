@@ -101,6 +101,16 @@ verification remain required. Restart the service normally.
 
 1. Run the existing text-only tests, then the audio regression tests. Tests
    use mocked Meta and transcription, not real customer data or paid APIs.
+   The separate path-filtered CPU audio smoke workflow provisions the optional
+   runtime on Windows and Linux and transcribes a short synthetic Spanish
+   fixture. Reproduce from a checkout with
+   `python -m scripts.audio_smoke --runtime data/audio-runtime` after setup.
+   The 1.76-second Ogg/Opus fixture says "Dos cajas de leche", was generated
+   with eSpeak (`espeak -v es -s 145 -w voice.wav 'Dos cajas de leche.'`)
+   and FFmpeg (`ffmpeg -i voice.wav -ac 1 -ar 48000 -c:a libopus -b:a 9k -application voip synthetic-voice.ogg`).
+   It contains no recording of a person. The smoke checks quantity and product
+   words and reports elapsed time; it is not a representative accuracy or
+   low-end hardware benchmark.
 2. On the target CPU, send a synthetic voice note containing catalog
    products and quantities to an authorized test number; send a text
    correction in the same batch. Confirm the transcript, proposal, forced

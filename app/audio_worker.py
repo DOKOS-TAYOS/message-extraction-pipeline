@@ -17,7 +17,7 @@ MAX_SAMPLES = 120 * 16_000
 SHORT_NOTE_SAMPLES = 5 * 16_000
 SHORT_NOTE_PADDING = 6400
 PARAKEET_MAX_SAMPLES = 20 * 16_000
-AUDIO_PROFILES = ("raw", "standard", "denoise")
+AUDIO_PROFILES = ("raw", "standard", "denoise", "dehum")
 
 
 def decode_ogg(data: bytes) -> np.ndarray:
@@ -104,6 +104,26 @@ def spectral_denoise(audio: np.ndarray, speech: list[dict]) -> np.ndarray:
     return result / np.maximum(weights, 1e-8)
 
 
+def suppress_mains_hum(audio: np.ndarray) -> np.ndarray:
+    """Reject stationary 50/60 Hz lines, preserving sample count and gain."""
+    if audio.ndim != 1 or not 0 < len(audio) <= MAX_SAMPLES:
+        raise ValueError("Invalid audio length")
+    if not np.isfinite(audio).all():
+        raise ValueError("Nonfinite audio")
+    # Reflection reduces endpoint discontinuities. Smooth narrow stopbands avoid
+    # the broad loss of low vocal frequencies caused by a high-pass filter.
+    pad = min(1600, len(audio) - 1)
+    padded = np.pad(audio, (pad, pad), mode="reflect")
+    frequency = np.fft.rfftfreq(len(padded), 1 / 16_000)
+    gain = np.ones_like(frequency)
+    for center in (50.0, 60.0):
+        offset = np.abs(frequency - center)
+        transition = np.clip((offset - 1.0) / 4.0, 0.0, 1.0)
+        gain *= 0.5 - 0.5 * np.cos(np.pi * transition)
+    filtered = np.fft.irfft(np.fft.rfft(padded) * gain, n=len(padded))
+    return filtered[pad : pad + len(audio)].astype(np.float32)
+
+
 def preprocess_waveform(audio: np.ndarray, profile: str) -> np.ndarray:
     if profile not in AUDIO_PROFILES:
         raise ValueError("Unsupported audio preprocessing profile")
@@ -115,6 +135,8 @@ def preprocess_waveform(audio: np.ndarray, profile: str) -> np.ndarray:
         ):
             raise ValueError("Invalid decoded audio")
         return audio
+    if profile == "dehum":
+        return suppress_mains_hum(audio)
     cleaned = standard_waveform(audio)
     if profile == "denoise":
         speech = get_speech_timestamps(

@@ -160,3 +160,70 @@ warning (not a calibrated SNR claim based on VAD alone), and a paired
 evaluation of an independently licensed CPU speech enhancement runtime
 such as DeepFilterNet or RNNoise. Never substitute a guessed quantity or
 accept a low-quality note automatically.
+
+## Human-voice evaluation and mains hum (2026-12-09)
+
+A contributor supplied eight Spanish recordings and references (about 121 s,
+one speaker). The supplied order of files was confirmed. The private corpus
+has the original audio, Ogg/Opus conversions and controlled noise/quiet
+variants; it is not included in the product. One fictional order was
+authorized for public evaluation only and is stored separately at
+[evaluation commit 613aa35](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/tree/613aa351f98dd89a2068b6935632c07a6abb64c0/evaluation/voice-demo).
+Its voice recording is not automatically MIT-licensed or redistributable
+with the application. Do not merge the evaluation branch.
+
+### Paired acoustic test on all eight recordings
+
+Offline, each original Ogg/Opus conversion was decoded to 16 kHz mono.
+Additive noise was scaled to a known whole-recording SNR before processing
+(no additional codec pass). A fixed 50/60 Hz narrowband notch was compared
+against the unmodified mixture, using the original recording as reference.
+Metric: scale-dependent signal-to-distortion ratio
+`10 log10(sum(reference^2) / sum((processed-reference)^2))`, without gain
+fitting or time alignment. The recordings are not laboratory clean targets.
+Results below are medians across eight recordings, not speech-recognition scores.
+
+| Interference | Input SNR | Median SDR improvement |
+| --- | ---: | ---: |
+| 50 Hz hum | 10 dB | +23.02 dB |
+| 50 Hz hum | 0 dB | +23.28 dB |
+| White noise | 10 dB | +0.01 dB |
+| White noise | 0 dB | +0.01 dB |
+| White noise + 50 Hz hum | 10 dB | +1.21 dB |
+| White noise + 50 Hz hum | 0 dB | +1.21 dB |
+
+On the unperturbed recordings median clean-to-filtered distortion ratio was
+45.72 dB. The longest note took at most 0.245 seconds in this local CPU test.
+No ASR inference on all eight was possible in that environment, which had
+neither model weights nor external network access. The results support an
+experimental `dehum` profile, not an automatic choice or a WER improvement
+claim. Broadband, nonstationary noise and other speakers remain unaddressed.
+
+### Run the local corpus benchmark
+
+From the repository checkout, with a previously provisioned optional runtime:
+
+~~~powershell
+python -m scripts.evaluate_audio_corpus --manifest "C:/private/corpus/manifest.json" --runtime "C:/private/audio-runtime" --profile raw --profile dehum --out "C:/private/results"
+~~~
+
+The manifest contains a `recordings` list, unique `id`, reference text,
+duration in seconds, optional `expected_records`, and `variants` mapping
+condition names to relative Ogg paths and SHA-256 values. Default condition is
+original; quiet, noise_10dB and noise_0dB can be selected explicitly when
+present. Input files are bounded, confined to the manifest directory and
+hash-checked. No files are downloaded or written to the source corpus; no
+network inference, GPU or new dependencies. Only previously installed
+trusted local weights and the existing isolated audio worker are used.
+Run offline for actual network isolation. Each note starts a fresh process;
+latency includes model loading. Outputs are local CSV and aggregate JSON
+with lexical WER, success/failure counts and failure-as-empty WER.
+Digits versus spoken numbers may be counted as different words. Exact
+quantity/unit/task/negation/correction accuracy still requires review of
+the supplied structured references; no automatic semantic score is claimed.
+Keep private inputs and result files outside Git and public CI.
+
+The separate path-filtered human-demo workflow uses only the single
+authorized public example and the pinned evaluation commit. It compares
+the same input across selected local CPU models and profiles. A green run
+means the benchmark executed, not that every transcription was correct.

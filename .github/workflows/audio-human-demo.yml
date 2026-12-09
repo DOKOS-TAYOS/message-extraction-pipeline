@@ -1,0 +1,47 @@
+name: Human voice CPU evaluation
+on:
+  pull_request:
+    paths:
+      - 'app/audio_worker.py'
+      - 'scripts/evaluate_audio_corpus.py'
+      - '.github/workflows/audio-human-demo.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: human-voice-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare-consented-voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Fetch only the consented public fixture at its pinned revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir consented-voice
+          base=https://raw.githubusercontent.com/DOKOS-TAYOS/message-extraction-pipeline/613aa351f98dd89a2068b6935632c07a6abb64c0/evaluation/voice-demo
+          curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/A02.ogg" -o consented-voice/A02.ogg
+          curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/manifest.json" -o consented-voice/manifest.json
+          echo '9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5  consented-voice/A02.ogg' | sha256sum --check
+      - name: Install four pinned candidate models in the optional environment
+        run: |
+          python -m scripts.setup_audio --model parakeet-v3 --model whisper-base --model whisper-es-small --model whisper-es-distil --directory human-runtime
+      - name: Run actual CPU inference on the single consented order
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          python -m scripts.evaluate_audio_corpus --manifest consented-voice/manifest.json --runtime human-runtime --profile raw --profile standard --profile denoise --profile dehum --out human-results
+          cat human-results/detail.csv
+          cat human-results/summary.json

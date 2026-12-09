@@ -417,6 +417,7 @@ def test_audio_preprocess_opt_in_and_validation(tmp_path: Path) -> None:
     assert settings.audio_preprocess == "raw"
     replace(settings, audio_preprocess="standard").validate()
     replace(settings, audio_preprocess="denoise").validate()
+    replace(settings, audio_preprocess="dehum").validate()
     with pytest.raises(ValueError, match="AUDIO_PREPROCESS"):
         replace(settings, audio_preprocess="unknown").validate()
     replace(

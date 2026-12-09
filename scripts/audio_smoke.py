@@ -15,7 +15,7 @@ def main() -> None:
     parser.add_argument("--runtime", required=True, type=Path)
     parser.add_argument("--engine", choices=["whisper", "parakeet"], default="whisper")
     parser.add_argument(
-        "--profile", choices=["raw", "standard", "denoise"], default="raw"
+        "--profile", choices=["raw", "standard", "denoise", "dehum"], default="raw"
     )
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)

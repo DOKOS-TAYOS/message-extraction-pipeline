@@ -204,3 +204,11 @@ speech transcription and none of these profiles recovered the original
 critical words at the tested noisy conditions. Do not treat denoise as a
 reliability guarantee. Prefer raw until a particular model and profile
 are validated on representative authorized recordings.
+
+The fourth optional profile, `dehum`, suppresses stationary mains
+interference at 50 and 60 Hz with smooth narrow frequency-domain stopbands
+(±1 Hz stop, ±5 Hz transition boundary) and reflection padding. It preserves
+duration and does not normalize amplitude. It is not a broadband denoiser.
+The default remains raw. The private-corpus evaluator described in
+[AUDIO_MODELS.md](AUDIO_MODELS.md) can test all four profiles without changing
+production settings or submitting recordings to inference APIs.

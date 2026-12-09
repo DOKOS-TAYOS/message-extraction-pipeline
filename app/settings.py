@@ -296,8 +296,10 @@ class Settings:
             raise ValueError("Run optional audio setup and configure absolute paths.")
         if self.audio_language not in {"es", "en", "auto"}:
             raise ValueError("AUDIO_LANGUAGE must be es, en or auto.")
-        if self.audio_preprocess not in {"raw", "standard", "denoise"}:
-            raise ValueError("AUDIO_PREPROCESS must be raw, standard or denoise.")
+        if self.audio_preprocess not in {"raw", "standard", "denoise", "dehum"}:
+            raise ValueError(
+                "AUDIO_PREPROCESS must be raw, standard, denoise or dehum."
+            )
 
     def validate_provider(self, *, require_key: bool = True) -> None:
         if (

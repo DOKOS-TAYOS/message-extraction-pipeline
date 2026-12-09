@@ -92,13 +92,10 @@ class WhatsAppSource:
 
     def messages(self, payload: dict) -> list[tuple[str, str, str, int]]:
         return [
-            self._normalize(*event)
-            for event in parse_messages(payload, self.phone_id)
+            self._normalize(*event) for event in parse_messages(payload, self.phone_id)
         ]
 
-    def events(
-        self, payload: dict
-    ) -> list[tuple[str, str, str, int] | AudioMessage]:
+    def events(self, payload: dict) -> list[tuple[str, str, str, int] | AudioMessage]:
         result: list[tuple[str, str, str, int] | AudioMessage] = []
         for mid, sender, value, ts, is_audio in parse_audio_events(
             payload, self.phone_id
@@ -151,6 +148,7 @@ def source_configs(raw: str) -> dict[str, str]:
     ):
         raise ValueError("Invalid source configuration")
     return data
+
 
 def audio_source_names(raw: str) -> frozenset[str]:
     """An empty list disables audio; JSON bridges cannot be selected."""

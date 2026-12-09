@@ -240,7 +240,9 @@ class Settings:
         if self.meta_phone_id:
             phones["whatsapp"] = self.meta_phone_id
         if self.demo or not selected <= phones.keys():
-            raise ValueError("Audio requires explicitly selected live WhatsApp sources.")
+            raise ValueError(
+                "Audio requires explicitly selected live WhatsApp sources."
+            )
         if any(not re.fullmatch(r"[0-9]{1,32}", phones[name]) for name in selected):
             raise ValueError("Invalid WhatsApp phone ID for audio.")
         token = self.meta_media_token
@@ -248,7 +250,8 @@ class Settings:
             not token
             or not token.isascii()
             or any(not 33 <= ord(c) <= 126 for c in token)
-            or token in {
+            or token
+            in {
                 self.admin_password,
                 self.csrf_secret,
                 self.meta_secret,
@@ -256,12 +259,17 @@ class Settings:
                 self.site_api_token,
                 self.api_key,
                 self.ai_api_key,
-                *(os.environ[key] for key in source_configs(self.json_sources).values()),
+                *(
+                    os.environ[key]
+                    for key in source_configs(self.json_sources).values()
+                ),
             }
         ):
             raise ValueError("Set an independent META_MEDIA_ACCESS_TOKEN.")
         if not re.fullmatch(r"v[0-9]{1,3}\.[0-9]{1,2}", self.meta_graph_version):
-            raise ValueError("Set META_GRAPH_VERSION to the supported Meta API version.")
+            raise ValueError(
+                "Set META_GRAPH_VERSION to the supported Meta API version."
+            )
         python = Path(self.audio_python)
         model = Path(self.audio_model_dir)
         if (

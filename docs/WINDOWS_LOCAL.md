@@ -63,6 +63,8 @@ It listens on 127.0.0.1:8000. Database, configuration and catalog are at
 `%ProgramData%\MessageExtractionPipeline`. Keep the PC connected to power
 and configure Windows to remain awake when it needs to receive requests.
 
+The optional [local WhatsApp audio module](AUDIO.md) is not part of the default installation. For a pilot, provision a separate supported all-users Python 3.12/3.13 environment in a private administrator-controlled directory; ensure the LocalService application account has the necessary read/execute access to the trusted runtime and model. Keep the existing app runtime unchanged and configure audio only after testing the ordinary text workflow.
+
 ### PowerShell installation for administrators
 
 Run Windows PowerShell 5.1 as administrator in a clean, trusted checkout.

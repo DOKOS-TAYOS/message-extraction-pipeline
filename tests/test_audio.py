@@ -1,15 +1,25 @@
 """Offline regression tests for optional WhatsApp audio boundaries."""
 
 import hashlib
+import hmac
 import json
+import subprocess
 import time
+from dataclasses import replace
+from pathlib import Path
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
-from app.audio import download_audio
+from app.audio import download_audio, transcribe_local
+from app.excel import read_catalog, read_mapping
+from app.main import create_app
+from app.settings import Settings
 from app.sources import AUDIO_PENDING_TEXT, AudioMessage, JsonSource, WhatsAppSource
 from app.store import Store
+from app.worker import process_one
+from scripts.demo import create_examples
 
 
 def event_payload() -> dict:
@@ -67,7 +77,7 @@ def test_json_bridge_rejects_audio_fields() -> None:
         )
 
 
-def test_durable_audio_deduplication_and_retry(tmp_path) -> None:
+def test_durable_audio_deduplication_and_retry(tmp_path: Path) -> None:
     store = Store(tmp_path / "orders.sqlite3")
     events = WhatsAppSource("whatsapp", "123", legacy=True).events(event_payload())
     assert store.ingest_whatsapp(events) == 2
@@ -142,3 +152,206 @@ def test_download_rejects_unsafe_media(transport: httpx.MockTransport) -> None:
             download_audio(
                 client, "456", "123", "v99.0", "synthetic", time.monotonic() + 10
             )
+
+
+def _settings(tmp_path: Path) -> Settings:
+    create_examples(tmp_path)
+    python = tmp_path / "fake-python"
+    python.touch()
+    model = tmp_path / "model"
+    model.mkdir()
+    for name in ("config.json", "model.bin", "tokenizer.json"):
+        (model / name).touch()
+    return Settings(
+        data=tmp_path,
+        admin_password="test-password-not-for-production",
+        csrf_secret="c" * 32,
+        meta_secret="synthetic-secret",
+        meta_verify="synthetic-verify",
+        meta_phone_id="123",
+        whatsapp_audio_sources='["whatsapp"]',
+        meta_media_token="synthetic-token",
+        meta_graph_version="v99.0",
+        audio_python=str(python),
+        audio_model_dir=str(model),
+        api_key="mock",
+        demo=False,
+        auto_accept=True,
+        output_format="json",
+        debounce=0,
+        max_wait=0,
+        max_attempts=1,
+    )
+
+
+def test_signed_webhook_only_persists_audio(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    app = create_app(settings, start_worker=False)
+    body = json.dumps(event_payload()).encode()
+    signature = "sha256=" + hmac.new(
+        settings.meta_secret.encode(), body, hashlib.sha256
+    ).hexdigest()
+    with TestClient(app) as client:
+        assert client.post("/webhook", content=body).status_code == 403
+        for _ in range(2):
+            response = client.post(
+                "/webhook",
+                content=body,
+                headers={"X-Hub-Signature-256": signature},
+            )
+            assert response.status_code == 200
+    store = app.state.store
+    assert len(store.list_rows("SELECT id FROM messages")) == 2
+    assert len(store.list_rows("SELECT message_id FROM audio_messages")) == 1
+    assert store.list_rows("SELECT text FROM messages WHERE id='m1'")[0][
+        "text"
+    ] == AUDIO_PENDING_TEXT
+
+
+def test_audio_worker_masks_transcript_and_forces_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _settings(tmp_path)
+    store = Store(tmp_path / "orders.sqlite3")
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    store.ingest_whatsapp(
+        [
+            AudioMessage("m1", "sender", 100, "456", "123"),
+            ("m2", "sender", "Gracias", 101),
+        ]
+    )
+    calls = []
+
+    def transcribe(
+        config: Settings, media_id: str, phone_id: str, deadline: float
+    ) -> str:
+        assert config is settings
+        assert (media_id, phone_id) == ("456", "123")
+        assert deadline > time.monotonic()
+        calls.append(media_id)
+        return "Ponme 2 kg de patata. Correo: synthetic@example.com"
+
+    def generate(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert "synthetic@example.com" not in payload["input"]
+        assert "[PII_EMAIL_" in payload["input"]
+        assert "2 kg de patata" in payload["input"]
+        assert "Gracias" in payload["input"]
+        assert AUDIO_PENDING_TEXT not in payload["input"]
+        result = {
+            "intent": "new",
+            "operations": [
+                {
+                    "action": "add",
+                    "product": "patata",
+                    "quantity": "2",
+                    "unit": "kg",
+                    "evidence": "2 kg de patata",
+                }
+            ],
+            "delivery_date": None,
+            "ambiguities": [],
+            "evidence": "Ponme 2 kg de patata",
+        }
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": json.dumps(result)}
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 10, "output_tokens": 10},
+            },
+        )
+
+    monkeypatch.setattr("app.worker.transcribe_whatsapp", transcribe)
+    with httpx.Client(transport=httpx.MockTransport(generate)) as client:
+        assert process_one(store, settings, catalog, client)
+        job = store.list_rows("SELECT * FROM jobs")[0]
+        assert job["state"] == "review"
+        assert job["proposed"] is not None
+        assert "audio" in job["issues"]
+        assert store.export_rows(None) == []
+        assert store.audio_for_job(job["id"])[0]["media_id"] is None
+        store.reprocess(job["id"], 0, "operator")
+        assert process_one(store, settings, catalog, client)
+    assert calls == ["456"]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_unresolved_audio_never_reaches_order_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool
+) -> None:
+    settings = _settings(tmp_path)
+    if not enabled:
+        settings = replace(settings, whatsapp_audio_sources="[]")
+    store = Store(tmp_path / "orders.sqlite3")
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    store.ingest_whatsapp([AudioMessage("m", "sender", 100, "456", "123")])
+    called = []
+
+    def fail_transcription(
+        config: Settings, media_id: str, phone_id: str, deadline: float
+    ) -> str:
+        called.append(media_id)
+        raise ValueError("Synthetic media failure")
+
+    def unexpected_provider(request: httpx.Request) -> httpx.Response:
+        pytest.fail("The order model must not receive an unresolved audio batch")
+
+    monkeypatch.setattr("app.worker.transcribe_whatsapp", fail_transcription)
+    with httpx.Client(transport=httpx.MockTransport(unexpected_provider)) as client:
+        assert process_one(store, settings, catalog, client)
+    assert called == (["456"] if enabled else [])
+    job = store.list_rows("SELECT * FROM jobs")[0]
+    assert job["state"] == "review"
+    assert store.audio_for_job(job["id"])[0]["media_id"] == "456"
+    store.resolve(job["id"], None, "operator")
+    assert store.audio_for_job(job["id"])[0]["media_id"] is None
+
+
+def test_transcriber_environment_excludes_secrets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _settings(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+    monkeypatch.setenv("META_MEDIA_ACCESS_TOKEN", "synthetic-token")
+    monkeypatch.setenv("HTTPS_PROXY", "https://example.invalid")
+
+    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        assert command[0] == settings.audio_python
+        assert command[1] == "-I"
+        assert kwargs["input"] == b"OggS fake"
+        env = kwargs["env"]
+        assert "OPENAI_API_KEY" not in env
+        assert "META_MEDIA_ACCESS_TOKEN" not in env
+        assert "HTTPS_PROXY" not in env
+        assert env["HF_HUB_OFFLINE"] == "1"
+        return subprocess.CompletedProcess(
+            command, 0, stdout=json.dumps("Dos cajas").encode()
+        )
+
+    monkeypatch.setattr("app.audio.subprocess.run", run)
+    assert (
+        transcribe_local(settings, b"OggS fake", time.monotonic() + 10)
+        == "Dos cajas"
+    )
+
+
+def test_only_configured_whatsapp_sources_can_enable_audio(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    settings.validate()
+    with pytest.raises(ValueError):
+        replace(settings, whatsapp_audio_sources='["unknown"]').validate()
+    with pytest.raises(ValueError):
+        replace(settings, meta_media_token="").validate()
+    replace(settings, whatsapp_audio_sources="[]", meta_media_token="").validate()

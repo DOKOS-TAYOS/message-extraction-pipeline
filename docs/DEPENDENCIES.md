@@ -19,6 +19,10 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | BSD-3-Clause | Local configuration without shell evaluation |
 | [pytest](https://pypi.org/project/pytest/9.0.3/) | 9.0.3 | MIT | Dev only |
 
+## Optional audio environment
+
+The optional [local transcription setup](AUDIO.md) installs a separate runtime with faster-whisper 1.2.1, PyAV 18.1.1 and CTranslate2 4.9.2, and a pinned multilingual Whisper Base model. It does not modify the main manifest or installer. The model and runtime are downloaded explicitly by the operator, not bundled. The separate transitive dependency inventory, security review and redistribution review are still required before commercial audio deployment.
+
 ## Indirect dependencies
 
 Clean Python 3.12 installs on Linux and Windows on 2026-11-27 resolved the

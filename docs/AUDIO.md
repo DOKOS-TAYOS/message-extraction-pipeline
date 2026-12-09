@@ -25,7 +25,10 @@ python -m scripts.setup_audio --directory data/audio-runtime
 For an installed application, use the installed copy of
 `scripts/setup_audio.py` with a supported Python and an administrator-owned
 absolute runtime directory outside the replaceable application payload.
-The script refuses to overwrite an existing runtime directory. It installs
+For native Windows scheduled-task deployments, the separate Python must be
+available to LocalService and the runtime/model directory must have appropriate
+read/execute permissions for that account; do not make it writable by arbitrary
+users. The script refuses to overwrite an existing runtime directory. It installs
 binary wheels and downloads the multilingual base model from the pinned
 Systran model revision. Internet is required **only for this provisioning
 step** and for WhatsApp's API, not for speech recognition. It then tries to

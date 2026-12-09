@@ -68,7 +68,7 @@ def main() -> None:
         audio,
         language=None if language == "auto" else language,
         task="transcribe",
-        beam_size=1,
+        beam_size=5,
         vad_filter=True,
         condition_on_previous_text=False,
     )

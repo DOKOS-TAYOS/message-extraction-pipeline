@@ -15,8 +15,8 @@ def main() -> None:
     parser.add_argument("--runtime", required=True, type=Path)
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)
-    python = runtime / "venv" / (
-        "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    python = (
+        runtime / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     )
     root = Path(__file__).resolve().parents[1]
     fixture = root / "tests" / "fixtures" / "synthetic-voice.ogg"
@@ -55,9 +55,11 @@ def main() -> None:
         check=True,
     )
     text = json.loads(result.stdout)
-    if not isinstance(text, str) or not re.search(
-        r"\b(dos|2)\b", text.lower()
-    ) or not re.search(r"\bleche\b", text.lower()):
+    if (
+        not isinstance(text, str)
+        or not re.search(r"\b(dos|2)\b", text.lower())
+        or not re.search(r"\bleche\b", text.lower())
+    ):
         raise SystemExit(f"Synthetic voice recognition mismatch: {text!r}")
     print(
         f"CPU audio smoke passed in {time.monotonic() - start:.2f} seconds "

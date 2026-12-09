@@ -13,6 +13,7 @@ from pathlib import Path
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", required=True, type=Path)
+    parser.add_argument("--engine", choices=["whisper", "parakeet"], default="whisper")
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)
     python = (
@@ -47,6 +48,7 @@ def main() -> None:
             str(root / "app" / "audio_worker.py"),
             str(runtime / "model"),
             "es",
+            args.engine,
         ],
         input=data,
         stdout=subprocess.PIPE,

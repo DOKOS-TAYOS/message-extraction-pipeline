@@ -368,3 +368,35 @@ def test_only_configured_whatsapp_sources_can_enable_audio(tmp_path: Path) -> No
     with pytest.raises(ValueError):
         replace(settings, meta_media_token="").validate()
     replace(settings, whatsapp_audio_sources="[]", meta_media_token="").validate()
+
+
+def test_parakeet_requires_its_own_model_files(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    parakeet = replace(settings, audio_engine="parakeet")
+    with pytest.raises(ValueError, match="audio setup"):
+        parakeet.validate()
+    for name in (
+        "encoder.int8.onnx",
+        "decoder.int8.onnx",
+        "joiner.int8.onnx",
+        "tokens.txt",
+    ):
+        (Path(settings.audio_model_dir) / name).touch()
+    parakeet.validate()
+    with pytest.raises(ValueError, match="AUDIO_ENGINE"):
+        replace(settings, audio_engine="unknown").validate()
+    replace(settings, whatsapp_audio_sources="[]", audio_engine="unknown").validate()
+
+
+def test_explicit_engine_reaches_only_local_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = replace(_settings(tmp_path), audio_engine="parakeet")
+
+    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        assert command[-3:] == [settings.audio_model_dir, "es", "parakeet"]
+        assert kwargs["input"] == b"OggS fake"
+        return subprocess.CompletedProcess(command, 0, stdout=b'"Dos cajas"')
+
+    monkeypatch.setattr("app.audio.subprocess.run", run)
+    assert transcribe_local(settings, b"OggS fake", time.monotonic() + 10) == "Dos cajas"

@@ -40,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m scripts.setup_audio --directory audio-comparison-runtime
+          python -m scripts.setup_audio --engine whisper --directory audio-comparison-runtime
           $python = if ($IsWindows) { './audio-comparison-runtime/venv/Scripts/python.exe' } else { './audio-comparison-runtime/venv/bin/python' }
           & $python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple sherpa-onnx==2.0.3 psutil==7.2.2
           & $python -m pip check

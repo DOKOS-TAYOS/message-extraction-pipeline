@@ -21,7 +21,7 @@ speech-recognition acceptance is separate.
 From the repository checkout, with a supported Python:
 
 ~~~powershell
-python -m scripts.setup_audio --directory data/audio-runtime
+python -m scripts.setup_audio --engine parakeet --directory data/audio-runtime
 ~~~
 
 For an installed application, use the installed copy of
@@ -31,10 +31,14 @@ For native Windows scheduled-task deployments, the separate Python must be
 available to LocalService and the runtime/model directory must have appropriate
 read/execute permissions for that account; do not make it writable by arbitrary
 users. The script refuses to overwrite an existing runtime directory. It installs
-binary wheels and downloads the multilingual Small model from the pinned
-Systran model revision. Internet is required **only for this provisioning
+binary wheels and downloads the selected pinned model. Parakeet TDT 0.6B
+v3 INT8 is the recommended experimental candidate after the [comparison](AUDIO_MODELS.md).
+It uses sherpa-onnx 2.0.3 on CPU, with faster-whisper's local VAD shared.
+Use `--engine whisper` to install Whisper Small instead. The script's
+omitted engine retains the existing Whisper setup behavior; it prints an
+explicit `AUDIO_ENGINE` value for either choice. Internet is required **only for this provisioning
 step** and for WhatsApp's API, not for speech recognition. It then tries to
-load the model in CPU INT8 mode. The Small model download is about 486 MB;
+load the model in CPU INT8 mode. The Small model download is about 486 MB and Parakeet about 671 MB;
 Base misrecognized the quantity in the synthetic acceptance test on both
 Windows and Linux, even with beam search. Small remains CPU-only. Keep an
 existing Base runtime untouched and provision a new directory if upgrading.
@@ -44,8 +48,8 @@ inspect the error, remove only the newly created incomplete runtime after
 confirming its path, and retry. Do not copy model files or dependencies into
 the application's main environment.
 
-Copy the two absolute paths printed by the script into the private `.env`,
-then set:
+Copy the two absolute paths and `AUDIO_ENGINE` printed by the script into
+the private `.env`, then set:
 
 ~~~dotenv
 WHATSAPP_AUDIO_SOURCES=["whatsapp"]
@@ -63,7 +67,11 @@ and [download](https://www.postman.com/meta/whatsapp-business-platform/request/z
 The default source name is `whatsapp` for `META_PHONE_ID`; additional source
 names are the keys in `WHATSAPP_SOURCES`. Select only the intended names,
 not JSON sources. Multiple selected numbers need token access to each.
-Language is `es`, `en` or `auto`. Existing Meta app secret and webhook
+Language is `es`, `en` or `auto` for Whisper. Parakeet recognizes its
+supported European languages automatically; the language field does not
+force the language for that engine. Existing configurations without
+`AUDIO_ENGINE` continue using Whisper. No automatic fallback or cloud
+transcription. Existing Meta app secret and webhook
 verification remain required. Restart the service normally.
 
 ## Behavior and limits
@@ -86,8 +94,13 @@ verification remain required. Restart the service normally.
   the recording, and 400 ms of silence are added on each side before
   decoding. The fixed synthetic test recovered the spoken quantity and
   product on both platforms with this preprocessing, but still confused
-  the unit. This is not a guarantee of correct transcription. It is not
-  a hardened OS sandbox. The worker has a 240-second audio budget per
+  the unit. Parakeet recognized the entire short test sentence on both
+  systems in the separate comparison. Parakeet notes longer than 20 seconds
+  are partitioned at detected pauses into bounded chunks, preserving all
+  samples; if no suitable pause exists the note fails for review instead
+  of being cut mid-speech. Both engines have the same 120-second input
+  ceiling. Neither is a guarantee of correct transcription. The child
+  process is not a hardened OS sandbox. The worker has a 240-second audio budget per
   attempt; existing retries apply. Long queues may delay text processing
   because the app deliberately retains one worker.
 - Raw audio is not written to the application database, logs or files and
@@ -115,7 +128,11 @@ verification remain required. Restart the service normally.
    The separate path-filtered CPU audio smoke workflow provisions the optional
    runtime on Windows and Linux and transcribes a short synthetic Spanish
    fixture. Reproduce from a checkout with
-   `python -m scripts.audio_smoke --runtime data/audio-runtime` after setup.
+   `python -m scripts.audio_smoke --runtime data/audio-runtime --engine parakeet`
+   after Parakeet setup. The selected candidate must pass the same original
+   quantity, unit and product criterion. Whisper's observed mistakes remain
+   documented in the comparison; Whisper is retained as a selectable
+   experimental backend, not certified on this fixture.
    The 1.76-second Ogg/Opus fixture says "Dos cajas de leche", was generated
    with eSpeak (`espeak -v es -s 145 -w voice.wav 'Dos cajas de leche.'`)
    and FFmpeg (`ffmpeg -i voice.wav -ac 1 -ar 48000 -c:a libopus -b:a 9k -application voip synthetic-voice.ogg`).
@@ -138,5 +155,5 @@ verification remain required. Restart the service normally.
 This is an experimental increment, not a production certification.
 
 See [CPU transcription model evaluation](AUDIO_MODELS.md) for the separate
-comparison of Whisper Base, Small and Parakeet. No extra production dependency
-is installed by this benchmark.
+comparison of Whisper Base, Small and Parakeet. No extra dependency is
+installed by this benchmark into any deployed runtime.

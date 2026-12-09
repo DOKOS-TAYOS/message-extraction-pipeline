@@ -1,14 +1,14 @@
 # CPU transcription model evaluation
 
 This is an experimental comparison, not another production input or provider.
-The application still uses the selected local Whisper model. Do not install
-benchmark packages in a deployed application environment.
+The application can explicitly select a local Whisper or Parakeet backend.
+Do not install benchmark packages in a deployed application environment.
 
 | Candidate | Runtime | Model storage (approx.) | License / assessment |
 | --- | --- | ---: | --- |
 | Whisper Base | faster-whisper / CTranslate2 INT8 | 145 MB | MIT upstream; installed and tested, misses quantity on original fixture |
 | Whisper Small | faster-whisper / CTranslate2 INT8 | 486 MB | MIT upstream; current candidate, padding improves quantity but unit still wrong |
-| NVIDIA Parakeet TDT 0.6B v3 | sherpa-onnx 2.0.3 / ONNX CPU INT8 | 671 MB | CC BY 4.0, 25 European languages; promising independent transducer, not yet validated here |
+| NVIDIA Parakeet TDT 0.6B v3 | sherpa-onnx 2.0.3 / ONNX CPU INT8 | 671 MB | CC BY 4.0, 25 European languages; independent transducer; best candidate in the synthetic comparison |
 | Vosk Small Spanish 0.42 | Vosk 0.3.45 | 39 MB compressed | Apache-2.0 model; potential low-memory alternative, Python package is old and requires an sdist for srt; defer until safe install is established |
 
 Sources: [NVIDIA model and terms](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3),
@@ -43,9 +43,32 @@ passed the strict audio acceptance gate. The original smoke remains unchanged
 and requires the correct quantity, unit and product. Word presence is only a
 diagnostic: it does not prove correct negation, association or numeric meaning.
 No production backend is switched automatically by benchmark results.
+The recommended new setup explicitly selects Parakeet; older configurations
+without an engine setting remain Whisper.
 
 Before choosing a default, test a representative authorized synthetic or
 consented human-speech corpus (Spanish accents, noise, corrections, product
 references and work durations); measure exact critical-field correctness,
 review rate, cold start and latency/RAM on the intended low-end CPU. All
 audio-derived orders still require manual review.
+
+## First comparison results (2026-12-09)
+
+[GitHub Actions run 48412963958](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48412963958),
+commit `7a264d2`. Four CPU threads; same 1.756-second Ogg/Opus fixture on
+Windows 3.14 and Linux 3.12. Model was already loaded; RAM is resident after
+inference, not peak. Linux included two extra generated sentences.
+
+| Model | Short-note output | Windows inference | Linux inference | Windows RSS | Linux WER (24 normalized words) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Whisper Base | los cajas de leche | 0.881 s | 0.618 s | 191.5 MiB | 7/24 = 29.17% |
+| Whisper Small | ¡Dos cachas de leche! | 2.682 s | 1.571 s | 357.5 MiB | 4/24 = 16.67% |
+| Parakeet v3 INT8 | Dos cajas de leche | 0.402 s | 0.232 s | 791.0 MiB | 1/24 = 4.17% |
+
+Parakeet's Linux RSS after the three cases reached 1171.6 MiB; cold model load
+was 1.741 s on Linux and 2.362 s on Windows. The time-log sentence had one
+word error ("Regista" instead of "Registra") but retained the durations,
+units and task words. The correction sentence matched all words. The
+results justify implementing an explicit optional Parakeet engine, not
+asserting a real-world WER or automatically approving orders. Separate
+production-path smoke and segmentation tests are required on the new code.

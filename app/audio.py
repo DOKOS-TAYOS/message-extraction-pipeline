@@ -168,6 +168,7 @@ def transcribe_local(settings: "Settings", data: bytes, deadline: float) -> str:
             str(Path(__file__).with_name("audio_worker.py").resolve()),
             settings.audio_model_dir,
             settings.audio_language,
+            settings.audio_engine,
         ],
         input=data,
         stdout=subprocess.PIPE,

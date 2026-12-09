@@ -31,6 +31,7 @@ class Settings:
     meta_graph_version: str = ""
     audio_python: str = ""
     audio_model_dir: str = ""
+    audio_engine: str = "whisper"
     audio_language: str = "es"
     json_sources: str = "{}"
     output_format: str = "xlsx"
@@ -101,6 +102,7 @@ class Settings:
             meta_graph_version=e.get("META_GRAPH_VERSION", ""),
             audio_python=e.get("AUDIO_PYTHON", ""),
             audio_model_dir=e.get("AUDIO_MODEL_DIR", ""),
+            audio_engine=e.get("AUDIO_ENGINE", "whisper"),
             audio_language=e.get("AUDIO_LANGUAGE", "es"),
             json_sources=e.get("JSON_SOURCES", "{}"),
             output_format=e.get("OUTPUT_FORMAT", "xlsx"),
@@ -270,16 +272,24 @@ class Settings:
             raise ValueError(
                 "Set META_GRAPH_VERSION to the supported Meta API version."
             )
+        if self.audio_engine == "whisper":
+            model_files = ("config.json", "model.bin", "tokenizer.json")
+        elif self.audio_engine == "parakeet":
+            model_files = (
+                "encoder.int8.onnx",
+                "decoder.int8.onnx",
+                "joiner.int8.onnx",
+                "tokens.txt",
+            )
+        else:
+            raise ValueError("AUDIO_ENGINE must be whisper or parakeet.")
         python = Path(self.audio_python)
         model = Path(self.audio_model_dir)
         if (
             not python.is_absolute()
             or not python.is_file()
             or not model.is_absolute()
-            or not all(
-                (model / name).is_file()
-                for name in ("config.json", "model.bin", "tokenizer.json")
-            )
+            or not all((model / name).is_file() for name in model_files)
         ):
             raise ValueError("Run optional audio setup and configure absolute paths.")
         if self.audio_language not in {"es", "en", "auto"}:

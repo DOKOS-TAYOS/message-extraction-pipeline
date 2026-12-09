@@ -45,6 +45,14 @@ This is not a delivery queue; reconcile stable order IDs and versions before
 sending anything to an ERP. Do not infer completion of external delivery from
 a successful download.
 
+## Optional voice notes
+
+Audio remains disabled by default. See [local audio setup](AUDIO.md) for
+`WHATSAPP_AUDIO_SOURCES`, `AUDIO_ENGINE`, model/runtime paths and the separate
+Meta media credential. Use `parakeet` or `whisper`; the original text
+and JSON contracts are unchanged. Keep those audio settings in the private
+dotenv configuration.
+
 ## AI provider
 
 Choose one provider and an enabled model ID. The fallback, if selected, uses

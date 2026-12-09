@@ -11,7 +11,7 @@ from pathlib import Path
 
 import psutil
 
-from app.audio_worker import decode_ogg, prepare_waveform
+from app.audio_worker import decode_ogg, load_transcriber
 
 THREADS = min(4, os.cpu_count() or 2)
 PARAKEET = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
@@ -47,7 +47,12 @@ def download(root: Path) -> None:
             PARAKEET,
             PARAKEET_REV,
             "parakeet",
-            ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"],
+            [
+                "encoder.int8.onnx",
+                "decoder.int8.onnx",
+                "joiner.int8.onnx",
+                "tokens.txt",
+            ],
         ),
     ):
         snapshot_download(
@@ -117,51 +122,8 @@ def generate(directory: Path) -> None:
 
 
 def load_backend(backend: str, root: Path):
-    if backend == "parakeet":
-        import sherpa_onnx
-
-        model = root / "parakeet"
-        recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
-            encoder=str(model / "encoder.int8.onnx"),
-            decoder=str(model / "decoder.int8.onnx"),
-            joiner=str(model / "joiner.int8.onnx"),
-            tokens=str(model / "tokens.txt"),
-            model_type="nemo_transducer",
-            num_threads=THREADS,
-            provider="cpu",
-        )
-
-        def recognize(audio, use_vad):
-            stream = recognizer.create_stream()
-            stream.accept_waveform(16000, audio)
-            recognizer.decode_stream(stream)
-            return stream.result.text
-
-        return recognize
-
-    from faster_whisper import WhisperModel
-
-    model = WhisperModel(
-        str(root / backend),
-        device="cpu",
-        compute_type="int8",
-        cpu_threads=THREADS,
-        num_workers=1,
-        local_files_only=True,
-    )
-
-    def recognize(audio, use_vad):
-        segments, _ = model.transcribe(
-            audio,
-            language="es",
-            task="transcribe",
-            beam_size=5,
-            vad_filter=use_vad,
-            condition_on_previous_text=False,
-        )
-        return "".join(segment.text for segment in segments)
-
-    return recognize
+    engine = "parakeet" if backend == "parakeet" else "whisper"
+    return load_transcriber(root / backend, engine, "es")
 
 
 def main() -> None:
@@ -208,9 +170,8 @@ def main() -> None:
         waveform = decode_ogg(file.read_bytes())
         if len(waveform) > 20 * 16000:
             raise ValueError("Benchmark fixtures must be short")
-        audio, use_vad = prepare_waveform(waveform)
         started = time.monotonic()
-        text = recognize(audio, use_vad).strip()
+        text = recognize(waveform).strip()
         elapsed = time.monotonic() - started
         tokens = words(text)
         ref = words(reference)
@@ -225,7 +186,9 @@ def main() -> None:
                     "missing_critical_words": [w for w in critical if w not in tokens],
                     "inference_seconds": round(elapsed, 3),
                     "rtf": round(elapsed / (len(waveform) / 16000), 3),
-                    "rss_after_inference_mib": round(process.memory_info().rss / 2**20, 1),
+                    "rss_after_inference_mib": round(
+                        process.memory_info().rss / 2**20, 1
+                    ),
                 },
                 ensure_ascii=True,
             ),

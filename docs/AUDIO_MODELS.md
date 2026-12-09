@@ -124,3 +124,39 @@ Neural denoising candidates for later controlled evaluation: [DeepFilterNet](htt
 (MIT/Apache-2.0 upstream; verify exact weight/runtime release), [RNNoise](https://github.com/xiph/rnnoise)
 (BSD-3-Clause). Do not add them before a measured field-level benefit and
 license/native dependency review. Current DSP uses existing NumPy and VAD only.
+
+## First preprocessing and Spanish catalog results (2026-12-09)
+
+Commit `6813f8c`. [CPU smoke on Windows and Linux](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48416375221)
+passed including DSP invariants, the existing strict clean-note smoke,
+segmentation and the isolated Python dependency audit.
+[Spanish catalog workflow](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48416375541)
+passed: both Spanish models were installed in one venv on Linux, and the MIT
+weight filter refused Parakeet before creating a runtime. No production
+accuracy guarantee follows from either green workflow.
+
+Correct quantity, unit and product on the same synthetic 1.756-second
+"Dos cajas de leche" fixture and its deterministic perturbations:
+
+| Model (OS) | Clean raw / standard / denoise | Quiet raw / standard / denoise | Noise 10 dB | Noise 0 dB |
+| --- | --- | --- | --- | --- |
+| Parakeet (Linux) | pass / pass / pass | pass / fail / fail | all fail | all fail |
+| Parakeet (Windows) | pass / fail / fail | pass / fail / fail | all fail | all fail |
+| HiTZ Small ES (Linux) | pass / pass / pass | fail / pass / pass | all fail | all fail |
+| Distil ES (Linux) | pass / pass / pass | pass / pass / pass | all fail | all fail |
+
+Parakeet's quiet/clean failures with conditioning included a changed
+quantity; at 0 dB it produced unrelated English output. The other models
+also produced incorrect text at 0 dB. Distil ES took roughly 4 seconds per
+short note with the model loaded, compared with about 1 second for HiTZ
+and 0.17–0.28 seconds for Parakeet on their respective Linux runners.
+These are different CI machines, not a controlled hardware comparison.
+
+Do not enable normalization or spectral reduction automatically: they
+reduced stationary noise in the DSP test but did not recover critical words
+in noisy speech. Retain raw by default. For subsequent work, prioritize
+a representative multi-speaker Spanish corpus, a reliable noise/quality
+warning (not a calibrated SNR claim based on VAD alone), and a paired
+evaluation of an independently licensed CPU speech enhancement runtime
+such as DeepFilterNet or RNNoise. Never substitute a guessed quantity or
+accept a low-quality note automatically.

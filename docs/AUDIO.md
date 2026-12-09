@@ -197,3 +197,10 @@ Keep raw as the default until representative field-level tests support a
 change. Spectral suppression may help steady background noise but can harm
 speech, especially overlapping voices or music. It is not a general source
 separator; no automatic spelling/number correction is performed.
+
+The initial experiments are documented in [AUDIO_MODELS.md](AUDIO_MODELS.md).
+In particular, normalization sometimes damages Parakeet's clean or weak
+speech transcription and none of these profiles recovered the original
+critical words at the tested noisy conditions. Do not treat denoise as a
+reliability guarantee. Prefer raw until a particular model and profile
+are validated on representative authorized recordings.

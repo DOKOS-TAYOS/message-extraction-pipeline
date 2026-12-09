@@ -411,6 +411,7 @@ def test_explicit_engine_reaches_only_local_worker(
         transcribe_local(settings, b"OggS fake", time.monotonic() + 10) == "Dos cajas"
     )
 
+
 def test_audio_preprocess_opt_in_and_validation(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     assert settings.audio_preprocess == "raw"

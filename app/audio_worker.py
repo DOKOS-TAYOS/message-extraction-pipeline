@@ -68,9 +68,7 @@ def standard_waveform(audio: np.ndarray) -> np.ndarray:
     return cleaned
 
 
-def spectral_denoise(
-    audio: np.ndarray, speech: list[dict]
-) -> np.ndarray:
+def spectral_denoise(audio: np.ndarray, speech: list[dict]) -> np.ndarray:
     """Conservative stationary-noise suppression using observed non-speech frames."""
     if not speech:
         raise ValueError("No speech detected")

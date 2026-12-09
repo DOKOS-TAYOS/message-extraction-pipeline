@@ -391,10 +391,18 @@ def test_parakeet_requires_its_own_model_files(tmp_path: Path) -> None:
 def test_explicit_engine_reaches_only_local_worker(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    settings = replace(_settings(tmp_path), audio_engine="parakeet")
+    settings = replace(
+        _settings(tmp_path), audio_engine="parakeet", audio_preprocess="denoise"
+    )
 
     def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess:
-        assert command[-3:] == [settings.audio_model_dir, "es", "parakeet"]
+        assert command[-5:] == [
+            settings.audio_model_dir,
+            "es",
+            "parakeet",
+            "--profile",
+            "denoise",
+        ]
         assert kwargs["input"] == b"OggS fake"
         return subprocess.CompletedProcess(command, 0, stdout=b'"Dos cajas"')
 
@@ -402,3 +410,14 @@ def test_explicit_engine_reaches_only_local_worker(
     assert (
         transcribe_local(settings, b"OggS fake", time.monotonic() + 10) == "Dos cajas"
     )
+
+def test_audio_preprocess_opt_in_and_validation(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    assert settings.audio_preprocess == "raw"
+    replace(settings, audio_preprocess="standard").validate()
+    replace(settings, audio_preprocess="denoise").validate()
+    with pytest.raises(ValueError, match="AUDIO_PREPROCESS"):
+        replace(settings, audio_preprocess="unknown").validate()
+    replace(
+        settings, whatsapp_audio_sources="[]", audio_preprocess="unknown"
+    ).validate()

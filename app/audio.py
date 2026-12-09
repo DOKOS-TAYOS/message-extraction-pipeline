@@ -169,6 +169,8 @@ def transcribe_local(settings: "Settings", data: bytes, deadline: float) -> str:
             settings.audio_model_dir,
             settings.audio_language,
             settings.audio_engine,
+            "--profile",
+            settings.audio_preprocess,
         ],
         input=data,
         stdout=subprocess.PIPE,

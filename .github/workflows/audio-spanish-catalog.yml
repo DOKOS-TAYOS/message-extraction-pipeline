@@ -1,0 +1,47 @@
+name: Spanish audio model catalog
+on:
+  pull_request:
+    paths:
+      - 'scripts/setup_audio.py'
+      - 'app/audio_worker.py'
+      - 'scripts/audio_preprocess_checks.py'
+      - '.github/workflows/audio-spanish-catalog.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: spanish-audio-catalog-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  spanish-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: List catalog and verify MIT-only weight policy
+        shell: bash
+        run: |
+          python -m scripts.setup_audio --list-models
+          if python -m scripts.setup_audio --model parakeet-v3 --mit-weights-only --directory rejected-runtime; then
+            exit 1
+          fi
+          test ! -e rejected-runtime
+      - name: Provision both Spanish models in a single isolated environment
+        run: |
+          python -m scripts.setup_audio --model whisper-es-small --model whisper-es-distil --directory spanish-runtime
+      - name: Compare clean, quiet and noisy Spanish fixture
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+        run: |
+          for model in whisper-es-small whisper-es-distil; do
+            echo "Model: $model"
+            spanish-runtime/venv/bin/python -m scripts.audio_preprocess_checks --engine whisper --model "spanish-runtime/models/$model"
+          done

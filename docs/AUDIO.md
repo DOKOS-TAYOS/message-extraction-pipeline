@@ -34,7 +34,23 @@ users. The script refuses to overwrite an existing runtime directory. It install
 binary wheels and downloads the selected pinned model. Parakeet TDT 0.6B
 v3 INT8 is the recommended experimental candidate after the [comparison](AUDIO_MODELS.md).
 It uses sherpa-onnx 2.0.3 on CPU, with faster-whisper's local VAD shared.
-Use `--engine whisper` to install Whisper Small instead. The script's
+Use `--engine whisper` to install Whisper Small instead. The catalog also
+supports named models and multiple downloads into a shared optional runtime:
+
+~~~powershell
+python -m scripts.setup_audio --list-models
+python -m scripts.setup_audio --model parakeet-v3 --model whisper-base --directory data/audio-runtime
+python -m scripts.setup_audio --model whisper-es-distil --mit-weights-only --directory data/audio-mit
+~~~
+
+Each command that installs requires a fresh directory; no existing runtime is
+overwritten. Named models live under `models/<id>`; legacy `--engine`
+retains `model/`. The installer records sources, pinned revisions and declared
+weight licenses in `catalog.json`. Copy only ONE printed configuration into
+the application's private dotenv. Other weights remain on disk, unloaded.
+`--mit-weights-only` rejects non-MIT model weights before creating a directory.
+It is not a license certification of all third-party libraries. The two
+Spanish fine-tunes are evaluation candidates, not validated production defaults. The script's
 omitted engine retains the existing Whisper setup behavior; it prints an
 explicit `AUDIO_ENGINE` value for either choice. Internet is required **only for this provisioning
 step** and for WhatsApp's API, not for speech recognition. It then tries to
@@ -56,6 +72,7 @@ WHATSAPP_AUDIO_SOURCES=["whatsapp"]
 META_MEDIA_ACCESS_TOKEN=<authorized Meta access token>
 META_GRAPH_VERSION=<supported version, e.g. vXX.X>
 AUDIO_LANGUAGE=es
+AUDIO_PREPROCESS=raw
 ~~~
 
 Use the actual supported Graph version shown by Meta (not the placeholder).
@@ -157,3 +174,26 @@ This is an experimental increment, not a production certification.
 See [CPU transcription model evaluation](AUDIO_MODELS.md) for the separate
 comparison of Whisper Base, Small and Parakeet. No extra dependency is
 installed by this benchmark into any deployed runtime.
+
+## Local signal conditioning (experimental)
+
+The decoder always validates and decodes Ogg/Opus, mixes to mono and resamples
+to 16 kHz. No new network call, GPU, external command or Python dependency is
+required by preprocessing. Select a profile with `AUDIO_PREPROCESS`:
+
+- `raw` (default): preserve decoded samples; use existing VAD/pause segmentation.
+- `standard`: remove DC offset and apply limited amplitude normalization (at
+  most 3x gain, 0.90 peak target), without changing duration or clipping.
+- `denoise`: standard conditioning plus conservative short-time spectral
+  subtraction using only detected non-speech windows, excluding speech
+  boundaries. Requires at least 20 eligible noise-reference frames; otherwise
+  returns the standard waveform. Attenuation has a 0.60 amplitude floor,
+  preserving weak speech. No inference-based reconstruction of words.
+
+The optional CPU smoke compares clean, quiet and fixed synthetic noise (10 and
+0 dB input SNR) with all three profiles, validates length and finiteness,
+and measures latency. It does not silently choose the best-looking transcript.
+Keep raw as the default until representative field-level tests support a
+change. Spectral suppression may help steady background noise but can harm
+speech, especially overlapping voices or music. It is not a general source
+separator; no automatic spelling/number correction is performed.

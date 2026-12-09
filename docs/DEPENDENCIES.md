@@ -141,3 +141,11 @@ Each platform may select a different wheel for the same version.
 Dependabot tracks the direct Python manifests, Docker references and Actions.
 Review its suggestions and regenerate constraints in any PR that changes the
 resolution. Keep audit and formatting tools outside application requirements.
+
+Optional model catalog selections and original weight licenses are recorded in
+[AUDIO_MODELS.md](AUDIO_MODELS.md). The setup flag `--mit-weights-only` filters
+the catalog by declared weight license, not the whole dependency tree.
+The signal conditioning profiles use the existing optional NumPy/Silero
+runtime; no new preprocessing library is required. Commercial deployment
+and distribution require retaining applicable notices and reviewing native
+FFmpeg components, model weights and training-data provenance separately.

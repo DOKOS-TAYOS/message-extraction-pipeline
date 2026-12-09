@@ -17,6 +17,7 @@ MAX_SAMPLES = 120 * 16_000
 SHORT_NOTE_SAMPLES = 5 * 16_000
 SHORT_NOTE_PADDING = 6400
 PARAKEET_MAX_SAMPLES = 20 * 16_000
+AUDIO_PROFILES = ("raw", "standard", "denoise")
 
 
 def decode_ogg(data: bytes) -> np.ndarray:
@@ -48,6 +49,81 @@ def decode_ogg(data: bytes) -> np.ndarray:
     if not chunks or samples == 0:
         raise ValueError("Empty audio")
     return np.concatenate(chunks).astype(np.float32, copy=False)
+
+
+def standard_waveform(audio: np.ndarray) -> np.ndarray:
+    """Remove DC and apply limited gain, without changing duration or clipping."""
+    if (
+        audio.ndim != 1
+        or not 0 < len(audio) <= MAX_SAMPLES
+        or not np.isfinite(audio).all()
+    ):
+        raise ValueError("Invalid decoded audio")
+    cleaned = audio.astype(np.float32, copy=True)
+    cleaned -= float(np.mean(cleaned, dtype=np.float64))
+    peak = float(np.max(np.abs(cleaned)))
+    if peak > 1e-5:
+        # Keep loud speech below full scale; boost weak recordings by at most 3x.
+        cleaned *= min(3.0, 0.90 / peak)
+    return cleaned
+
+
+def spectral_denoise(
+    audio: np.ndarray, speech: list[dict]
+) -> np.ndarray:
+    """Conservative stationary-noise suppression using observed non-speech frames."""
+    if not speech:
+        raise ValueError("No speech detected")
+    nfft, hop = 512, 256
+    padded = np.pad(audio, (nfft, nfft))
+    window = np.sqrt(np.hanning(nfft)).astype(np.float32)
+    frames = np.lib.stride_tricks.sliding_window_view(padded, nfft)[::hop]
+    centers = np.arange(len(frames)) * hop - nfft + nfft // 2
+    noise = (centers >= nfft // 2) & (centers < len(audio) - nfft // 2)
+    for span in speech:
+        # Never use samples near detected speech as a noise-only reference.
+        noise &= (centers < span["start"] - 1600) | (centers >= span["end"] + 1600)
+    if np.count_nonzero(noise) < 20:
+        return audio
+    spectrum = np.fft.rfft(frames * window, axis=1)
+    power = np.abs(spectrum) ** 2
+    floor = np.median(power[noise], axis=0)
+    if not np.any(floor > 1e-10):
+        return audio
+    # Subtract at most a modest amount of stationary noise; preserve weak
+    # phonemes with a 0.60 amplitude floor. Do not synthesize missing speech.
+    gain = np.sqrt(np.maximum(0.36, 1.0 - 1.2 * floor / (power + 1e-10)))
+    filtered = np.fft.irfft(spectrum * gain, n=nfft, axis=1) * window
+    result = np.zeros(len(padded), dtype=np.float32)
+    weights = np.zeros_like(result)
+    squared = window * window
+    for i, frame in enumerate(filtered):
+        start = i * hop
+        result[start : start + nfft] += frame.astype(np.float32)
+        weights[start : start + nfft] += squared
+    result = result[nfft : nfft + len(audio)]
+    weights = weights[nfft : nfft + len(audio)]
+    return result / np.maximum(weights, 1e-8)
+
+
+def preprocess_waveform(audio: np.ndarray, profile: str) -> np.ndarray:
+    if profile not in AUDIO_PROFILES:
+        raise ValueError("Unsupported audio preprocessing profile")
+    if profile == "raw":
+        if (
+            audio.ndim != 1
+            or not 0 < len(audio) <= MAX_SAMPLES
+            or not np.isfinite(audio).all()
+        ):
+            raise ValueError("Invalid decoded audio")
+        return audio
+    cleaned = standard_waveform(audio)
+    if profile == "denoise":
+        speech = get_speech_timestamps(
+            cleaned, min_silence_duration_ms=400, speech_pad_ms=100
+        )
+        cleaned = spectral_denoise(cleaned, speech)
+    return cleaned
 
 
 def prepare_waveform(audio: np.ndarray) -> tuple[np.ndarray, bool]:
@@ -185,6 +261,7 @@ def main() -> None:
     parser.add_argument(
         "engine", choices=["whisper", "parakeet"], nargs="?", default="whisper"
     )
+    parser.add_argument("--profile", choices=AUDIO_PROFILES, default="raw")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     # Read and validate untrusted audio before spending resources loading weights.
@@ -192,7 +269,7 @@ def main() -> None:
     recognize = load_transcriber(args.model_dir, args.engine, args.language)
     if args.check:
         return
-    text = recognize(audio).strip()
+    text = recognize(preprocess_waveform(audio, args.profile)).strip()
     if not text or len(text) > 100_000:
         raise ValueError("No speech transcribed or transcription too long")
     sys.stdout.write(json.dumps(text, ensure_ascii=True))

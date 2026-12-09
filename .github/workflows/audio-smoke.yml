@@ -8,6 +8,7 @@ on:
       - 'scripts/setup_audio.py'
       - 'scripts/audio_smoke.py'
       - 'scripts/audio_parakeet_checks.py'
+      - 'scripts/audio_preprocess_checks.py'
       - 'tests/fixtures/synthetic-voice.ogg'
       - '.github/workflows/audio-smoke.yml'
   workflow_dispatch:
@@ -51,6 +52,12 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -m scripts.audio_smoke --runtime audio-smoke-runtime --engine parakeet
+      - name: Compare preprocessing profiles on clean and noisy Spanish speech
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './audio-smoke-runtime/venv/Scripts/python.exe' } else { './audio-smoke-runtime/venv/bin/python' }
+          & $python -m scripts.audio_preprocess_checks --model audio-smoke-runtime/model
       - name: Audit isolated audio Python dependencies
         shell: pwsh
         run: |

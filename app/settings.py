@@ -33,6 +33,7 @@ class Settings:
     audio_model_dir: str = ""
     audio_engine: str = "whisper"
     audio_language: str = "es"
+    audio_preprocess: str = "raw"
     json_sources: str = "{}"
     output_format: str = "xlsx"
     ai_provider: str = "openai"
@@ -104,6 +105,7 @@ class Settings:
             audio_model_dir=e.get("AUDIO_MODEL_DIR", ""),
             audio_engine=e.get("AUDIO_ENGINE", "whisper"),
             audio_language=e.get("AUDIO_LANGUAGE", "es"),
+            audio_preprocess=e.get("AUDIO_PREPROCESS", "raw"),
             json_sources=e.get("JSON_SOURCES", "{}"),
             output_format=e.get("OUTPUT_FORMAT", "xlsx"),
             ai_provider=e.get("AI_PROVIDER", "openai"),
@@ -294,6 +296,8 @@ class Settings:
             raise ValueError("Run optional audio setup and configure absolute paths.")
         if self.audio_language not in {"es", "en", "auto"}:
             raise ValueError("AUDIO_LANGUAGE must be es, en or auto.")
+        if self.audio_preprocess not in {"raw", "standard", "denoise"}:
+            raise ValueError("AUDIO_PREPROCESS must be raw, standard or denoise.")
 
     def validate_provider(self, *, require_key: bool = True) -> None:
         if (

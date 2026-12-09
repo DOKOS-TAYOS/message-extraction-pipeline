@@ -89,3 +89,38 @@ long-note accuracy pass. Keep human review mandatory.
 The subsequent smoke also requires exactly nine occurrences of the product
 and audits resolved Python packages in a separate audit environment. This
 does not scan native libraries bundled in wheels or certify the runtime.
+
+## Catalog and licensing policy
+
+Original MEP code remains MIT. Model weights and libraries retain their own
+licenses; "commercially usable" is not equivalent to "MIT". Parakeet weights
+are CC BY 4.0, which permits commercial use subject to attribution. Its
+sherpa-onnx runtime is Apache-2.0. Whisper and the Spanish distilled model
+declare MIT for weights. HiTZ Small Spanish and its CT2 conversion declare
+Apache-2.0, a permissive commercial license compatible with MIT application
+code, with its own notice/patent terms. Do not relabel any third-party
+component as MIT. FFmpeg native wheel components and training-data provenance
+still require a release-level review; no weights or runtime are redistributed.
+
+| Catalog ID | Weight license | Approx. download | Status |
+| --- | --- | ---: | --- |
+| whisper-base | MIT | 145 MB | Tested, quantity error |
+| whisper-small | MIT | 486 MB | Tested, unit error |
+| parakeet-v3 | CC BY 4.0 | 671 MB | Recommended experimental, attribution |
+| whisper-es-small | Apache-2.0 | 253 MB | Spanish HiTZ CT2 INT8, evaluation only |
+| whisper-es-distil | MIT | 1.52 GB | Spanish distilled large-v3 CT2 FP16, CPU INT8 execution, evaluation only |
+
+Sources: [HiTZ original](https://huggingface.co/HiTZ/whisper-small-es),
+[pinned Spanish Small export](https://huggingface.co/EtMmohammedHafsati/es__HiTZ__whisper-small-es__int8/tree/e716c59755ac09b30f79833421de021ade93d2b9),
+[Spanish Distil upstream](https://huggingface.co/marianbasti/distil-whisper-large-v3-es),
+[pinned Distil export](https://huggingface.co/Einstellung/faster-distil-whisper-large-v3-es/tree/cb5dd717e391d995ece36145d501cbfa8a53a43e).
+Spanish-only weights may be a better fit but their author-reported WER is not
+comparable with our tests. Third-party exports are pinned data artifacts;
+they are not release-certified. The dedicated Spanish catalog workflow tests
+both in one independent venv. A strict MIT weight selection excludes Parakeet
+and HiTZ; this filter does not change library licenses or certify rights.
+
+Neural denoising candidates for later controlled evaluation: [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet)
+(MIT/Apache-2.0 upstream; verify exact weight/runtime release), [RNNoise](https://github.com/xiph/rnnoise)
+(BSD-3-Clause). Do not add them before a measured field-level benefit and
+license/native dependency review. Current DSP uses existing NumPy and VAD only.

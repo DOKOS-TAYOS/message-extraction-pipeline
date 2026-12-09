@@ -14,6 +14,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", required=True, type=Path)
     parser.add_argument("--engine", choices=["whisper", "parakeet"], default="whisper")
+    parser.add_argument(
+        "--profile", choices=["raw", "standard", "denoise"], default="raw"
+    )
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)
     python = (
@@ -49,6 +52,8 @@ def main() -> None:
             str(runtime / "model"),
             "es",
             args.engine,
+            "--profile",
+            args.profile,
         ],
         input=data,
         stdout=subprocess.PIPE,

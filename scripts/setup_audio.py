@@ -1,4 +1,4 @@
-"""Explicitly provision an isolated CPU audio runtime; never alter the main venv."""
+"""Provision one or more pinned CPU speech models in an independent runtime."""
 
 import argparse
 import json
@@ -8,13 +8,34 @@ import sys
 import venv
 from pathlib import Path
 
+WHISPER_FILES = [
+    "config.json",
+    "model.bin",
+    "tokenizer.json",
+    "vocabulary.txt",
+    "vocabulary.json",
+    "preprocessor_config.json",
+]
 MODELS = {
-    "whisper": (
+    "whisper-base": (
+        "whisper",
+        "MIT",
+        "Systran/faster-whisper-base",
+        "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+        WHISPER_FILES,
+        "lightweight multilingual; prior quantity error",
+    ),
+    "whisper-small": (
+        "whisper",
+        "MIT",
         "Systran/faster-whisper-small",
         "536b0662742c02347bc0e980a01041f333bce120",
-        ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"],
+        WHISPER_FILES,
+        "multilingual; prior unit error",
     ),
-    "parakeet": (
+    "parakeet-v3": (
+        "parakeet",
+        "CC-BY-4.0",
         "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
         "876ff91b4ab4b89c328afdb2b27ff879d3e42f87",
         [
@@ -23,15 +44,55 @@ MODELS = {
             "joiner.int8.onnx",
             "tokens.txt",
         ],
+        "recommended experimental multilingual candidate; attribution required",
+    ),
+    "whisper-es-small": (
+        "whisper",
+        "Apache-2.0",
+        "EtMmohammedHafsati/es__HiTZ__whisper-small-es__int8",
+        "e716c59755ac09b30f79833421de021ade93d2b9",
+        WHISPER_FILES,
+        "Spanish HiTZ fine-tune, third-party CT2 export; evaluation only",
+    ),
+    "whisper-es-distil": (
+        "whisper",
+        "MIT",
+        "Einstellung/faster-distil-whisper-large-v3-es",
+        "cb5dd717e391d995ece36145d501cbfa8a53a43e",
+        WHISPER_FILES,
+        "Spanish distillation, third-party CT2 export; evaluation only",
     ),
 }
+LEGACY_MODELS = {"whisper": "whisper-small", "parakeet": "parakeet-v3"}
+
+
+def selected_models(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> list[str]:
+    selected = args.model or [LEGACY_MODELS[args.engine or "whisper"]]
+    if len(set(selected)) != len(selected):
+        parser.error("Select each model only once.")
+    if args.mit_weights_only and any(MODELS[name][1] != "MIT" for name in selected):
+        parser.error(
+            "Selected weights are not MIT; use an MIT model from --list-models."
+        )
+    return selected
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=Path("data/audio-runtime"))
-    parser.add_argument("--engine", choices=MODELS, default="whisper")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--engine", choices=LEGACY_MODELS)
+    selection.add_argument("--model", choices=MODELS, action="append")
+    parser.add_argument("--list-models", action="store_true")
+    parser.add_argument("--mit-weights-only", action="store_true")
     args = parser.parse_args()
+    if args.list_models:
+        for name, (engine, license_id, _, _, _, note) in MODELS.items():
+            print(f"{name}: {engine}, {license_id}; {note}")
+        return
+    selected = selected_models(args, parser)
     if sys.version_info[:2] not in {(3, 12), (3, 13), (3, 14)} or sys.maxsize <= 2**32:
         parser.error("Use a supported 64-bit Python 3.12, 3.13 or 3.14.")
     root = args.directory.resolve()
@@ -44,9 +105,7 @@ def main() -> None:
         "av==18.1.1",
         "ctranslate2==4.9.2",
     ]
-    # Retain the common local decoder and Silero VAD from faster-whisper;
-    # only one set of speech-recognition weights is provisioned.
-    if args.engine == "parakeet":
+    if any(MODELS[name][0] == "parakeet" for name in selected):
         packages.append("sherpa-onnx==2.0.3")
     subprocess.run(
         [
@@ -64,24 +123,6 @@ def main() -> None:
         check=True,
     )
     subprocess.run([str(python), "-I", "-m", "pip", "check"], check=True)
-    model = root / "model"
-    repo, revision, patterns = MODELS[args.engine]
-    subprocess.run(
-        [
-            str(python),
-            "-I",
-            "-c",
-            "import json,sys; from huggingface_hub import snapshot_download; "
-            "snapshot_download(repo_id=sys.argv[1], revision=sys.argv[2], "
-            "local_dir=sys.argv[3], token=False, endpoint='https://huggingface.co', "
-            "allow_patterns=json.loads(sys.argv[4]))",
-            repo,
-            revision,
-            str(model),
-            json.dumps(patterns),
-        ],
-        check=True,
-    )
     worker = Path(__file__).resolve().parents[1] / "app" / "audio_worker.py"
     env = {
         key: os.environ[key]
@@ -97,24 +138,63 @@ def main() -> None:
             "OMP_NUM_THREADS": "4",
         }
     )
-    subprocess.run(
-        [
-            str(python),
-            "-I",
-            str(worker),
-            str(model),
-            "es",
-            args.engine,
-            "--check",
-        ],
-        env=env,
-        timeout=120,
-        check=True,
+    installed = []
+    for name in selected:
+        engine, license_id, repo, revision, patterns, note = MODELS[name]
+        # Preserve the old --engine directory layout; catalog selections are named.
+        model = root / "models" / name if args.model else root / "model"
+        print(f"Installing {name} ({license_id}): {note}", flush=True)
+        subprocess.run(
+            [
+                str(python),
+                "-I",
+                "-c",
+                "import json,sys; from huggingface_hub import snapshot_download; "
+                "snapshot_download(repo_id=sys.argv[1], revision=sys.argv[2], "
+                "local_dir=sys.argv[3], token=False, endpoint='https://huggingface.co', "
+                "allow_patterns=json.loads(sys.argv[4]))",
+                repo,
+                revision,
+                str(model),
+                json.dumps([*patterns, "README.md", "LICENSE", "LICENSE-*", "NOTICE"]),
+            ],
+            check=True,
+        )
+        subprocess.run(
+            [
+                str(python),
+                "-I",
+                str(worker),
+                str(model),
+                "es",
+                engine,
+                "--check",
+            ],
+            env=env,
+            timeout=120,
+            check=True,
+        )
+        installed.append(
+            {
+                "id": name,
+                "engine": engine,
+                "license": license_id,
+                "repo": repo,
+                "revision": revision,
+                "directory": model.as_posix(),
+                "note": note,
+            }
+        )
+    (root / "catalog.json").write_text(
+        json.dumps(installed, indent=2) + "\n", encoding="utf-8"
     )
     print("Audio runtime installed. It is not enabled yet.")
-    print("AUDIO_PYTHON=" + json.dumps(python.as_posix(), ensure_ascii=False))
-    print("AUDIO_MODEL_DIR=" + json.dumps(model.as_posix(), ensure_ascii=False))
-    print("AUDIO_ENGINE=" + args.engine)
+    print("Select ONE configuration below; the other models remain unloaded.")
+    for item in installed:
+        print(f"# {item['id']} ({item['license']})")
+        print("AUDIO_PYTHON=" + json.dumps(python.as_posix(), ensure_ascii=False))
+        print("AUDIO_MODEL_DIR=" + json.dumps(item["directory"], ensure_ascii=False))
+        print("AUDIO_ENGINE=" + item["engine"])
 
 
 if __name__ == "__main__":

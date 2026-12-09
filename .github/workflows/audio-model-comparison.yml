@@ -1,0 +1,65 @@
+name: CPU audio model comparison
+on:
+  pull_request:
+    paths:
+      - 'app/audio_worker.py'
+      - 'scripts/compare_audio_models.py'
+      - 'scripts/setup_audio.py'
+      - '.github/workflows/audio-model-comparison.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: audio-model-comparison-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.12'
+          - os: windows-latest
+            python: '3.14'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install synthetic speech tools (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+      - name: Provision isolated comparison runtime
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m scripts.setup_audio --directory audio-comparison-runtime
+          $python = if ($IsWindows) { './audio-comparison-runtime/venv/Scripts/python.exe' } else { './audio-comparison-runtime/venv/bin/python' }
+          & $python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple sherpa-onnx==2.0.3 psutil==7.2.2
+          & $python -m pip check
+          & $python -m scripts.compare_audio_models --models audio-comparison-runtime --prepare
+          if (-not $IsWindows) {
+            & $python -m scripts.compare_audio_models --models audio-comparison-runtime --generate synthetic-comparison
+          }
+      - name: Compare offline models with four CPU threads
+        shell: pwsh
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './audio-comparison-runtime/venv/Scripts/python.exe' } else { './audio-comparison-runtime/venv/bin/python' }
+          $fixtures = if ($IsWindows) { @() } else { @('--fixtures', 'synthetic-comparison') }
+          foreach ($backend in @('whisper-base', 'model', 'parakeet')) {
+            & $python -m scripts.compare_audio_models --models audio-comparison-runtime --backend $backend @fixtures
+          }

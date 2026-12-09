@@ -69,9 +69,7 @@ def main() -> None:
         raise ValueError("A complete local model is required")
     if language not in {"es", "en", "auto"}:
         raise ValueError("Unsupported transcription language")
-    audio, use_vad = prepare_waveform(
-        decode_ogg(sys.stdin.buffer.read(MAX_BYTES + 1))
-    )
+    audio, use_vad = prepare_waveform(decode_ogg(sys.stdin.buffer.read(MAX_BYTES + 1)))
     model = WhisperModel(
         str(model_dir),
         device="cpu",

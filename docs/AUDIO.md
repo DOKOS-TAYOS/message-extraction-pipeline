@@ -136,3 +136,7 @@ verification remain required. Restart the service normally.
    resolving queued audio. Text and signed JSON sources continue unchanged.
 
 This is an experimental increment, not a production certification.
+
+See [CPU transcription model evaluation](AUDIO_MODELS.md) for the separate
+comparison of Whisper Base, Small and Parakeet. No extra production dependency
+is installed by this benchmark.

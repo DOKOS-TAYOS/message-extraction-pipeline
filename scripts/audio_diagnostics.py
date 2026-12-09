@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from faster_whisper import WhisperModel
 
-from app.audio_worker import decode_ogg
+from app.audio_worker import SHORT_NOTE_PADDING, decode_ogg, prepare_waveform
 
 
 def main() -> None:
@@ -32,7 +32,16 @@ def main() -> None:
         num_workers=1,
         local_files_only=True,
     )
-    padded = np.pad(audio, (6400, 6400))
+    padded, use_vad = prepare_waveform(audio)
+    assert not use_vad
+    assert len(padded) == len(audio) + 2 * SHORT_NOTE_PADDING
+    assert np.array_equal(padded[SHORT_NOTE_PADDING:-SHORT_NOTE_PADDING], audio)
+    try:
+        prepare_waveform(np.zeros(16_000, dtype=np.float32))
+    except ValueError:
+        print("Short-note silence rejection: passed")
+    else:
+        raise AssertionError("Silent audio was accepted")
     prompt = "Transcripción literal en español de un mensaje de voz."
     cases = (
         ("production", audio, True, None, 5),
@@ -55,6 +64,18 @@ def main() -> None:
         )
         text = "".join(segment.text for segment in segments).strip()
         print(f"{name}: {text!r} ({time.monotonic() - started:.2f}s)")
+    # Exploratory, not an acceptance criterion or production default. Common
+    # independent unit names may be useful for a future configurable hint list.
+    segments, _ = model.transcribe(
+        padded,
+        language="es",
+        task="transcribe",
+        beam_size=5,
+        vad_filter=False,
+        condition_on_previous_text=False,
+        hotwords="unidades, cajas, paquetes, litros, kilos, piezas, horas, minutos",
+    )
+    print("optional-vocabulary:", repr("".join(s.text for s in segments).strip()))
 
 
 if __name__ == "__main__":

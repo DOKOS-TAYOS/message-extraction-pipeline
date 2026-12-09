@@ -14,8 +14,9 @@ number. The optional runtime uses Python 3.12, 3.13 or 3.14 (64-bit), faster-whi
 It does not modify the main app virtual environment, requirements or
 installer. The native installer has a separately bundled Python version;
 use an installed supported Python to provision audio. Native installer
-automation and container installation are not yet validated. Python 3.14
-support is a candidate until the optional runtime smoke passes.
+automation and container installation are not yet validated. The isolated runtime and model
+loaded successfully with Python 3.14 on the Windows CI runner; full
+speech-recognition acceptance is separate.
 
 From the repository checkout, with a supported Python:
 
@@ -80,7 +81,12 @@ verification remain required. Restart the service normally.
   over HTTPS. No redirects, caller URLs or environment proxies. It verifies
   size, Ogg signature and SHA-256. A fresh URL is requested on a retry.
 - A separate bounded subprocess decodes and transcribes in memory with
-  local files only, CPU INT8 and at most four inference threads. It is not
+  local files only, CPU INT8 and at most four inference threads. For notes
+  of up to five seconds, VAD checks that speech is present without cropping
+  the recording, and 400 ms of silence are added on each side before
+  decoding. The fixed synthetic test recovered the spoken quantity and
+  product on both platforms with this preprocessing, but still confused
+  the unit. This is not a guarantee of correct transcription. It is not
   a hardened OS sandbox. The worker has a 240-second audio budget per
   attempt; existing retries apply. Long queues may delay text processing
   because the app deliberately retains one worker.

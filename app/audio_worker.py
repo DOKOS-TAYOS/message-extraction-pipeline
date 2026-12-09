@@ -9,9 +9,12 @@ from pathlib import Path
 import av
 import numpy as np
 from faster_whisper import WhisperModel
+from faster_whisper.vad import get_speech_timestamps
 
 MAX_BYTES = 4 * 1024 * 1024
 MAX_SAMPLES = 120 * 16_000
+SHORT_NOTE_SAMPLES = 5 * 16_000
+SHORT_NOTE_PADDING = 6400
 
 
 def decode_ogg(data: bytes) -> np.ndarray:
@@ -45,6 +48,17 @@ def decode_ogg(data: bytes) -> np.ndarray:
     return np.concatenate(chunks).astype(np.float32, copy=False)
 
 
+def prepare_waveform(audio: np.ndarray) -> tuple[np.ndarray, bool]:
+    """Preserve boundary phonemes in short notes while rejecting absent speech."""
+    if len(audio) > SHORT_NOTE_SAMPLES:
+        return audio, True
+    if not get_speech_timestamps(audio):
+        raise ValueError("No speech detected")
+    # Keep the original samples intact. VAD is a gate, not a crop, for short
+    # notes; symmetric silence improved quantity recognition on both CI OSes.
+    return np.pad(audio, (SHORT_NOTE_PADDING, SHORT_NOTE_PADDING)), False
+
+
 def main() -> None:
     model_dir = Path(sys.argv[1])
     language = sys.argv[2]
@@ -55,7 +69,9 @@ def main() -> None:
         raise ValueError("A complete local model is required")
     if language not in {"es", "en", "auto"}:
         raise ValueError("Unsupported transcription language")
-    audio = decode_ogg(sys.stdin.buffer.read(MAX_BYTES + 1))
+    audio, use_vad = prepare_waveform(
+        decode_ogg(sys.stdin.buffer.read(MAX_BYTES + 1))
+    )
     model = WhisperModel(
         str(model_dir),
         device="cpu",
@@ -69,7 +85,7 @@ def main() -> None:
         language=None if language == "auto" else language,
         task="transcribe",
         beam_size=5,
-        vad_filter=True,
+        vad_filter=use_vad,
         condition_on_previous_text=False,
     )
     parts = []

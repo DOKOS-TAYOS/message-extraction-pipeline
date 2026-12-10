@@ -6,6 +6,7 @@ on:
       - 'scripts/compare_audio_models.py'
       - 'scripts/evaluate_audio_corpus.py'
       - 'scripts/audio_research_inputs.py'
+      - 'tests/test_audio_research_inputs.py'
       - 'scripts/setup_audio.py'
       - '.github/workflows/audio-model-comparison.yml'
   workflow_dispatch:
@@ -66,6 +67,7 @@ jobs:
           $python = if ($IsWindows) { './audio-comparison-runtime/venv/Scripts/python.exe' } else { './audio-comparison-runtime/venv/bin/python' }
           & $python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple sherpa-onnx==2.0.3 psutil==7.2.2
           & $python -m pip check
+          & $python -m unittest discover -s tests -p test_audio_research_inputs.py -v
           & $python -m scripts.compare_audio_models --models audio-comparison-runtime --prepare
           if (-not $IsWindows -and $env:GENERATE_EXTRA -eq 'true') {
             & $python -m scripts.compare_audio_models --models audio-comparison-runtime --generate synthetic-comparison

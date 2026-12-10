@@ -8,6 +8,7 @@ import numpy as np
 from app.audio_worker import decode_ogg
 from scripts.evaluate_audio_corpus import audio_path
 
+
 def noisy(audio: np.ndarray, seed: int) -> np.ndarray:
     """Fixed 10 dB whole-waveform SNR, with no second lossy codec pass."""
     noise = np.random.default_rng(seed).standard_normal(len(audio)).astype(np.float32)

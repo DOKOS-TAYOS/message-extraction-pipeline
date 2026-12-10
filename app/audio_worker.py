@@ -180,11 +180,18 @@ def prepare_waveform(audio: np.ndarray) -> tuple[np.ndarray, bool]:
     return np.pad(audio, (SHORT_NOTE_PADDING, SHORT_NOTE_PADDING)), False
 
 
-def segment_bounds(samples: int, speech: list[dict]) -> list[tuple[int, int]]:
-    """Partition a long note at natural silences, without dropping any samples."""
+def segment_bounds(
+    samples: int,
+    speech: list[dict],
+    *,
+    target_samples: int = PARAKEET_MAX_SAMPLES,
+) -> list[tuple[int, int]]:
+    """Prefer shorter pause-bounded chunks, preserving every input sample."""
+    if not 0 < target_samples <= PARAKEET_MAX_SAMPLES:
+        raise ValueError("Invalid segmentation target")
     if not speech:
         raise ValueError("No speech detected")
-    if samples <= PARAKEET_MAX_SAMPLES:
+    if samples <= target_samples:
         return [(0, samples)]
     cuts = [
         (left["end"] + right["start"]) // 2
@@ -196,9 +203,16 @@ def segment_bounds(samples: int, speech: list[dict]) -> list[tuple[int, int]]:
     start = 0
     while start < samples:
         end = max(
-            (cut for cut in cuts if start < cut <= start + PARAKEET_MAX_SAMPLES),
+            (cut for cut in cuts if start < cut <= start + target_samples),
             default=start,
         )
+        if end == start:
+            # Preserve continuous speech; use the first later natural boundary
+            # within the hard limit rather than cutting a word at the target.
+            end = min(
+                (cut for cut in cuts if start < cut <= start + PARAKEET_MAX_SAMPLES),
+                default=start,
+            )
         if end == start:
             raise ValueError("Long continuous audio: send shorter notes with pauses")
         bounds.append((start, end))
@@ -245,12 +259,27 @@ def load_transcriber(
         def recognize(audio: np.ndarray) -> str:
             from faster_whisper.vad import get_speech_timestamps
 
-            if not get_speech_timestamps(audio):
-                raise ValueError("No speech detected")
-            if len(audio) <= SHORT_NOTE_SAMPLES:
-                audio = np.pad(audio, (SHORT_NOTE_PADDING, SHORT_NOTE_PADDING))
-            segments = session.transcribe(audio, sample_rate=16000, language="es")
-            return " ".join(segment.text.strip() for segment in segments)
+            speech = get_speech_timestamps(
+                audio, min_silence_duration_ms=400, speech_pad_ms=100
+            )
+            bounds = segment_bounds(
+                len(audio), speech, target_samples=SHORT_NOTE_SAMPLES
+            )
+            parts = []
+            length = 0
+            for start, end in bounds:
+                chunk = audio[start:end]
+                if len(chunk) <= SHORT_NOTE_SAMPLES:
+                    chunk = np.pad(chunk, (SHORT_NOTE_PADDING, SHORT_NOTE_PADDING))
+                segments = session.transcribe(chunk, sample_rate=16000, language="es")
+                text = " ".join(segment.text.strip() for segment in segments).strip()
+                if not any(char.isalnum() for char in text):
+                    raise ValueError("Unrecognized speech segment")
+                length += len(text) + 1
+                if length > 100_000:
+                    raise ValueError("Transcription too long")
+                parts.append(text)
+            return " ".join(parts)
 
         return recognize
 

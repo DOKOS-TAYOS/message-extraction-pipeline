@@ -912,14 +912,14 @@ has an ambiguous decimal, noisy product substitution and spurious
 
 | Role | Model | Approximate weight download | Status |
 | --- | --- | ---: | --- |
-| Lead accuracy/resource candidate | Cohere Transcribe 2 Nano Q8 | 504 MB | Experimental native runtime; needs Windows and commercial component review |
+| Lead accuracy/resource candidate | Cohere Transcribe 2 Nano Q8 | 504 MB | Experimental worker; short-note Windows/Linux smoke passed, long-note requalification pending |
 | Established CPU reference | Parakeet v3 INT8 | 671 MB | Already selectable in optional worker, accuracy and speed reference |
 | Independent higher-capacity contrast | Whisper Medium | 1530 MB | Selectable in the optional catalog, MIT-declared weights; preserved quantities/corrections on prior ten variants |
 | Minimal existing runtime option | Whisper Base | 145 MB | Already selectable; correction omission risk |
 | Lightweight reserve | TranscribePsy EU-sub Q8 | 305 MB | Experimental native runtime, related to Parakeet; not independent ensemble evidence |
 
-The user-specified 2.5 GB limit has been applied to each model download.
-If also treated as an aggregate weight budget, Cohere+Parakeet+Base
+The 2.5 GB budget is now also a target for aggregate installed model
+weights. Cohere+Parakeet+Base
 is approximately 1.32 GB; adding the TranscribePsy reserve is about
 1.63 GB. Cohere+Medium+Base is approximately 2.18 GB. Cohere+Parakeet+
 Medium exceeds 2.5 GB, so use alternative profiles instead. These
@@ -966,3 +966,23 @@ in that job. Retain the SHA-256 and size bound, but allow a bounded
 900-second download and 30-minute research job for a deliberate rerun.
 The earlier Vosk comparison remains historical evidence; the model is
 not in the deployment shortlist.
+
+### Native Cohere qualification and aggregate budget
+
+[Run 48557270391](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48557270391)
+verified the real Cohere/Parakeet contrast in both directions on Linux
+and Windows. Both produced lexical agreement on the short synthetic
+fixture. The optional Python dependency audit reported no known
+vulnerabilities (not an audit of every bundled native component).
+Whole-note Cohere recognition failed repeated-phrase coverage identically
+on both platforms: 8/9 phrases at 24.80 s and 23/25 at 68.89 s.
+The experimental worker now prefers natural pauses near five seconds,
+preserves every sample, and permits continuous chunks up to 20 seconds
+before rejecting for review. Keep the existing strict long-note test;
+do not infer representative accuracy from repetition.
+
+For the 2.5 GB aggregate weight budget, prioritize Cohere+Whisper Medium
+(~2.035 GB), a distinct higher-capacity contrast candidate, or
+Cohere+Parakeet+Base (~1.32 GB) for a faster alternative. Do not select
+a default based on synthetic repetition alone. Runtime packages, model
+metadata, caches, temporary downloads and process RSS are separate.

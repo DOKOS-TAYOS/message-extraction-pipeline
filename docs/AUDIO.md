@@ -117,14 +117,15 @@ Use the printed `AUDIO_PYTHON`, `AUDIO_MODEL_DIR`, and `AUDIO_ENGINE=cohere`
 for the primary, or select `AUDIO_SECONDARY_ENGINE=cohere` and the matching
 model directory for sequential contrast. This preview requires
 `AUDIO_LANGUAGE=es` and `AUDIO_PREPROCESS=raw`.
-It rejects absent speech with local VAD, adds 400 ms of silence to both
-ends of notes up to five seconds, and submits longer notes as complete
-in-memory PCM. The fixed padding recovered the entire synthetic phrase
+It rejects absent speech with local VAD, prefers pause-bounded chunks
+of up to five seconds, and pads short chunks with 400 ms of silence at
+each end. If no suitable pause exists within five seconds, it permits the
+first later pause within 20 seconds; longer continuous speech fails for
+review rather than being cut mid-word. All input samples are retained. The fixed padding recovered the entire synthetic phrase
 on Linux and Windows in the binding experiment; raw input missed a
 quantity and word boundary. The original waveform is not rewritten,
-and no result-dependent choice between profiles is made. Long-note,
-representative-speaker and commercial native dependency validation remain
-outstanding. The native binding runs only in the existing isolated worker,
+and no result-dependent choice between profiles is made. Long-note requalification, representative-speaker and commercial native
+dependency validation remain outstanding. The native binding runs only in the existing isolated worker,
 not as an external executable or server. Mandatory human review remains.
 
 ## Behavior and limits

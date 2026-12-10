@@ -21,6 +21,18 @@ from app.audio import _gemini_response, _validated_transcript
         "a" * 100_001,
         "\ud800",
     ],
+    ids=[
+        "none",
+        "numeric",
+        "empty",
+        "whitespace",
+        "ellipsis",
+        "inaudible",
+        "repeated-inaudible",
+        "punctuation",
+        "oversized",
+        "surrogate",
+    ],
 )
 def test_reject_unusable_transcript(value: object) -> None:
     with pytest.raises(ValueError):
@@ -61,7 +73,9 @@ def test_gemini_rejects_malformed_usage(usage: object) -> None:
         "candidates": [
             {
                 "finishReason": "STOP",
-                "content": {"parts": [{"text": json.dumps({"transcript": "Dos cajas"})}]},
+                "content": {
+                    "parts": [{"text": json.dumps({"transcript": "Dos cajas"})}]
+                },
             }
         ],
         "usageMetadata": usage,

@@ -15,11 +15,17 @@ from scripts.audio_candidate_comparison import noisy
 from scripts.evaluate_audio_corpus import audio_path, distance, load_corpus, tokens
 
 MODEL_NAME = "vosk-model-small-es-0.42"
+LARGE_MODEL_NAME = "vosk-model-es-0.42"
 
 
-def unpack_model(archive: Path, destination: Path) -> None:
+def unpack_model(
+    archive: Path, destination: Path, *, large: bool = False
+) -> None:
     """Bound and validate an official versioned archive before extracting data."""
-    if not 0 < archive.stat().st_size <= 100_000_000:
+    model_name = LARGE_MODEL_NAME if large else MODEL_NAME
+    compressed_limit = 2_500_000_000 if large else 100_000_000
+    expanded_limit = 4_000_000_000 if large else 250_000_000
+    if not 0 < archive.stat().st_size <= compressed_limit:
         raise ValueError("Unexpected Vosk archive size")
     with archive.open("rb") as file:
         print(
@@ -27,10 +33,8 @@ def unpack_model(archive: Path, destination: Path) -> None:
         )
     with zipfile.ZipFile(archive) as model_zip:
         entries = model_zip.infolist()
-        if (
-            len(entries) > 500
-            or sum(entry.file_size for entry in entries) > 250_000_000
-        ):
+        expanded_bytes = sum(entry.file_size for entry in entries)
+        if len(entries) > 500 or expanded_bytes > expanded_limit:
             raise ValueError("Unexpected expanded model size")
         names = set()
         for entry in entries:
@@ -38,7 +42,7 @@ def unpack_model(archive: Path, destination: Path) -> None:
             if (
                 path.is_absolute()
                 or not path.parts
-                or path.parts[0] != MODEL_NAME
+                or path.parts[0] != model_name
                 or ".." in path.parts
                 or "\\" in entry.filename
                 or ":" in entry.filename
@@ -49,6 +53,16 @@ def unpack_model(archive: Path, destination: Path) -> None:
             names.add(path)
         destination.mkdir(parents=True, exist_ok=False)
         model_zip.extractall(destination)
+        print(
+            json.dumps(
+                {
+                    "archive_bytes": archive.stat().st_size,
+                    "expanded_bytes": expanded_bytes,
+                    "model": model_name,
+                }
+            ),
+            flush=True,
+        )
 
 
 def transcribe(model, waveform: np.ndarray) -> str:
@@ -74,9 +88,12 @@ def main() -> None:
     parser.add_argument("--model-dir", required=True, type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--archive", type=Path)
+    parser.add_argument("--large", action="store_true")
     args = parser.parse_args()
     if args.archive is not None:
-        unpack_model(args.archive.resolve(strict=True), args.model_dir.resolve())
+        unpack_model(
+            args.archive.resolve(strict=True), args.model_dir.resolve(), large=args.large
+        )
         return
     if args.manifest is None:
         parser.error("Provide --manifest for inference.")
@@ -85,13 +102,14 @@ def main() -> None:
 
     manifest = args.manifest.resolve(strict=True)
     records = load_corpus(manifest, ["original"])
+    label = "vosk-large-es" if args.large else "vosk-small-es"
     SetLogLevel(-1)
     start = time.monotonic()
     model = Model(model_path=str(args.model_dir.resolve(strict=True)))
     print(
         json.dumps(
             {
-                "model": "vosk-small-es",
+                "model": label,
                 "load_seconds": round(time.monotonic() - start, 3),
             }
         ),
@@ -113,7 +131,7 @@ def main() -> None:
             print(
                 json.dumps(
                     {
-                        "model": "vosk-small-es",
+                        "model": label,
                         "id": record["id"],
                         "condition": condition,
                         "status": "ok" if text else "empty",

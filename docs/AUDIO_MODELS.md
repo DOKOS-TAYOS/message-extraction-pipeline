@@ -645,3 +645,31 @@ No new recordings or production dependencies. The observed official
 archive digest is now pinned for repeated research runs, not an
 independent upstream signature. Windows and commercial native component
 review remain unvalidated.
+
+## Larger model experiment (2026-12-10)
+
+Interpret the requested 2.5 GB budget as a per-candidate download limit
+(decimal bytes), not a process RAM limit or a total runtime disk quota.
+The four research candidates are [Whisper Medium](https://huggingface.co/Systran/faster-whisper-medium/tree/4d9f76bb96174a5625e9ed85e89be563d98d528c)
+(1.53 GB), [Whisper Large v3 Turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/tree/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf)
+(1.62 GB), [Whisper Large v3 INT8](https://huggingface.co/mukowaty/faster-whisper-int8/tree/c321651ceafe6604ce5fb776e910f380588d8a5b/faster-whisper-large-v3-int8)
+(1.56 GB; upstream 128-Mel preprocessor config added at pinned revision),
+and [Vosk full Spanish 0.42](https://alphacephei.com/vosk/models) (1.4 GB
+compressed, extracted size may exceed download budget). The three CT2
+exports declare MIT; Vosk weights Apache-2.0. The pinned original
+Hugging Face Large v3 checkpoint declares Apache-2.0; preserve applicable
+notices and verify conversion provenance before release. No model or
+runtime redistribution is introduced. Vosk full archive is bounded
+and checked for unsafe paths; observed digest and expanded bytes logged,
+not an independently authenticated upstream checksum.
+
+The separate matrix workflow compares each candidate and Parakeet on
+the same runner, using the existing five consented notes and the same
+deterministic 10 dB mixtures. Whisper uses the current production
+CPU INT8 decoding path; Vosk uses its native endpoints. Model load,
+loaded inference, peak process RSS, WER and actual text are reported.
+Each candidate is loaded in a separate process, not all at once.
+HF metadata and downloaded file sizes enforce the weight cap for CT2;
+Vosk has a 2.5 GB compressed and 4 GB expanded safety bound. Peak RAM
+may be higher than 2.5 GB; do not treat the download cap as a memory
+guarantee. No new production dependencies or default changes.

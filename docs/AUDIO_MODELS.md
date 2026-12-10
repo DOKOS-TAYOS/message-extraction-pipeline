@@ -1,14 +1,15 @@
 # CPU transcription model evaluation
 
 This is an experimental comparison, not another production input or provider.
-The application can explicitly select a local Whisper or Parakeet backend.
+The application can explicitly select local Whisper, Parakeet or experimental
+Cohere backends.
 Do not install benchmark packages in a deployed application environment.
 
 ## Current shortlist and deployment status
 
 | Candidate | Approximate weights | Status |
 | --- | ---: | --- |
-| Cohere Transcribe 2 Nano Q8 | 504 MB | Best result on the five-note research sample; native integration pending |
+| Cohere Transcribe 2 Nano Q8 | 504 MB | Best result on the five-note research sample; native synthetic qualification passed |
 | Parakeet v3 INT8 | 671 MB | Optional CPU worker; established reference |
 | Whisper Medium | 1530 MB | Selectable in the optional catalog; independent contrast |
 | Whisper Base | 145 MB | Selectable lightweight model; known correction omissions |
@@ -1011,3 +1012,19 @@ of recorded alternate inference times, not an end-to-end latency benchmark.
 The synthetic regression deliberately retains a missed critical case
 ("leche" versus "dos cajas de leche") to document the limitation.
 Keep `always` as default, and use `risk` only with measured tradeoffs.
+
+The baseline [run 48567485876](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48567485876)
+selected contrast for all five consented original notes under the expanded
+risk policy, with zero estimated time saved. There was one critical
+disagreement and none skipped on this small sample. This does not
+establish a population-wide miss rate.
+
+The human evaluation now also tests the final production Cohere worker
+with Parakeet or Whisper Medium in separate matrix environments, each
+limited to 2.5 GB of model assets. It reuses only the existing pinned
+consented subset. New pair jobs report aggregate metrics, no transcripts
+or reference excerpts. The reference-relative report detects shared
+critical lexical errors despite model agreement and critical primary
+errors skipped by the risk policy. These are diagnostic proxies, not
+semantic or business-record accuracy. A missing reference/comparison is
+explicitly unavailable, never counted as correct. Results are pending.

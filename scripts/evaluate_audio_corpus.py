@@ -67,7 +67,7 @@ def installed_models(runtime: Path) -> list[tuple[str, str, Path]]:
         if (
             not re.fullmatch(r"[a-z0-9-]+", name)
             or name in names
-            or engine not in {"whisper", "parakeet"}
+            or engine not in {"whisper", "parakeet", "cohere"}
         ):
             raise ValueError("Invalid local model catalog")
         names.add(name)
@@ -194,6 +194,8 @@ def evaluate(
         models = [model for model in models if model[0] in model_names]
     if not models:
         raise ValueError("No installed models")
+    if any(engine == "cohere" for _, engine, _ in models) and profiles != ["raw"]:
+        raise ValueError("Experimental Cohere evaluation requires the raw profile")
     out.mkdir(parents=True, exist_ok=False)
     env = local_environment()
     fields = [

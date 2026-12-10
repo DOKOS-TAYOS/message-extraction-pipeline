@@ -10,6 +10,7 @@ from scripts.audio_model_agreement import (
     agreement_tokens,
     compare,
     policy_summary,
+    reference_summary,
     report,
 )
 
@@ -161,4 +162,39 @@ def test_policy_replay_reports_critical_misses_and_unknowns(tmp_path: Path) -> N
         "all_disagreements_missed": 1,
         "skipped_unavailable_comparisons": 1,
         "estimated_alternate_seconds_saved": 6,
+    }
+
+
+def test_reference_replay_detects_shared_critical_errors(tmp_path: Path) -> None:
+    path = tmp_path / "reference.csv"
+    pairs = [
+        ("A", "dos cajas", "tres cajas", "tres cajas"),
+        ("B", "dos cajas", "dos cajas", "tres cajas"),
+        ("C", "dos cajas de leche", "leche", "dos cajas de leche"),
+    ]
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(
+            [
+                "id",
+                "model",
+                "profile",
+                "condition",
+                "status",
+                "hypothesis",
+                "reference",
+                "elapsed_seconds",
+            ]
+        )
+        for name, reference, primary, alternate in pairs:
+            writer.writerow([name, "p", "raw", "original", "ok", primary, reference, 1])
+            writer.writerow([name, "a", "raw", "original", "ok", alternate, reference, 2])
+    assert reference_summary(report(path, "p", "a")) == {
+        "paired_reference_comparisons": 3,
+        "reference_comparisons_unavailable": 0,
+        "primary_critical": 2,
+        "alternate_critical": 2,
+        "both_critical": 1,
+        "lexical_agreement_despite_primary_critical": 1,
+        "risk_skipped_primary_critical": 1,
     }

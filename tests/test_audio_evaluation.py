@@ -11,6 +11,7 @@ from scripts.evaluate_audio_corpus import (
     audio_path,
     csv_text,
     distance,
+    installed_models,
     load_corpus,
     run_note,
     tokens,
@@ -80,3 +81,12 @@ def test_note_status(
 def test_csv_spreadsheet_formula_is_escaped() -> None:
     assert csv_text(" =1+1") == "' =1+1"
     assert csv_text("dos cajas") == "dos cajas"
+
+
+def test_catalog_recognizes_native_cohere(tmp_path: Path) -> None:
+    model = tmp_path / "models" / "cohere-nano"
+    model.mkdir(parents=True)
+    (tmp_path / "catalog.json").write_text(
+        json.dumps([{"id": "cohere-nano", "engine": "cohere"}]), encoding="utf-8"
+    )
+    assert installed_models(tmp_path) == [("cohere-nano", "cohere", model)]

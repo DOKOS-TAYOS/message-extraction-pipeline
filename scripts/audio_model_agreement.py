@@ -10,6 +10,16 @@ from app.audio_agreement import agreement_tokens as agreement_tokens
 from app.audio_agreement import compare, needs_contrast
 
 
+def reference_status(row: dict | None) -> str:
+    """Compare with the supplied reference, without assuming semantic equality."""
+    if row is None or row.get("status") != "ok" or not row.get("reference"):
+        return "unavailable"
+    result = compare({"hypothesis": row["reference"], "status": "ok"}, row)
+    if result.get("critical_hint"):
+        return "critical_disagreement"
+    return result["status"]
+
+
 def report(detail: Path, primary_model: str, alternate_model: str) -> list[dict]:
     if primary_model == alternate_model:
         raise ValueError("Choose two distinct model IDs")
@@ -28,6 +38,12 @@ def report(detail: Path, primary_model: str, alternate_model: str) -> list[dict]
     for (recording, profile, condition), rows in sorted(groups.items()):
         primary, alternate = rows.get(primary_model), rows.get(alternate_model)
         result = compare(primary, alternate)
+        if (
+            primary is not None
+            and alternate is not None
+            and primary.get("reference") != alternate.get("reference")
+        ):
+            raise ValueError("Inconsistent references for the same recording")
         output.append(
             {
                 "id": recording,
@@ -36,6 +52,8 @@ def report(detail: Path, primary_model: str, alternate_model: str) -> list[dict]
                 "primary_model": primary_model,
                 "alternate_model": alternate_model,
                 **result,
+                "primary_reference_status": reference_status(primary),
+                "alternate_reference_status": reference_status(alternate),
                 "risk_selected": (
                     needs_contrast(primary["hypothesis"])
                     if primary is not None and primary["status"] == "ok"
@@ -80,6 +98,42 @@ def policy_summary(results: list[dict]) -> dict:
     }
 
 
+def reference_summary(results: list[dict]) -> dict:
+    """Aggregate reference-relative lexical errors, including common errors."""
+    known = [
+        row
+        for row in results
+        if row["primary_reference_status"] != "unavailable"
+        and row["alternate_reference_status"] != "unavailable"
+    ]
+    primary_critical = [
+        row
+        for row in known
+        if row["primary_reference_status"] == "critical_disagreement"
+    ]
+    alternate_critical = [
+        row
+        for row in known
+        if row["alternate_reference_status"] == "critical_disagreement"
+    ]
+    return {
+        "paired_reference_comparisons": len(known),
+        "reference_comparisons_unavailable": len(results) - len(known),
+        "primary_critical": len(primary_critical),
+        "alternate_critical": len(alternate_critical),
+        "both_critical": sum(
+            row["alternate_reference_status"] == "critical_disagreement"
+            for row in primary_critical
+        ),
+        "lexical_agreement_despite_primary_critical": sum(
+            row["status"] == "lexical_agreement" for row in primary_critical
+        ),
+        "risk_skipped_primary_critical": sum(
+            row["risk_selected"] is False for row in primary_critical
+        ),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--detail", required=True, type=Path)
@@ -104,6 +158,7 @@ def main() -> None:
                 "unavailable": sum(row["status"] == "unavailable" for row in results),
                 "critical_hint": sum(bool(row.get("critical_hint")) for row in results),
                 "risk_policy_replay": policy_summary(results),
+                "reference_relative_lexical": reference_summary(results),
             }
         )
     )

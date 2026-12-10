@@ -99,7 +99,8 @@ def test_budget_persists_and_preserves_messages(config: Settings) -> None:
 
     with httpx.Client(transport=httpx.MockTransport(fail)) as client:
         assert process_one(store, settings, catalog, client)
-    assert store.list_rows("SELECT state FROM jobs") == [{"state": "review"}]
+    assert store.list_rows("SELECT state FROM jobs") == [{"state": "queued"}]
+    assert store.operational_counts()["inference_pause"]["category"] == "budget"
     assert store.list_rows("SELECT text FROM messages") == [{"text": "2 kg de patatas"}]
 
 

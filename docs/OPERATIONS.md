@@ -72,7 +72,7 @@ Do not use a monitor that probes the AI API on every poll.
 | Backend or tunnel unreachable | Meta receives no successful acknowledgement; delivery retries depend on Meta's actual policy | External probe alerts; restore network, app and callback, reconcile gaps with source; never claim unlimited replay |
 | SQLite unavailable | Webhook is not acknowledged as successful if storage fails; readiness fails | Check disk, permissions and backup; restart only after resolving the cause |
 | Worker interruption | Durable jobs recovered at startup; an unexpected loop failure triggers recovery before the next claim | Review logs and heartbeat; ensure one process per database |
-| Model 429, timeout, API outage | Accepted messages stay in SQLite; bounded delayed retries, then manual review | Inspect provider status/code and billing; correct/review failed jobs after service returns |
+| Primary model 429, timeout, network/API outage, billing or authentication error | Durable shared pause; accepted messages stay queued and the first eligible batch retries after the deadline, even after restart | Check the persistent alert, provider status, configuration and billing; processing resumes on a successful primary request |
 | Invalid model output or quantity | Existing deterministic validation and manual review | Review and correct rather than bypass |
 | Export error or pending work | Export refuses unresolved messages or incompatible template | Resolve the queue, correct template and retry |
 | Process or VPS shutdown | Compose restart policy restarts an exited container; startup recovers processing jobs | Docker healthcheck marks unhealthy but does not itself restart an unhealthy process; external operator/monitor must intervene |
@@ -112,9 +112,59 @@ For a small trial, consider AI_DAILY_CALL_LIMIT=100 (set explicitly in .env)
 and a monthly limit appropriate to the budget. AI_DAILY_TOKEN_LIMIT and
 AI_MONTHLY_TOKEN_LIMIT are soft thresholds based on recorded usage, not
 hard spending caps. Counters survive restart. Limits default to 0 (disabled).
-Exhausted jobs are available for manual review and explicit reprocessing.
-Explicit reprocessing renews the retry allowance without resetting the
-monotonic attempt identifiers used by stale-attempt guards and traces.
+When the local budget is exhausted, pending jobs stay queued and the budget
+is checked again at most once per minute (UTC calendar limits remain in
+force). No API call is made unless the budget reservation succeeds.
+Request-specific processing errors still use the bounded per-job retry
+allowance and manual review. Explicit reprocessing renews that allowance
+without resetting the monotonic attempt identifiers used by stale-attempt
+guards and traces.
+
+## Durable inference recovery
+
+A shared SQLite pause is opened on primary inference transport errors,
+HTTP 408, 429, 5xx, authentication/permission errors, unavailable model or
+endpoint (404), and recognized billing errors. The affected job is returned
+to the queue in the same transaction. New messages are still accepted and
+deduplicated; no other job is claimed until the next retry deadline. Outage
+deferrals do not consume the per-message retry allowance. The single worker
+then retries a real eligible job, not a separate paid health probe. A
+successful primary inference clears a provider pause; a successful local
+budget reservation clears a budget pause. It survives restart; changing
+credentials or configuration does not erase the existing retry deadline.
+Readiness retains its database/worker semantics.
+
+Known OpenAI billing codes (including credit_balance_exhausted,
+insufficient_quota and enforced spending/usage limits) are distinguished from
+rate limits. Anthropic HTTP 402/billing_error and its documented low-credit
+response are also classified. Unknown HTTP 429 responses are labelled
+rate_limit_or_quota, not confirmed exhaustion. Only allowlisted codes or
+generic HTTP statuses enter logs and status; raw response bodies do not.
+Provider-specific codes are not universally standardized.
+
+Default delays are 30 seconds, doubling to a maximum of 900 seconds for
+transient errors, and 900 seconds for billing, authentication and
+configuration errors. A valid Retry-After header can extend the delay
+(up to 86400 seconds for safety). The intervals can be changed through
+AI_RECOVERY_TRANSIENT_SECONDS, AI_RECOVERY_MAX_SECONDS and
+AI_RECOVERY_ACTION_SECONDS (or the corresponding pipeline TOML keys
+recovery_transient_seconds, recovery_max_seconds, recovery_action_seconds
+under [ai]). The transient base must be at least 5 seconds and no greater
+than the maximum; the action interval must be at least 60 seconds; all
+intervals are capped at 86400 seconds.
+The authenticated Estado and Flujo pages display the persistent reason,
+waiting-message count and retry deadline. The status/flow APIs expose the
+same metadata for Sites. A prolonged error requires operator attention;
+a request-specific 5xx repeatedly misclassified by the provider may hold
+the shared queue. Existing reviews remain actionable. An optional fallback
+failure retains the primary proposal for review instead of retrying it.
+
+Non-provider failures still follow the existing bounded job retry and
+manual review path. The durable inbox retains text and pending audio
+metadata; it does not archive original media bytes. Prolonged outages can
+outlast upstream media availability. Storage failure or an unreachable
+webhook cannot guarantee receipt; independent monitoring and reconciliation
+remain necessary. No external alert delivery is provisioned.
 
 TEXT_RETENTION_DAYS defaults to 0. After agreeing a retention policy,
 a positive value runs the existing resolved-text purge at worker startup

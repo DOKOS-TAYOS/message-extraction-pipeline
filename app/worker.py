@@ -24,6 +24,7 @@ from app.observability import Telemetry, failure_code
 from app.order_task import build_request, validate_result
 from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
+from app.recovery import InferenceFailure, classify_failure
 from app.security import InferenceBudgetExceeded
 from app.settings import Settings
 from app.sources import audio_source_names, identity, sender_of, source_configs
@@ -68,6 +69,28 @@ def process_one(
             if telemetry:
                 telemetry.event("inference_budget_exhausted", job=job["id"], role=role)
             raise InferenceBudgetExceeded
+
+    def defer(failure: InferenceFailure) -> None:
+        pause = store.defer_inference(
+            job,
+            failure,
+            transient_seconds=settings.ai_recovery_transient_seconds,
+            maximum_seconds=settings.ai_recovery_max_seconds,
+            action_seconds=settings.ai_recovery_action_seconds,
+        )
+        log.warning(
+            "Inference suspended (%s): next retry at %.0f",
+            failure.code,
+            pause["next_retry_at"],
+        )
+        observe("inference_deferred", {"code": failure.code, **pause})
+        if telemetry:
+            telemetry.event(
+                "inference_paused",
+                code=failure.code,
+                category=failure.category,
+                **pause,
+            )
 
     observe("claimed", {})
     if telemetry:
@@ -190,6 +213,10 @@ def process_one(
             )
         stage = "storage"
         store.usage(job["id"], settings.model, usage)
+        if store.clear_inference_pause():
+            log.info("Inference resumed after successful primary request")
+            if telemetry:
+                telemetry.event("inference_resumed", job=job["id"])
         stage = "validation"
         observe(
             "extracted",
@@ -353,15 +380,7 @@ def process_one(
             telemetry.event("job_finished", job=job["id"], state=state)
     except InferenceBudgetExceeded:
         observe("model_skipped", {"reason": "budget"})
-        store.finish(
-            job,
-            None,
-            ["Límite de inferencia alcanzado: revisión manual"],
-            "",
-            False,
-            False,
-        )
-        observe("stored", {"state": "review"})
+        defer(InferenceFailure("budget", "inference_budget_exhausted"))
     except Exception as exc:
         if (
             stage == "audio"
@@ -378,19 +397,26 @@ def process_one(
                     "audio_deferred", job=job["id"], attempt=job["attempts"]
                 )
             return True
-        observe("failed", {"code": failure_code(exc), "stage": stage})
+        failure = (
+            classify_failure(exc, settings.ai_provider) if stage == "provider" else None
+        )
+        code = failure.code if failure else failure_code(exc)
+        observe("failed", {"code": code, "stage": stage})
         # Do not log exception bodies: providers can echo personal data or credentials.
         log.warning("Job %s failed (%s)", job["id"], type(exc).__name__)
         if telemetry:
             if stage == "provider":
-                telemetry.event("provider_error", job=job["id"], code=failure_code(exc))
+                telemetry.event("provider_error", job=job["id"], code=code)
             telemetry.event(
                 "job_failed",
                 job=job["id"],
                 attempt=job["attempts"],
                 stage=stage,
-                code=failure_code(exc),
+                code=code,
             )
+        if failure is not None:
+            defer(failure)
+            return True
         store.fail(
             job, f"Error de procesamiento: {type(exc).__name__}", settings.max_attempts
         )

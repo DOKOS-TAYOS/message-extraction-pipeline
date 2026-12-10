@@ -582,7 +582,7 @@ def test_gemini_rejects_invalid_wav_disabled_and_redirect(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize("exhausted", [False, True])
-def test_gemini_audio_reserves_shared_budget_and_retains_review(
+def test_gemini_audio_reserves_shared_budget_and_retains_queue(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exhausted: bool
 ) -> None:
     settings = replace(
@@ -610,7 +610,8 @@ def test_gemini_audio_reserves_shared_budget_and_retains_review(
     with httpx.Client(transport=httpx.MockTransport(unexpected_provider)) as client:
         assert process_one(store, settings, catalog, client)
     job = store.list_rows("SELECT * FROM jobs")[0]
-    assert job["state"] == "review"
+    assert job["state"] == "queued"
+    assert store.operational_counts()["inference_pause"]["category"] == "budget"
     assert calls == ([] if exhausted else ["456"])
     assert store.audio_for_job(job["id"])[0]["media_id"] == (
         "456" if exhausted else None

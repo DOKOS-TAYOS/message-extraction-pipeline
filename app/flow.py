@@ -57,6 +57,7 @@ def overview(store: Store, debounce: int | None = None) -> dict:
         return {
             "observed_at": time.time(),
             "debounce_seconds": debounce,
+            "inference_pause": store._pause_status(db),
             "metrics": {
                 "active_jobs": db.execute(
                     "SELECT COUNT(*) FROM jobs WHERE state IN ('queued','processing')"

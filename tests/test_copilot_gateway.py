@@ -208,7 +208,7 @@ def test_gateway_worker_reserves_and_requires_review(
     with httpx.Client(transport=httpx.MockTransport(mock)) as client:
         assert process_one(store, config, catalog, client)
     job = store.list_rows("SELECT state,issues FROM jobs")[0]
-    assert job["state"] == "review"
+    assert job["state"] == ("queued" if exhausted else "review")
     assert len(calls) == (0 if exhausted else 1)
     assert store.list_rows("SELECT calls FROM inference_calls")[0]["calls"] == 1
     assert store.list_rows("SELECT id FROM orders") == []

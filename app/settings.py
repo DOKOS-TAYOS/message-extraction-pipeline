@@ -57,6 +57,9 @@ class Settings:
     max_chars: int = 18000
     max_output_tokens: int = 2000
     ai_timeout_seconds: int = 35
+    ai_recovery_transient_seconds: int = 30
+    ai_recovery_max_seconds: int = 900
+    ai_recovery_action_seconds: int = 900
     max_attempts: int = 3
     worker_interval: float = 2.0
     timezone: str = "Europe/Madrid"
@@ -137,6 +140,11 @@ class Settings:
                 e.get("TASK_INSTRUCTIONS_FILE", "")
             ),
             ai_timeout_seconds=int(e.get("AI_TIMEOUT_SECONDS", "35")),
+            ai_recovery_transient_seconds=int(
+                e.get("AI_RECOVERY_TRANSIENT_SECONDS", "30")
+            ),
+            ai_recovery_max_seconds=int(e.get("AI_RECOVERY_MAX_SECONDS", "900")),
+            ai_recovery_action_seconds=int(e.get("AI_RECOVERY_ACTION_SECONDS", "900")),
             api_base=e.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
             debounce=int(e.get("DEBOUNCE_SECONDS", "5")),
             max_wait=int(e.get("MAX_WAIT_SECONDS", "60")),
@@ -158,6 +166,19 @@ class Settings:
         from zoneinfo import ZoneInfo
 
         ZoneInfo(self.timezone)
+        recovery_intervals = (
+            self.ai_recovery_transient_seconds,
+            self.ai_recovery_max_seconds,
+            self.ai_recovery_action_seconds,
+        )
+        if any(type(value) is not int for value in recovery_intervals) or not (
+            5
+            <= self.ai_recovery_transient_seconds
+            <= self.ai_recovery_max_seconds
+            <= 86400
+            and 60 <= self.ai_recovery_action_seconds <= 86400
+        ):
+            raise ValueError("Invalid inference recovery intervals.")
         limits = (
             self.auth_failures_per_minute,
             self.operator_requests_per_minute,

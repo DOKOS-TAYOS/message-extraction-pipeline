@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 from app.domain import Order
+from app.recovery import InferenceFailure, retry_delay
 from app.security import private_file
 from app.sources import AUDIO_PENDING_TEXT, AudioMessage
 
@@ -82,6 +83,15 @@ CREATE TABLE IF NOT EXISTS usage (
 CREATE TABLE IF NOT EXISTS inference_calls (
     day TEXT PRIMARY KEY,
     calls INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS inference_pause (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    category TEXT NOT NULL,
+    code TEXT NOT NULL,
+    since REAL NOT NULL,
+    last_failure_at REAL NOT NULL,
+    next_retry_at REAL NOT NULL,
+    failures INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS flow_events (
     id INTEGER PRIMARY KEY,
@@ -356,6 +366,10 @@ class Store:
     def claim(self, debounce: int, max_wait: int, max_messages: int) -> dict | None:
         now = time.time()
         with self.tx(True) as db:
+            if db.execute(
+                "SELECT 1 FROM inference_pause WHERE next_retry_at>?", (now,)
+            ).fetchone():
+                return None
             job = db.execute(
                 """SELECT * FROM jobs j WHERE state='queued' AND next_attempt<=?
                 AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.customer=j.customer
@@ -561,6 +575,9 @@ class Store:
                 ON CONFLICT(day) DO UPDATE SET calls=calls+1""",
                 (day,),
             )
+            # A local budget pause is resolved by a successful reservation,
+            # even if the subsequent model request fails for another reason.
+            db.execute("DELETE FROM inference_pause WHERE category='budget'")
             return True
 
     def purge_processed_text(self, days: int) -> int:
@@ -624,6 +641,72 @@ class Store:
             if cursor.rowcount != 1:
                 raise ValueError("Audio job changed before continuation")
             return True
+
+    def defer_inference(
+        self,
+        job: dict,
+        failure: InferenceFailure,
+        *,
+        transient_seconds: int,
+        maximum_seconds: int,
+        action_seconds: int,
+    ) -> dict:
+        """Atomically retain the job and suspend new claims across restarts."""
+        now = time.time()
+        with self.tx(True) as db:
+            previous = db.execute("SELECT * FROM inference_pause WHERE id=1").fetchone()
+            same = previous is not None and previous["category"] == failure.category
+            failures = previous["failures"] + 1 if same else 1
+            since = previous["since"] if previous is not None else now
+            next_retry = now + retry_delay(
+                failure, failures, transient_seconds, maximum_seconds, action_seconds
+            )
+            cursor = db.execute(
+                """UPDATE jobs SET state='queued',next_attempt=0,
+                retry_baseline=retry_baseline+1
+                WHERE id=? AND state='processing' AND attempts=?""",
+                (job["id"], job["attempts"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Inference job changed before deferral")
+            db.execute(
+                """INSERT INTO inference_pause VALUES(1,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET category=excluded.category,
+                code=excluded.code,since=excluded.since,
+                last_failure_at=excluded.last_failure_at,
+                next_retry_at=excluded.next_retry_at,failures=excluded.failures""",
+                (failure.category, failure.code, since, now, next_retry, failures),
+            )
+            return {"next_retry_at": next_retry, "failures": failures}
+
+    def clear_inference_pause(self) -> bool:
+        """Clear a provider outage after a real successful primary inference."""
+        with self.tx(True) as db:
+            return db.execute("DELETE FROM inference_pause WHERE id=1").rowcount == 1
+
+    @staticmethod
+    def _pause_status(db: sqlite3.Connection) -> dict | None:
+        row = db.execute("SELECT * FROM inference_pause WHERE id=1").fetchone()
+        if row is None:
+            return None
+        now = time.time()
+        waiting = db.execute(
+            """SELECT
+            (SELECT COUNT(*) FROM messages WHERE job_id IS NULL) +
+            (SELECT COUNT(*) FROM messages m JOIN jobs j ON m.job_id=j.id
+             WHERE j.state IN ('queued','processing'))"""
+        ).fetchone()[0]
+        return {
+            "category": row["category"],
+            "code": row["code"],
+            "since": row["since"],
+            "last_failure_at": row["last_failure_at"],
+            "next_retry_at": row["next_retry_at"],
+            "failures": row["failures"],
+            "duration_seconds": max(0, int(now - row["since"])),
+            "retry_in_seconds": max(0, int(row["next_retry_at"] - now)),
+            "waiting_messages": waiting,
+        }
 
     def fail(self, job: dict, reason: str, max_attempts: int) -> None:
         # A time slice that durably completed audio is not a failed attempt.
@@ -866,6 +949,7 @@ class Store:
                     max(0, round(now - oldest)) if oldest else None
                 ),
                 "retry_waiting": retries,
+                "inference_pause": self._pause_status(db),
                 "last_message_received_at": db.execute(
                     "SELECT MAX(received) FROM messages"
                 ).fetchone()[0],

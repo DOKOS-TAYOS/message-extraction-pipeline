@@ -1,0 +1,4 @@
+# Separate tenant backend environment only; never install in the desktop app.
+-r requirements.txt
+microsoft-agents-copilotstudio-client==1.10.0
+azure-identity==1.27.1

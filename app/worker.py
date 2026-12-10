@@ -311,6 +311,8 @@ def process_one(
             )
         if late:
             issues.append("Mensaje recibido fuera de orden; comprobar cronología")
+        if settings.ai_provider == "copilot_studio_gateway":
+            issues.append("Copilot Studio: comprobar manualmente la propuesta")
         if audio:
             issues.append("Mensaje de audio: comprobar la transcripción y la propuesta")
             statuses = {row["status"] for row in store.audio_contrasts(job["id"])}
@@ -338,7 +340,9 @@ def process_one(
             audit_mask.mask_tree(issues, (sender,)),
             record,
             result.intent == "non_order",
-            settings.auto_accept and not audio,
+            settings.auto_accept
+            and not audio
+            and settings.ai_provider != "copilot_studio_gateway",
             review_options=review_options,
         )
         state = store.list_rows("SELECT state FROM jobs WHERE id=?", (job["id"],))[0][
@@ -411,7 +415,7 @@ def run_worker(
     with httpx.Client(
         timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10),
         follow_redirects=False,
-        trust_env=settings.ai_provider != "llama_cpp",
+        trust_env=settings.ai_provider not in {"llama_cpp", "copilot_studio_gateway"},
     ) as client:
         recover = False
         next_purge = 0.0

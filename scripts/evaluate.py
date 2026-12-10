@@ -118,6 +118,9 @@ def evaluate_case(
         codes = issue_codes(issues, len(result.ambiguities))
         if review and not codes:
             codes = ["missing_proposal"]
+        if settings.ai_provider == "copilot_studio_gateway":
+            review = True
+            codes = sorted([*codes, "mandatory_provider_review"])
         row.update(
             proposed_order=proposed.model_dump() if proposed is not None else None,
             intent_exact=intent_exact,
@@ -191,7 +194,8 @@ def main() -> None:
         httpx.Client(
             timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10),
             follow_redirects=False,
-            trust_env=settings.ai_provider != "llama_cpp",
+            trust_env=settings.ai_provider
+            not in {"llama_cpp", "copilot_studio_gateway"},
         ) as client,
     ):
         for case in cases:

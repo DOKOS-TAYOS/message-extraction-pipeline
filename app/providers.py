@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from app.settings import Settings
 import json
+import time
 
 import httpx
 from pydantic import BaseModel
@@ -214,7 +215,96 @@ class LlamaCppProvider:
         return _parse_chat_response(response, request)
 
 
+@dataclass
+class CopilotStudioGatewayProvider:
+    """Fixed-agent contract with a tenant-owned gateway, not a Microsoft REST API."""
+
+    client: httpx.Client
+    base_url: str
+    api_key: str = field(repr=False)
+    timeout_seconds: int
+
+    def generate(
+        self, model: str, request: StructuredRequest
+    ) -> tuple[BaseModel, dict]:
+        if model != "copilot-studio":
+            raise ValueError("The gateway has one fixed extraction agent")
+        body = json.dumps(
+            {
+                "instructions": request.instructions,
+                "data": request.data,
+                "schema": request.schema.model_json_schema(),
+                "name": request.name,
+            },
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        if len(body) > 1024 * 1024:
+            raise ValueError("Copilot gateway request exceeds size limit")
+        deadline = time.monotonic() + self.timeout_seconds
+        response_body = bytearray()
+        with self.client.stream(
+            "POST",
+            f"{self.base_url}/extract",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Accept-Encoding": "identity",
+            },
+            content=body,
+            timeout=self.timeout_seconds,
+            follow_redirects=False,
+        ) as response:
+            response.raise_for_status()
+            if (
+                response.headers.get("content-type", "").split(";")[0].strip().lower()
+                != "application/json"
+                or response.headers.get("content-encoding", "identity").lower()
+                != "identity"
+            ):
+                raise ValueError("Unexpected Copilot gateway response encoding")
+            for chunk in response.iter_bytes():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Copilot gateway deadline exceeded")
+                if len(response_body) + len(chunk) > 256 * 1024:
+                    raise ValueError("Copilot gateway response exceeds size limit")
+                response_body.extend(chunk)
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Copilot gateway deadline exceeded")
+        payload = json.loads(response_body)
+        if (
+            not isinstance(payload, dict)
+            or set(payload) != {"status", "output", "usage"}
+            or payload["status"] != "completed"
+            or not isinstance(payload["output"], dict)
+        ):
+            raise ValueError("Incomplete or invalid Copilot gateway response")
+        usage = payload["usage"]
+        if usage is None:
+            usage = {}
+        elif (
+            not isinstance(usage, dict)
+            or set(usage) != {"input_tokens", "output_tokens"}
+            or any(
+                type(n) is not int or not 0 <= n <= 2**31 - 1 for n in usage.values()
+            )
+        ):
+            raise ValueError("Invalid Copilot gateway token usage")
+        result = request.schema.model_validate_json(
+            json.dumps(payload["output"], allow_nan=False)
+        )
+        return result, usage
+
+
 def make_provider(client: httpx.Client, settings: "Settings") -> Provider:
+    if settings.ai_provider == "copilot_studio_gateway":
+        return CopilotStudioGatewayProvider(
+            client,
+            settings.ai_base_url.rstrip("/"),
+            settings.ai_api_key,
+            settings.ai_timeout_seconds,
+        )
     if settings.ai_provider == "anthropic":
         return AnthropicProvider(
             client, settings.ai_api_key, settings.max_output_tokens

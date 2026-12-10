@@ -69,6 +69,7 @@ the same provider; it is disabled by default.
 | `azure_openai` | Azure OpenAI/Foundry v1 strict JSON Schema deployment; `AI_API_KEY` |
 | `anthropic` | Fixed Anthropic Messages API; `AI_API_KEY`; model with structured outputs |
 | `llama_cpp` | Local llama-server chat API with schema constraints; optional `AI_API_KEY` |
+| `copilot_studio_gateway` | Experimental tenant-owned HTTPS extraction gateway; independent `AI_API_KEY`; mandatory review |
 
 Anthropic example:
 
@@ -189,9 +190,11 @@ delegated access. The Microsoft 365 Copilot Chat beta API also requires
 delegated access and broader Graph scopes; do not use it as an unattended
 production extraction engine.
 
-A future optional direct provider should use the official SDK in an
-independent runtime or a tenant-owned authenticated gateway, with a
-certificate or workload identity for the backend. Do not copy interactive
+The optional gateway provider now implements the pipeline side of that
+integration; see [the gateway contract](COPILOT_GATEWAY.md). An
+experimental separate certificate-authenticated backend is provided,
+using the official SDK; it still requires live tenant qualification.
+A direct SDK provider is not included in the core application. Do not copy interactive
 user tokens, automate a web session, or expose a client secret in a
 desktop/browser distribution. Follow the published agent connection URL,
 not a guessed endpoint; verify resource access, negative authorization,
@@ -209,9 +212,9 @@ one parseable schema-conforming JSON result, validate again locally,
 reserve usage before invocation and require human review. Do not claim
 the agent itself enforces JSON Schema or that a Copilot seat includes
 unattended consumption. Live tenant identity, SDK behavior, costs, and
-privacy validation are release gates. This design is not an implemented
-provider in the current revision; Azure OpenAI and Azure Speech are
-separate selectable adapters.
+privacy validation are release gates. The gateway client is experimental and tested with mocks, not a live
+Copilot Studio agent. Azure OpenAI and Azure Speech are separate
+selectable adapters.
 
 A Copilot Studio agent can also be published into Microsoft 365 Copilot
 and Teams, independently of the extraction service. A customer-authorized

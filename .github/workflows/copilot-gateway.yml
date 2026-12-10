@@ -1,0 +1,39 @@
+name: Copilot Studio gateway
+on:
+  pull_request:
+    paths:
+      - 'integrations/copilot_gateway.py'
+      - 'requirements-copilot-gateway.txt'
+      - 'requirements.txt'
+      - 'constraints.txt'
+      - 'tests/test_copilot_gateway_service.py'
+      - 'tests/test_copilot_sdk.py'
+      - '.github/workflows/copilot-gateway.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: copilot-gateway-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install separate SDK runtime and verify offline
+        run: |
+          python -m venv .gateway
+          .gateway/bin/python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple -r requirements-copilot-gateway.txt pytest==9.0.3
+          .gateway/bin/python -m pip check
+          .gateway/bin/python -m pytest -q tests/test_copilot_gateway_service.py tests/test_copilot_sdk.py
+      - name: Audit isolated SDK dependencies
+        run: |
+          .gateway/bin/python -m pip freeze > gateway-installed.txt
+          python -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
+          python -m pip_audit --no-deps --disable-pip -r gateway-installed.txt

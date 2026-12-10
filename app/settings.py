@@ -452,6 +452,35 @@ class Settings:
                 raise ValueError("Use an explicit Azure OpenAI or Foundry v1 endpoint.")
             if require_key and not self.ai_api_key:
                 raise ValueError("Azure OpenAI credentials required.")
+        elif self.ai_provider == "copilot_studio_gateway":
+            # The operator selects one trusted HTTPS gateway, not an arbitrary
+            # Microsoft endpoint or a credential-bearing URL.
+            url = urlsplit(self.ai_base_url)
+            if (
+                not self.ai_base_url.isascii()
+                or any(ord(char) <= 32 or ord(char) >= 127 for char in self.ai_base_url)
+                or url.scheme != "https"
+                or not url.hostname
+                or url.username is not None
+                or url.password is not None
+                or "?" in self.ai_base_url
+                or "#" in self.ai_base_url
+                or url.path not in {"/v1", "/v1/"}
+                or url.port == 0
+            ):
+                raise ValueError("Configure a trusted HTTPS Copilot gateway /v1 URL.")
+            if require_key and (
+                len(self.ai_api_key) < 32
+                or not re.fullmatch(r"[A-Za-z0-9._~-]+", self.ai_api_key)
+                or self.ai_api_key in {self.api_key, self.audio_api_key}
+            ):
+                raise ValueError("Use an independent Copilot gateway bearer secret.")
+            if self.model != "copilot-studio" or self.fallback or self.auto_accept:
+                raise ValueError("Copilot gateway requires one fixed agent and review.")
+            if self.ai_daily_call_limit <= 0 or self.ai_monthly_call_limit <= 0:
+                raise ValueError("Copilot gateway requires positive call limits.")
+            if self.ai_daily_token_limit or self.ai_monthly_token_limit:
+                raise ValueError("Copilot gateway does not guarantee token accounting.")
         elif self.ai_provider == "chat_completions":
             url = urlsplit(self.ai_base_url)
             if (

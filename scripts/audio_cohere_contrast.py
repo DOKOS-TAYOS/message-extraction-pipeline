@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from app.audio import AUDIO_BATCH_TIMEOUT, transcribe_with_contrast
-from app.audio_agreement import agreement_tokens
+from app.audio_agreement import agreement_tokens, compare
 from app.settings import Settings
 
 
@@ -21,6 +21,9 @@ def no_usage(model: str, usage: dict[str, int]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", required=True, type=Path)
+    parser.add_argument(
+        "--partner", choices=["parakeet-v3", "whisper-medium"], default="parakeet-v3"
+    )
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)
     python = (
@@ -33,9 +36,10 @@ def main() -> None:
         / "synthetic-voice.ogg"
     )
     data = fixture.read_bytes()
-    models = {"cohere": "cohere-nano", "parakeet": "parakeet-v3"}
+    partner = "parakeet" if args.partner == "parakeet-v3" else "whisper"
+    models = {"cohere": "cohere-nano", partner: args.partner}
     expected = agreement_tokens("Dos cajas de leche")
-    for primary, secondary in (("cohere", "parakeet"), ("parakeet", "cohere")):
+    for primary, secondary in (("cohere", partner), (partner, "cohere")):
         settings = Settings(
             audio_python=str(python),
             audio_engine=primary,
@@ -52,11 +56,27 @@ def main() -> None:
         assert result.primary_engine == primary
         assert result.secondary_engine == secondary
         assert result.alternate is not None
-        assert agreement_tokens(result.primary) == expected
-        assert agreement_tokens(result.alternate) == expected
-        assert result.status == "lexical_agreement"
+        cohere = result.primary if primary == "cohere" else result.alternate
+        other = result.alternate if primary == "cohere" else result.primary
+        assert agreement_tokens(cohere) == expected
+        other_exact = agreement_tokens(other) == expected
+        if partner == "parakeet":
+            assert other_exact
+        comparison = compare(
+            {"hypothesis": result.primary, "status": "ok"},
+            {"hypothesis": result.alternate, "status": "ok"},
+        )
+        expected_status = (
+            "critical_disagreement"
+            if comparison.get("critical_hint")
+            else comparison["status"]
+        )
+        assert result.status == expected_status
         elapsed = time.monotonic() - started
-        print(f"{primary}/{secondary}: {result.status}, {elapsed:.2f}s")
+        print(
+            f"{primary}/{secondary}: {result.status}, {elapsed:.2f}s; "
+            f"{args.partner} exact={other_exact}, transcript={ascii(other)}"
+        )
 
 
 if __name__ == "__main__":

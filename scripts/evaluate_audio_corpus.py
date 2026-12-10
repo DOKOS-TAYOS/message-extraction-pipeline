@@ -12,7 +12,18 @@ import time
 from pathlib import Path
 
 PROFILES = ("raw", "standard", "denoise", "dehum")
-CONDITIONS = ("original", "quiet", "noise_10dB", "noise_0dB")
+CONDITIONS = (
+    "original",
+    "quiet",
+    "noise_10dB",
+    "noise_0dB",
+    "white_10dB",
+    "white_10dB_fft",
+    "white_10dB_deepfilter",
+    "white_0dB",
+    "white_0dB_fft",
+    "white_0dB_deepfilter",
+)
 MAX_BYTES = 4 * 1024 * 1024
 
 

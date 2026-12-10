@@ -4,6 +4,7 @@ on:
     paths:
       - 'app/audio_worker.py'
       - 'scripts/evaluate_audio_corpus.py'
+      - 'scripts/prepare_audio_enhancement.py'
       - '.github/workflows/audio-human-demo.yml'
   workflow_dispatch:
 permissions:
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   compare-consented-voice:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,19 +23,24 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Fetch only the consented public fixture at its pinned revision
+      - name: Fetch only the three consented public fixtures at their pinned revision
         shell: bash
         run: |
           set -euo pipefail
           mkdir consented-voice
-          base=https://raw.githubusercontent.com/DOKOS-TAYOS/message-extraction-pipeline/613aa351f98dd89a2068b6935632c07a6abb64c0/evaluation/voice-demo
-          curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/A02.ogg" -o consented-voice/A02.ogg
-          curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/manifest.json" -o consented-voice/manifest.json
-          echo '9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5  consented-voice/A02.ogg' | sha256sum --check
+          base=https://raw.githubusercontent.com/DOKOS-TAYOS/message-extraction-pipeline/b5946899b19be62adb9b99010b6fe93fad971946/evaluation/voice-demo
+          for file in A02.ogg A03.ogg A04.ogg manifest.json; do
+            curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/$file" -o "consented-voice/$file"
+          done
+          sha256sum --check <<'HASHES'
+          9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5  consented-voice/A02.ogg
+          29eda3ac260d95ecd1cb69ff0fe44cefc3cec7473bd820812c4284077d6005e6  consented-voice/A03.ogg
+          c707bf06775beac76c66da57ca439f5b0a9815791a25bc5fecaeb9c9dcde9580  consented-voice/A04.ogg
+          HASHES
       - name: Install four pinned candidate models in the optional environment
         run: |
           python -m scripts.setup_audio --model parakeet-v3 --model whisper-base --model whisper-es-small --model whisper-es-distil --directory human-runtime
-      - name: Run actual CPU inference on the single consented order
+      - name: Run actual CPU inference on clean orders and correction
         env:
           HF_HUB_OFFLINE: '1'
           HF_HUB_DISABLE_TELEMETRY: '1'
@@ -42,6 +48,33 @@ jobs:
           OMP_NUM_THREADS: '4'
           PYTHONUTF8: '1'
         run: |
-          python -m scripts.evaluate_audio_corpus --manifest consented-voice/manifest.json --runtime human-runtime --profile raw --profile standard --profile denoise --profile dehum --out human-results
+          python -m scripts.evaluate_audio_corpus --manifest consented-voice/manifest.json --runtime human-runtime --profile raw --out human-results
           cat human-results/detail.csv
           cat human-results/summary.json
+      - name: Prepare the external evaluation-only enhancement tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          ffmpeg -version | head -n 1
+          # Upstream v0.5.6 has no published asset digest. This public,
+          # credential-free experiment records the downloaded binary's hash
+          # and checks size. Do not use this as a production installer.
+          curl --fail --silent --show-error --location --max-time 120 --proto '=https' https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl -o deep-filter
+          test "$(wc -c < deep-filter)" -eq 36417296
+          sha256sum deep-filter
+          chmod 700 deep-filter
+          ./deep-filter --help
+      - name: Compare broadband enhancement on the consented public subset
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          OPENBLAS_NUM_THREADS: '1'
+          PYTHONUTF8: '1'
+        run: |
+          human-runtime/venv/bin/python -m scripts.prepare_audio_enhancement --manifest consented-voice/manifest.json --out enhanced-voice --deep-filter ./deep-filter
+          cat enhanced-voice/acoustics.json
+          python -m scripts.evaluate_audio_corpus --manifest enhanced-voice/manifest.json --runtime human-runtime --model whisper-base --model whisper-es-small --model parakeet-v3 --profile raw --condition white_10dB --condition white_10dB_fft --condition white_10dB_deepfilter --condition white_0dB --condition white_0dB_fft --condition white_0dB_deepfilter --out enhancement-results
+          cat enhancement-results/detail.csv
+          cat enhancement-results/summary.json

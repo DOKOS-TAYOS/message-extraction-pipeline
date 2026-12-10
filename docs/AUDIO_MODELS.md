@@ -252,3 +252,55 @@ prior synthetic quantity error. No general accuracy conclusion or default
 change is justified from one speaker and one short phrase. The remaining
 seven recordings, including decimal corrections and the 65-second time
 log, remain private and have not undergone real ASR in this run.
+
+## Decimal and broadband enhancement experiment (2026-12-10)
+
+The authorized public evaluation-only subset now includes A02, A03 (decimal
+quantities) and A04 (a correction of the previous order), pinned at
+[commit b594689](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/tree/b5946899b19be62adb9b99010b6fe93fad971946/evaluation/voice-demo).
+The five remaining contributor recordings, including the long time log,
+are still private. No voice recording is included in the product branch or
+licensed for commercial redistribution by this evaluation permission.
+
+The experiment compares the same deterministic white-noise mixtures at
+10 and 0 dB nominal whole-waveform SNR, with the original waveform as
+reference. `scripts.prepare_audio_enhancement` uses FFmpeg and NumPy in
+a separate experiment (not a production dependency) and creates a new
+manifest, hash-checked Ogg variants and acoustic metrics. Each noisy
+baseline and each filtered signal is re-encoded with the same Opus settings.
+The FFT candidate uses `afftdn=nr=12:nf=-45:tn=1`; its 1200-sample
+delay at 48 kHz is compensated by flushing and trimming. Local FFmpeg
+7.1.5 tests on all eight private recordings gave median SDR improvements
+of +3.781 dB (10 dB input SNR) and +1.315 dB (0 dB input SNR); maximum
+filter process time was 0.377 s. These are pre-Opus paired signal metrics,
+not evidence of ASR accuracy. No changes were made to production profiles.
+
+The optional neural candidate accepts a trusted local `deep-filter` binary
+and uses the documented delay compensation and 100 ms tail flush. The public
+Linux workflow evaluates the upstream v0.5.6 release binary's embedded
+default model only on the three consented public examples, records the
+binary SHA-256 and checks size; the release API does not provide an asset
+digest. This is exploratory validation, not a pinned commercial installer.
+The [current upstream README](https://github.com/Rikorose/DeepFilterNet#license)
+explicitly includes model weights in the MIT/Apache-2.0 dual license.
+Review exact release/model provenance, native components and binary integrity
+before distributing or enabling it. RNNoise has separate weight licensing
+questions ([upstream issue #284](https://github.com/xiph/rnnoise/issues/284)).
+No new base dependencies or cloud inference.
+
+Reproduce the FFT-only experiment locally using the optional runtime's Python
+and an installed FFmpeg executable:
+
+~~~bash
+python -m scripts.prepare_audio_enhancement --manifest /private/corpus/manifest.json --out /private/enhanced
+~~~
+
+For a neural comparison, add `--deep-filter /trusted/path/deep-filter`.
+Then run `scripts.evaluate_audio_corpus` with that manifest and explicit
+`--condition white_10dB`, `--condition white_10dB_fft` or
+`--condition white_10dB_deepfilter` (and equivalent 0 dB conditions).
+The acoustic reference is the original recording, not an anechoic
+ground truth. Results remain local unless deliberately exported. Temporary
+WAVs are used only during this experiment and removed afterwards; keep
+private corpus and output directories protected. No automatic extraction,
+numeric correction or automatic production-filter selection is performed.

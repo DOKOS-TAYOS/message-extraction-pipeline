@@ -73,9 +73,31 @@ Assert-OfficialPython $audioBase
 $sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'tests\windows_audio_probe.py') -Destination $audioQualification
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'tests\fixtures\synthetic-voice.ogg') -Destination $audioQualification
+$audioRuntime = Join-Path $audioQualification 'runtime'
 Invoke-Checked $audioBase @('-I', (Join-Path $release 'scripts\setup_audio.py'),
     '--model', 'cohere-nano', '--model', 'parakeet-v3',
-    '--max-model-bytes', '2500000000', '--directory', (Join-Path $audioQualification 'runtime'))
+    '--max-model-bytes', '2500000000', '--directory', $audioRuntime)
+# Python 3.13+ implements mkdir(mode=0o700) on Windows with a private DACL.
+# Only after provisioning, grant the application identity read/execute.
+# Reset descendants solely in this fresh trusted CI runtime, never in user data.
+Assert-RealDirectory $audioRuntime
+if (Get-ChildItem -LiteralPath $audioRuntime -Force -Recurse | Where-Object {
+    $_.Attributes -band [IO.FileAttributes]::ReparsePoint
+}) { throw 'Unexpected reparse point in the synthetic audio runtime.' }
+Write-Host 'Optional runtime ACL before service authorization:'
+Invoke-Checked 'icacls.exe' @($audioRuntime)
+Set-InstallAcl $audioRuntime 'RX'
+Invoke-Checked 'icacls.exe' @((Join-Path $audioRuntime '*'), '/reset', '/T', '/Q')
+Write-Host 'Optional runtime ACL after service authorization:'
+foreach ($path in @($audioRuntime, (Join-Path $audioRuntime 'venv\Scripts\python.exe'),
+    (Join-Path $audioRuntime 'models\cohere-nano\cohere-transcribe-2-nano-q8_0.gguf'))) {
+    Invoke-Checked 'icacls.exe' @($path)
+    $sids = (Get-Acl -LiteralPath $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+        ForEach-Object { $_.IdentityReference.Value }
+    if ($sids | Where-Object { $_ -in $standardSids }) {
+        throw 'Unexpected broad or proxy access to the optional audio runtime.'
+    }
+}
 
 function Test-InstalledAudioAsService {
     param([string]$Release)

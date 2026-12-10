@@ -35,7 +35,11 @@ For native Windows scheduled-task deployments, the separate Python must be
 available to LocalService and the runtime/model directory must have appropriate
 read/execute permissions for that account; neither LocalService nor
 arbitrary users should have write access. Keep executable dependencies
-outside the application-writable data directory. The script refuses to overwrite an existing runtime directory. It installs
+outside the application-writable data directory. On Windows Python
+3.13+, setup's private `0o700` runtime directory requires an explicit
+post-provisioning LocalService read/execute ACL even if its parent is
+already accessible. Follow the [Windows deployment instructions](WINDOWS_LOCAL.md)
+rather than weakening the setup's private-by-default behavior. The script refuses to overwrite an existing runtime directory. It installs
 binary wheels and downloads the selected pinned model. Parakeet TDT 0.6B
 v3 INT8 is the recommended experimental candidate after the [comparison](AUDIO_MODELS.md).
 It uses sherpa-onnx 2.0.3 on CPU, with faster-whisper's local VAD shared.

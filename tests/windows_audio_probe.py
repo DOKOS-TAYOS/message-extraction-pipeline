@@ -30,13 +30,37 @@ def qualify(release: Path, root: Path, diagnostics: TextIO) -> None:
     if not Path(result.stdout.strip()).samefile(root / "python" / "tools"):
         raise AssertionError("Optional base Python is not independent")
     stage("checking runtime permissions")
-    for directory in (root, runtime, runtime / "models" / "cohere-nano"):
+    for directory in (
+        root,
+        root / "python" / "tools",
+        runtime,
+        runtime / "venv" / "Scripts",
+        runtime / "models" / "cohere-nano",
+        runtime / "models" / "parakeet-v3",
+    ):
         try:
             with (directory / "unexpected-write").open("x", encoding="ascii"):
                 pass
         except PermissionError:
             continue
         raise AssertionError("LocalService can modify the optional runtime")
+
+    for path in (
+        root / "python" / "tools" / "python.exe",
+        python,
+        runtime / "models" / "cohere-nano" / "cohere-transcribe-2-nano-q8_0.gguf",
+        runtime / "models" / "parakeet-v3" / "encoder.int8.onnx",
+    ):
+        with path.open("rb") as stream:
+            assert stream.read(1)
+        try:
+            # Opening with write access without changing the existing bytes
+            # tests permissions on files as well as their parent directories.
+            with path.open("r+b"):
+                pass
+        except PermissionError:
+            continue
+        raise AssertionError("LocalService can write an optional runtime file")
 
     stage("importing installed application")
     sys.path.insert(0, str(release))

@@ -71,8 +71,29 @@ live outside the replaceable `release-a` and `release-b` directories; a
 venv created from a bundled release interpreter can break on an update.
 Give LocalService read/execute access, not write access, to the base
 interpreter, audio runtime and model files. Do not put executable audio
-dependencies in the application-writable `data` directory. Keep the
-existing app runtime unchanged and configure audio only after testing
+dependencies in the application-writable `data` directory. The audio
+setup deliberately creates a private directory using `mode=0o700`.
+On Windows Python 3.13+, this also restricts its DACL to the installing
+user and administrators (see [Python mkdir documentation](https://docs.python.org/3.14/library/os.html#os.mkdir)).
+After successful provisioning, an administrator must explicitly authorize
+LocalService on that fresh runtime and its contents, not just its parent.
+For a dedicated, newly provisioned runtime under a trusted protected parent,
+run the following in elevated PowerShell, replacing the path with the
+actual runtime path. Inspect the tree first; do not apply this recursively
+to an existing/shared directory or a tree containing reparse points.
+
+```powershell
+$Runtime = 'C:\Program Files\MEP Audio\runtime'
+icacls.exe $Runtime /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-19:(OI)(CI)RX'
+if ($LASTEXITCODE) { throw 'Audio runtime ACL failed' }
+icacls.exe (Join-Path $Runtime '*') /reset /T /Q
+if ($LASTEXITCODE) { throw 'Audio runtime inherited ACL failed' }
+```
+
+Verify that no standard-user or NetworkService grants remain and that
+LocalService can read/execute but cannot modify the interpreter or model
+files. The independent base Python also needs trusted read/execute access.
+Keep the existing app runtime unchanged and configure audio only after testing
 the ordinary text workflow. The isolated Windows installer CI now
 includes a synthetic local contrast probe running as LocalService before
 and after an application update; the new probe must pass before claiming

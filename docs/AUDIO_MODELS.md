@@ -725,3 +725,30 @@ residency; these are not peak-memory guarantees. Do not select defaults
 or claim commercial correctness from one speaker and five notes.
 Keep all candidate experiments out of production until representative
 evaluation, license/provenance and Windows deployment checks pass.
+
+## Additional Spanish and multilingual candidates (2026-12-10)
+
+All ten workflows passed at `bf78a1d`. Research expands the shortlist,
+not the production catalogue. Candidate revisions:
+
+| Candidate | Approx. assets | Declared upstream/export license |
+| --- | ---: | --- |
+| [Canary 180M Flash INT8](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/tree/b3fd7d9883a92f767be20b3792b9d54883a2f18f) | 207 MB | CC BY 4.0 upstream |
+| [Omnilingual CTC 1B v2 INT8](https://huggingface.co/csukuangfj2/sherpa-onnx-omnilingual-asr-1600-languages-1B-ctc-v2-int8-2026-02-05/tree/5243e02858d1428b8fbeeb5f7f1cc6fccf4d9433) | 1.03 GB | Apache-2.0 |
+| [Whisper Turbo ES](https://huggingface.co/nunu-willump/whisper-large-v3-turbo-es-ct2/tree/a941c12bf808bf9e98b3d115f53dd33bd2b4e18b) | 1.62 GB | MIT declared |
+| [Whisper Turbo LATAM INT8](https://huggingface.co/nekusu/faster-whisper-large-v3-turbo-latam-int8-ct2/tree/cdc3c64a38e8278e84efe9ea9342a9e15466837c) | 824 MB | MIT declared |
+
+The existing sherpa-onnx 2.0.3 bindings provide Canary and Omnilingual
+offline recognizers. Canary transcribes es to es (not translation);
+Omnilingual uses CTC decoding and the same bounded pause chunks as
+Parakeet. Whisper variants use the production CPU INT8 path. Use
+the same five consented notes and same deterministic 10 dB mixtures;
+same-run paired Parakeet, four threads, sequential processes, load
+time, loaded inference and GNU time maximum RSS. Both lexical WER and
+limited number-normalized edit counts are reported from actual inference.
+A normalized metric is not a semantic field score. Pinned HF metadata
+and local file sizes enforce a 2.5 decimal GB per-candidate asset cap;
+no remote model code. Preserve license files where available. Third-party
+weight conversion provenance, native licenses and Windows compatibility
+remain release gates. No production dependencies, settings or newly
+published recordings.

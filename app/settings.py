@@ -177,6 +177,16 @@ class Settings:
             raise ValueError(
                 "Set ADMIN_PASSWORD (16+ characters) and CSRF_SECRET (32+ characters)."
             )
+        if (
+            not self.admin_user.isascii()
+            or ":" in self.admin_user
+            or any(ord(char) < 32 or ord(char) == 127 for char in self.admin_user)
+        ):
+            raise ValueError("ADMIN_USER must be ASCII without colons or controls.")
+        if not self.admin_password.isascii() or any(
+            ord(char) < 32 or ord(char) == 127 for char in self.admin_password
+        ):
+            raise ValueError("ADMIN_PASSWORD must be ASCII without controls.")
         if self.admin_password == self.csrf_secret:
             raise ValueError("Use independent ADMIN_PASSWORD and CSRF_SECRET.")
         if self.site_api_token and (

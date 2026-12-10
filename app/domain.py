@@ -212,7 +212,7 @@ def quantity_supported(op: Operation) -> bool:
         if unit_key(unit) != unit_key(op.unit):
             continue
         # A separated sign is still a sign; ISO dates elsewhere are harmless.
-        if re.search(r"[+\-−]\s*$", evidence[: match.start()]):
+        if re.search(r"(?:[+\-−]|[0-9]\s*[/⁄:])\s*$", evidence[: match.start()]):
             return False
         # Three trailing digits may be a thousands separator in Spanish.
         if re.fullmatch(r"[1-9][0-9]*[.,][0-9]{3}", value):
@@ -234,10 +234,10 @@ def propose(
 ) -> tuple[Order | None, list[str]]:
     issues = list(result.ambiguities) + instruction_issues(source)
 
-    def grounded(e: str) -> bool:
+    def grounded_spans(e: str) -> list[tuple[int, int]]:
         quote = e.strip().casefold()
         if not quote:
-            return False
+            return []
         # A literal substring is insufficient: "3 kg" also occurs in "13 kg".
         left = (
             r"(?<![\w.,+\-−])"
@@ -246,15 +246,17 @@ def propose(
         )
         right = r"(?!\w)" if quote[-1].isalnum() else ""
         normalized_source = source.casefold()
+        spans = []
         for match in re.finditer(left + re.escape(quote) + right, normalized_source):
             if quote[0].isdigit() and re.search(
-                r"[+\-−]\s*$", normalized_source[: match.start()]
+                r"(?:[+\-−]|[0-9]\s*[/⁄:])\s*$",
+                normalized_source[: match.start()],
             ):
                 continue
-            return True
-        return False
+            spans.append(match.span())
+        return spans
 
-    if not grounded(result.evidence):
+    if not grounded_spans(result.evidence):
         issues.append("Falta evidencia textual de la intención")
     if result.intent == "non_order":
         if result.operations or result.delivery_date:
@@ -286,9 +288,11 @@ def propose(
         else {}
     )
     seen_evidence: set[tuple[str, str]] = set()
+    used_spans: dict[str, list[tuple[int, int]]] = {}
     accepted_operations = 0
     for op in result.operations:
-        if not grounded(op.evidence):
+        spans = grounded_spans(op.evidence)
+        if not spans:
             issues.append("Operación sin evidencia textual")
             if ambiguous:
                 continue
@@ -305,11 +309,20 @@ def propose(
         if p is None:
             continue
         evidence_key = (p.sku, op.evidence.strip().casefold())
-        if evidence_key in seen_evidence:
+        previous_spans = used_spans.setdefault(p.sku, [])
+        overlap = spans and all(
+            any(
+                start < old_end and old_start < end
+                for old_start, old_end in previous_spans
+            )
+            for start, end in spans
+        )
+        if evidence_key in seen_evidence or overlap:
             issues.append(f"Evidencia reutilizada para el mismo producto: {p.sku}")
             if ambiguous:
                 continue
         seen_evidence.add(evidence_key)
+        previous_spans.extend(spans)
         prev = lines.get(p.sku)
         if op.action in {"remove", "subtract", "set"} and not prev:
             issues.append(f"Operación {op.action} sin línea existente: {p.sku}")

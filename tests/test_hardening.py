@@ -160,3 +160,30 @@ def test_permissive_env_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("MEP_ENV_FILE", str(path))
     with pytest.warns(RuntimeWarning, match="group/other permissions"):
         Settings.from_env()
+
+
+@pytest.mark.parametrize("count", [-1, True, 1.5, "12", 2**31])
+def test_invalid_usage_counters_cannot_change_budget(
+    config: Settings, count: object
+) -> None:
+    store = Store(config.data / "orders.sqlite3")
+    with pytest.raises(ValueError, match="usage"):
+        store.usage(1, "synthetic", {"input_tokens": count, "output_tokens": 0})
+    assert not store.list_rows("SELECT * FROM usage")
+
+
+def test_short_explicit_sender_codes_are_masked() -> None:
+    from app.privacy import Masking
+
+    masking = Masking()
+    text = "Cliente C42, referencia C4200"
+    masked = masking.mask(text, ("C42",))
+    assert "Cliente C42," not in masked
+    assert "C4200" in masked
+    assert masking.restore(masked) == text
+
+
+@pytest.mark.parametrize("user", ["bad:name", "bad\nname", "José"])
+def test_invalid_basic_auth_username(config: Settings, user: str) -> None:
+    with pytest.raises(ValueError, match="ADMIN_USER"):
+        replace(config, admin_user=user).validate()

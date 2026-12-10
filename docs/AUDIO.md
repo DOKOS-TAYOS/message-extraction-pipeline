@@ -298,6 +298,11 @@ CI only uses mocked Gemini requests and synthetic offline decoder tests.
    original source and reprocess. Do not change the phone ID to recover an
    old reference. Remove the optional runtime only after draining or
    resolving queued audio. Text and signed JSON sources continue unchanged.
+   Before reverting to a release without audio support, stop ingress,
+   disable audio, and resolve all outstanding audio-derived jobs (including
+   unassigned inbox messages). The old release cannot recognize pending
+   audio placeholders or enforce audio-specific human review. Never use an
+   older executable with a database containing unresolved audio work.
 
 This is an experimental increment, not a production certification.
 
@@ -399,8 +404,9 @@ contrast are flagged; all audio-derived proposals still require review.
 A secondary model failure or exhausted call budget retains the primary;
 it is not retried automatically after the primary has been committed.
 Database failures still follow the durable retry path. No false claim of verified agreement
-or production accuracy. Cohere Nano and TranscribePsy still need native
-integration; existing experimental candidates and default paths are kept.
+or production accuracy. Cohere Nano has an experimental native CPU
+integration tested on Windows and Linux; TranscribePsy remains a research
+candidate. Existing default paths are kept.
 
 ## Microsoft enterprise speech option
 

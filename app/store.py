@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     state TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
     audio_deferrals INTEGER NOT NULL DEFAULT 0,
+    retry_baseline INTEGER NOT NULL DEFAULT 0,
     next_attempt REAL NOT NULL DEFAULT 0,
     base_order INTEGER,
     base_version INTEGER,
@@ -119,6 +120,7 @@ class Store:
                 ("review_revision", "INTEGER NOT NULL DEFAULT 0"),
                 ("review_options", "TEXT"),
                 ("audio_deferrals", "INTEGER NOT NULL DEFAULT 0"),
+                ("retry_baseline", "INTEGER NOT NULL DEFAULT 0"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
@@ -422,6 +424,7 @@ class Store:
             db.execute(
                 """UPDATE jobs SET state='queued',next_attempt=0,base_snapshot=NULL,
                 context_job=NULL,proposed=NULL,review_options=NULL,issues=NULL,result=NULL,
+                retry_baseline=attempts-audio_deferrals,
                 review_revision=review_revision+1 WHERE id=?""",
                 (jid,),
             )
@@ -519,14 +522,17 @@ class Store:
             return result.rowcount
 
     def usage(self, jid: int, model: str, usage: dict) -> None:
+        counts = tuple(usage.get(key, 0) for key in ("input_tokens", "output_tokens"))
+        if any(type(n) is not int or not 0 <= n <= 2**31 - 1 for n in counts):
+            raise ValueError("Invalid inference usage counters")
         with self.tx(True) as db:
             db.execute(
                 "INSERT INTO usage(job_id, model, input_tokens, output_tokens, ts) VALUES(?,?,?,?,?)",
                 (
                     jid,
                     model,
-                    int(usage.get("input_tokens", 0)),
-                    int(usage.get("output_tokens", 0)),
+                    counts[0],
+                    counts[1],
                     time.time(),
                 ),
             )
@@ -553,7 +559,11 @@ class Store:
 
     def fail(self, job: dict, reason: str, max_attempts: int) -> None:
         # A time slice that durably completed audio is not a failed attempt.
-        attempts = job["attempts"] - job.get("audio_deferrals", 0)
+        attempts = (
+            job["attempts"]
+            - job.get("audio_deferrals", 0)
+            - job.get("retry_baseline", 0)
+        )
         state = "review" if attempts >= max_attempts else "queued"
         delay = min(300, 2 ** min(attempts, 10) * 5)
         with self.tx(True) as db:
@@ -668,6 +678,11 @@ class Store:
                 and review_options is None
                 and not job.get("review_revision")
                 and job.get("context_job") is None
+                and not db.execute(
+                    "SELECT 1 FROM audio_messages a JOIN messages m "
+                    "ON a.message_id=m.id WHERE m.job_id=? LIMIT 1",
+                    (job["id"],),
+                ).fetchone()
                 and self._review_gate(db, job)["state"] == "ready"
             )
             if auto and not issues and non_order:

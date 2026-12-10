@@ -12,6 +12,10 @@ CARDINALS = {
         "veintisiete veintiocho veintinueve".split()
     )
 }
+# Accent omissions are common in ASR output; preserve numeric equivalence.
+CARDINALS.update(
+    {"dieciseis": 16, "veintidos": 22, "veintitres": 23, "veintiseis": 26}
+)
 TENS = {
     word: value
     for value, word in enumerate(

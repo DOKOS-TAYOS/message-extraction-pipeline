@@ -809,3 +809,54 @@ def test_ambiguous_new_choice_invalidates_dependent_snapshot(setup) -> None:
     assert third["review_revision"] == 1
     assert third["state"] == "review"
     assert db.review_gate(third)["state"] == "ready"
+
+
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    [
+        ("Ponme 1/2 kg tomate pera", "1/2 kg tomate pera"),
+        ("Ponme 1 / 2 kg tomate pera", "2 kg tomate pera"),
+        ("Ponme 1⁄2 kg tomate pera", "2 kg tomate pera"),
+        ("Ponme 1:2 kg tomate pera", "2 kg tomate pera"),
+    ],
+)
+def test_fraction_denominator_is_not_order_quantity(
+    setup, source: str, evidence: str
+) -> None:
+    s, catalog, store = setup
+    result = extraction(source, qty="2")
+    result.operations[0].evidence = evidence
+    _, issues = propose(result, None, source, catalog)
+    assert issues
+    ingest(store, "fraction", source)
+    with mock_client(result) as client:
+        process_one(store, s, catalog, client)
+    assert state(store) == "review"
+    assert not store.list_rows("SELECT * FROM orders")
+
+
+def test_overlapping_evidence_cannot_auto_apply_twice(setup) -> None:
+    s, catalog, store = setup
+    source = "Ponme 3 kg tomate pera"
+    result = extraction(source)
+    result.operations.append(
+        result.operations[0].model_copy(update={"evidence": "3 kg tomate pera"})
+    )
+    ingest(store, "overlap", source)
+    with mock_client(result) as client:
+        process_one(store, s, catalog, client)
+    assert state(store) == "review"
+    assert not store.list_rows("SELECT * FROM orders")
+    assert (
+        "Evidencia reutilizada" in store.list_rows("SELECT issues FROM jobs")[0]["issues"]
+    )
+
+
+def test_separate_evidence_for_same_product_is_valid(setup) -> None:
+    _, catalog, _ = setup
+    source = "Ponme 3 kg tomate pera. Añade 2 kg tomate pera"
+    result = extraction("3 kg tomate pera")
+    result.operations.append(extraction("2 kg tomate pera", qty="2").operations[0])
+    proposal, issues = propose(result, None, source, catalog)
+    assert not issues
+    assert proposal is not None and proposal.lines[0].quantity == "5"

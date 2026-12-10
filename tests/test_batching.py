@@ -110,3 +110,24 @@ def test_reprocess_never_auto_applies(tmp_path: Path) -> None:
     job = store.claim(5, 60, 30)
     store.finish(job, order("2"), [], "", False, True)
     assert store.list_rows("SELECT state FROM jobs")[0]["state"] == "review"
+
+
+def test_manual_reprocess_renews_retry_budget_without_reusing_attempt_ids(
+    tmp_path: Path,
+) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    message(store, "one", 100)
+    first = store.claim(0, 0, 30)
+    assert first is not None
+    store.fail(first, "failure", 1)
+    store.reprocess(first["id"], 0, "operator")
+    retry = store.claim(0, 0, 30)
+    assert retry is not None and retry["attempts"] == first["attempts"] + 1
+    store.fail(retry, "temporary", 2)
+    assert store.list_rows("SELECT state FROM jobs")[0]["state"] == "queued"
+    with store.tx(True) as db:
+        db.execute("UPDATE jobs SET next_attempt=0")
+    final = store.claim(0, 0, 30)
+    assert final is not None and final["attempts"] == retry["attempts"] + 1
+    store.fail(final, "temporary", 2)
+    assert store.list_rows("SELECT state FROM jobs")[0]["state"] == "review"

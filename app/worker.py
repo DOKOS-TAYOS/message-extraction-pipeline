@@ -370,7 +370,9 @@ def process_one(
         ):
             observe("audio_deferred", {"reason": "time_slice"})
             if telemetry:
-                telemetry.event("audio_deferred", job=job["id"], attempt=job["attempts"])
+                telemetry.event(
+                    "audio_deferred", job=job["id"], attempt=job["attempts"]
+                )
             return True
         observe("failed", {"code": failure_code(exc), "stage": stage})
         # Do not log exception bodies: providers can echo personal data or credentials.

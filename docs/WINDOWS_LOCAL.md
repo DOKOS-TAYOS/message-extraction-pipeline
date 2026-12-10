@@ -63,7 +63,21 @@ It listens on 127.0.0.1:8000. Database, configuration and catalog are at
 `%ProgramData%\MessageExtractionPipeline`. Keep the PC connected to power
 and configure Windows to remain awake when it needs to receive requests.
 
-The optional [WhatsApp audio module](AUDIO.md) is not part of the default installation. For a pilot, provision a separate supported all-users Python 3.12/3.13/3.14 environment in a private administrator-controlled directory; ensure the LocalService application account has the necessary read/execute access to the trusted runtime and model. Keep the existing app runtime unchanged and configure audio only after testing the ordinary text workflow.
+The optional [WhatsApp audio module](AUDIO.md) is not part of the default
+installation. For a pilot, provision a separate supported all-users Python
+3.12/3.13/3.14 environment in a private administrator-controlled directory.
+Both the base Python installation and its audio virtual environment must
+live outside the replaceable `release-a` and `release-b` directories; a
+venv created from a bundled release interpreter can break on an update.
+Give LocalService read/execute access, not write access, to the base
+interpreter, audio runtime and model files. Do not put executable audio
+dependencies in the application-writable `data` directory. Keep the
+existing app runtime unchanged and configure audio only after testing
+the ordinary text workflow. The isolated Windows installer CI now
+includes a synthetic local contrast probe running as LocalService before
+and after an application update; the new probe must pass before claiming
+that deployment path is qualified. Audio remains operator-provisioned,
+and the uninstaller does not remove a separately provisioned runtime.
 
 ### PowerShell installation for administrators
 

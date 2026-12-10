@@ -59,6 +59,54 @@ foreach ($path in @($envFile, (Join-Path $state 'data\orders.sqlite3'))) {
 Write-Host 'LocalService opened the protected database and responded to readiness.'
 
 $release = $app.Actions[0].WorkingDirectory
+# Provision only synthetic CI audio, outside both replaceable release slots.
+# The independent base interpreter must also survive the application update.
+$audioQualification = Join-Path $state 'audio-qualification'
+New-Item -ItemType Directory -Path $audioQualification | Out-Null
+Set-InstallAcl $audioQualification 'RX'
+Copy-Item -LiteralPath (Join-Path $release 'python') -Destination $audioQualification -Recurse
+$audioBase = Join-Path $audioQualification 'python\tools\python.exe'
+Assert-OfficialPython $audioBase
+$sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'tests\windows_audio_probe.py') -Destination $audioQualification
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'tests\fixtures\synthetic-voice.ogg') -Destination $audioQualification
+Invoke-Checked $audioBase @('-I', (Join-Path $release 'scripts\setup_audio.py'),
+    '--model', 'cohere-nano', '--model', 'parakeet-v3',
+    '--max-model-bytes', '2500000000', '--directory', (Join-Path $audioQualification 'runtime'))
+
+function Test-InstalledAudioAsService {
+    param([string]$Release)
+    $name = 'MEP-TestAudio-' + [guid]::NewGuid().ToString('N')
+    $workerPython = Join-Path $Release '.venv\Scripts\python.exe'
+    $probe = Join-Path $audioQualification 'windows_audio_probe.py'
+    Register-LocalApplicationTask $name $workerPython `
+        ('-I "{0}" --release "{1}" --qualification "{2}"' -f $probe, $Release, $audioQualification) `
+        $Release 'S-1-5-19' -RestartCount 0
+    try {
+        $before = (Get-ScheduledTaskInfo -TaskPath '\' -TaskName $name).LastRunTime
+        Start-ScheduledTask -TaskPath '\' -TaskName $name
+        $deadline = (Get-Date).AddSeconds(270)
+        do {
+            Start-Sleep -Milliseconds 500
+            $info = Get-ScheduledTaskInfo -TaskPath '\' -TaskName $name
+            $status = (Get-ScheduledTask -TaskPath '\' -TaskName $name).State
+            if ($info.LastRunTime -gt $before -and $status -eq 'Ready') {
+                if ($info.LastTaskResult -ne 0) {
+                    throw "LocalService audio probe failed: $($info.LastTaskResult)."
+                }
+                Write-Host 'LocalService passed read-only Cohere/Parakeet synthetic contrast.'
+                return
+            }
+        } while ((Get-Date) -lt $deadline)
+        throw 'LocalService audio probe timed out.'
+    } finally {
+        Stop-ScheduledTask -TaskPath '\' -TaskName $name -ErrorAction SilentlyContinue
+        Wait-LocalTaskExit $name 15
+        Unregister-ScheduledTask -TaskPath '\' -TaskName $name -Confirm:$false
+    }
+}
+Test-InstalledAudioAsService $release
+
 $proxyStorage = Join-Path $state 'proxy'
 New-Item -ItemType Directory -Path $proxyStorage | Out-Null
 Set-InstallAcl $proxyStorage '' 'M'
@@ -156,6 +204,8 @@ if (-not (Select-String -LiteralPath $operations -Pattern 'Application shutdown 
     throw 'The application did not complete graceful shutdown.'
 }
 Write-Host 'Installer recovered the interrupted update and preserved the synthetic order.'
+Test-InstalledAudioAsService $newTask.Actions[0].WorkingDirectory
+Write-Host 'The separate optional runtime survived the installed application update.'
 
 $uninstaller = @(Get-ChildItem -LiteralPath $receipt -Filter 'unins*.exe')
 if ($uninstaller.Count -ne 1) { throw 'Expected one registered installer uninstaller.' }
@@ -173,4 +223,7 @@ foreach ($file in $sourceFiles) {
     }
 }
 Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify', $state)
-Write-Host 'Uninstall removed the runtime and preserved configuration, catalog, and the synthetic order.'
+if (-not (Test-Path -LiteralPath (Join-Path $audioQualification 'runtime\catalog.json'))) {
+    throw 'Uninstall removed the separate optional audio runtime.'
+}
+Write-Host 'Uninstall removed the application runtime and preserved configuration, catalog, optional audio runtime, and the synthetic order.'

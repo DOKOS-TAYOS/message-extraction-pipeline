@@ -15,7 +15,10 @@ number. The optional runtime uses Python 3.12, 3.13 or 3.14 (64-bit), faster-whi
 It does not modify the main app virtual environment, requirements or
 installer. The native installer has a separately bundled Python version;
 use an installed supported Python to provision audio. Native installer
-automation and container installation are not yet validated. The isolated runtime and model
+automation and container installation are not yet validated. Use a
+separate base Python installation outside the replaceable application
+release directories, not the bundled release Python or its venv.
+The isolated runtime and model
 loaded successfully with Python 3.14 on the Windows CI runner; full
 speech-recognition acceptance is separate.
 
@@ -30,8 +33,9 @@ For an installed application, use the installed copy of
 absolute runtime directory outside the replaceable application payload.
 For native Windows scheduled-task deployments, the separate Python must be
 available to LocalService and the runtime/model directory must have appropriate
-read/execute permissions for that account; do not make it writable by arbitrary
-users. The script refuses to overwrite an existing runtime directory. It installs
+read/execute permissions for that account; neither LocalService nor
+arbitrary users should have write access. Keep executable dependencies
+outside the application-writable data directory. The script refuses to overwrite an existing runtime directory. It installs
 binary wheels and downloads the selected pinned model. Parakeet TDT 0.6B
 v3 INT8 is the recommended experimental candidate after the [comparison](AUDIO_MODELS.md).
 It uses sherpa-onnx 2.0.3 on CPU, with faster-whisper's local VAD shared.

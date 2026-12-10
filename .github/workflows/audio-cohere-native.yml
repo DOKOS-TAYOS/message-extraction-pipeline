@@ -1,0 +1,58 @@
+name: Cohere native in-memory qualification
+on:
+  pull_request:
+    paths:
+      - 'scripts/audio_cohere_smoke.py'
+      - '.github/workflows/audio-cohere-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cohere-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.12'
+          - os: windows-latest
+            python: '3.14'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Provision isolated decoder and exact native CPU wheel
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m scripts.setup_audio --decoder-only --directory cohere-qualification
+          $python = if ($IsWindows) { './cohere-qualification/venv/Scripts/python.exe' } else { './cohere-qualification/venv/bin/python' }
+          'crispasr==0.8.57 --hash=sha256:f573947be59a86e86563d68a61bc0feb920abf9cc7c47e33a689256bfbb71776 --hash=sha256:d4f70fb5ce15cc15d4f17ce9f525191f21727e83d7afdbadcc41a3da6b7c7ca6' | Set-Content -Encoding ascii cohere-qualification/native.txt
+          & $python -I -m pip --isolated install --only-binary=:all: --no-deps --require-hashes --index-url https://pypi.org/simple -r cohere-qualification/native.txt
+          & $python -I -m pip check
+      - name: Retrieve pinned research model
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $curl = if ($IsWindows) { 'curl.exe' } else { 'curl' }
+          & $curl --fail --silent --show-error --location --max-time 240 --max-filesize 504498240 --proto '=https' --proto-redir '=https' 'https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/e6ea048e799a67d0d41085ccb48d72f34a6aaecb/cohere-transcribe-2-nano-q8_0.gguf' -o cohere-qualification/model.gguf
+      - name: Verify weights and transcribe synthetic fixture in memory
+        shell: pwsh
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './cohere-qualification/venv/Scripts/python.exe' } else { './cohere-qualification/venv/bin/python' }
+          & $python -m scripts.audio_cohere_smoke --model cohere-qualification/model.gguf

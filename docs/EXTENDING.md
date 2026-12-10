@@ -80,7 +80,7 @@ The bridge should advance its provider cursor only after a successful response. 
 
 ## Change model/provider
 
-OpenAI Responses, compatible Chat Completions, Anthropic Messages and loopback llama-server are already implemented. Use [runtime configuration](CONFIGURATION.md#ai-provider) for the supported settings before writing a new adapter.
+OpenAI Responses, compatible Chat Completions, Anthropic Messages and loopback llama-server are already implemented. The experimental [Copilot Studio gateway client](COPILOT_GATEWAY.md) uses the same protected inference boundary without adding an SDK to the application. Use [runtime configuration](CONFIGURATION.md#ai-provider) for the supported settings before writing a new adapter.
 
 For OpenAI, `OPENAI_MODEL` (or overriding `AI_MODEL`) selects the model. `OPENAI_FALLBACK_MODEL` uses the same selected provider and is disabled by default. For a compatible HTTPS Chat Completions endpoint:
 

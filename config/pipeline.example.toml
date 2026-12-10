@@ -14,7 +14,7 @@ json = {}
 format = "xlsx"  # xlsx or json; these are reviewed snapshots, not dispatches.
 
 [ai]
-provider = "openai"  # openai, chat_completions, anthropic, llama_cpp, azure_openai
+provider = "openai"  # openai, chat_completions, anthropic, llama_cpp, azure_openai, copilot_studio_gateway
 model = "gpt-6-luna"  # Use an enabled API model ID or local server model alias.
 base_url = ""  # chat_completions/azure_openai: HTTPS v1 endpoint; llama_cpp: loopback /v1
 fallback_model = ""  # Same provider; only enable after evaluation.

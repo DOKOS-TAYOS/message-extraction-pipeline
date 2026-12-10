@@ -297,7 +297,7 @@ class Settings:
             raise ValueError("AUDIO_LANGUAGE must be es, en or auto.")
         if self.audio_secondary_engine:
             if (
-                self.audio_engine not in {"whisper", "parakeet"}
+                self.audio_engine not in {"whisper", "parakeet", "cohere"}
                 or self.audio_language != "es"
                 or self.audio_secondary_policy not in {"always", "risk"}
             ):
@@ -366,6 +366,10 @@ class Settings:
                 "joiner.int8.onnx",
                 "tokens.txt",
             )
+        elif self.audio_engine == "cohere":
+            model_files = ("cohere-transcribe-2-nano-q8_0.gguf",)
+            if self.audio_language != "es" or self.audio_preprocess != "raw":
+                raise ValueError("Experimental Cohere requires es and raw audio.")
         else:
             raise ValueError("Unsupported AUDIO_ENGINE.")
         python = Path(self.audio_python)
@@ -385,7 +389,7 @@ class Settings:
     def secondary_audio_settings(self) -> "Settings":
         """Use the trusted existing interpreter; prevent recursive contrast."""
         engine = self.audio_secondary_engine
-        if engine not in {"whisper", "parakeet", "gemini", "azure_speech"}:
+        if engine not in {"whisper", "parakeet", "cohere", "gemini", "azure_speech"}:
             raise ValueError("Unsupported AUDIO_SECONDARY_ENGINE.")
         return replace(
             self,

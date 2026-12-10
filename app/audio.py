@@ -483,7 +483,7 @@ def transcribe_with_contrast(
 ) -> AudioContrast:
     """Keep the original primary; never choose a majority or silently upload."""
     if (
-        settings.audio_engine not in {"whisper", "parakeet"}
+        settings.audio_engine not in {"whisper", "parakeet", "cohere"}
         or settings.audio_secondary_policy not in {"always", "risk"}
         or settings.audio_language != "es"
     ):

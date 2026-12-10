@@ -15,6 +15,7 @@ def test_catalog_lists_shortlist_without_retired_distil(
     setup_audio.main()
     output = capsys.readouterr().out
     for name in (
+        "cohere-nano",
         "whisper-base",
         "whisper-medium",
         "whisper-es-small",
@@ -29,6 +30,7 @@ def test_catalog_lists_shortlist_without_retired_distil(
     "selection",
     [
         ["--model", "whisper-es-distil"],
+        ["--model", "cohere-nano", "--mit-weights-only"],
         ["--model", "parakeet-v3", "--mit-weights-only"],
         ["--model", "whisper-es-small", "--mit-weights-only"],
     ],

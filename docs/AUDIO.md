@@ -54,9 +54,10 @@ model as described under sequential contrast. Other weights remain unloaded.
 It is not a license certification of all third-party libraries. The final
 shortlist is Cohere Nano, Parakeet, Whisper Medium,
 Whisper Base and TranscribePsy; see [results](AUDIO_MODELS.md). Parakeet,
-Medium and Base are selectable in the existing local runtime; Cohere and
-TranscribePsy remain research-only pending native integration, Windows and
-license checks. Distil ES was removed
+Medium and Base are selectable in the existing local runtime. Cohere Nano
+is an explicitly experimental selectable candidate (see below); TranscribePsy
+remains research-only. Native worker qualification and license review remain
+required before commercial use. Distil ES was removed
 from new setup choices because of decimal errors and substantially higher
 latency. Existing local Whisper-format installations are not deleted or
 disabled. None of the shortlisted models is certified on representative
@@ -100,6 +101,31 @@ force the language for that engine. Existing configurations without
 `AUDIO_ENGINE` continue using Whisper. No automatic fallback or cloud
 transcription. Existing Meta app secret and webhook
 verification remain required. Restart the service normally.
+
+## Experimental Cohere Nano (Spanish CPU only)
+
+The `cohere-nano` catalog selection downloads the pinned 504.5 MB Q8 GGUF
+and installs hash-pinned CrispASR 0.8.57 CPU wheels in the optional runtime.
+It verifies the exact model size and SHA-256 before the load check.
+It is not the default and does not change existing environments.
+
+~~~powershell
+python -m scripts.setup_audio --model cohere-nano --model parakeet-v3 --directory data/audio-cohere-runtime
+~~~
+
+Use the printed `AUDIO_PYTHON`, `AUDIO_MODEL_DIR`, and `AUDIO_ENGINE=cohere`
+for the primary, or select `AUDIO_SECONDARY_ENGINE=cohere` and the matching
+model directory for sequential contrast. This preview requires
+`AUDIO_LANGUAGE=es` and `AUDIO_PREPROCESS=raw`.
+It rejects absent speech with local VAD, adds 400 ms of silence to both
+ends of notes up to five seconds, and submits longer notes as complete
+in-memory PCM. The fixed padding recovered the entire synthetic phrase
+on Linux and Windows in the binding experiment; raw input missed a
+quantity and word boundary. The original waveform is not rewritten,
+and no result-dependent choice between profiles is made. Long-note,
+representative-speaker and commercial native dependency validation remain
+outstanding. The native binding runs only in the existing isolated worker,
+not as an external executable or server. Mandatory human review remains.
 
 ## Behavior and limits
 

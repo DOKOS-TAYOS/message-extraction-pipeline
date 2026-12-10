@@ -1,6 +1,7 @@
 """Provision pinned CPU speech models or a decoder-only independent runtime."""
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -16,7 +17,23 @@ WHISPER_FILES = [
     "vocabulary.json",
     "preprocessor_config.json",
 ]
+COHERE_MODEL = "cohere-transcribe-2-nano-q8_0.gguf"
+COHERE_BYTES = 504_498_240
+COHERE_SHA256 = "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037"
+CRISPASR_REQUIREMENT = (
+    "crispasr==0.8.57 "
+    "--hash=sha256:f573947be59a86e86563d68a61bc0feb920abf9cc7c47e33a689256bfbb71776 "
+    "--hash=sha256:d4f70fb5ce15cc15d4f17ce9f525191f21727e83d7afdbadcc41a3da6b7c7ca6"
+)
 MODELS = {
+    "cohere-nano": (
+        "cohere",
+        "Apache-2.0",
+        "cstr/cohere-transcribe-2.0-nano-GGUF",
+        "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+        [COHERE_MODEL],
+        "experimental Spanish CPU candidate; native qualification pending",
+    ),
     "whisper-base": (
         "whisper",
         "MIT",
@@ -127,6 +144,27 @@ def main() -> None:
         ],
         check=True,
     )
+    if "cohere-nano" in selected:
+        requirements = root / "crispasr-pinned.txt"
+        requirements.write_text(CRISPASR_REQUIREMENT + "\n", encoding="ascii")
+        subprocess.run(
+            [
+                str(python),
+                "-I",
+                "-m",
+                "pip",
+                "--isolated",
+                "install",
+                "--only-binary=:all:",
+                "--no-deps",
+                "--require-hashes",
+                "--index-url",
+                "https://pypi.org/simple",
+                "-r",
+                str(requirements),
+            ],
+            check=True,
+        )
     subprocess.run([str(python), "-I", "-m", "pip", "check"], check=True)
     worker = Path(__file__).resolve().parents[1] / "app" / "audio_worker.py"
     env = {
@@ -177,6 +215,13 @@ def main() -> None:
             ],
             check=True,
         )
+        if name == "cohere-nano":
+            asset = model / COHERE_MODEL
+            if asset.stat().st_size != COHERE_BYTES:
+                raise ValueError("Unexpected Cohere model size")
+            with asset.open("rb") as file:
+                if hashlib.file_digest(file, "sha256").hexdigest() != COHERE_SHA256:
+                    raise ValueError("Unexpected Cohere model checksum")
         subprocess.run(
             [
                 str(python),

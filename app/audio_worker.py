@@ -18,6 +18,7 @@ SHORT_NOTE_SAMPLES = 5 * 16_000
 SHORT_NOTE_PADDING = 6400
 PARAKEET_MAX_SAMPLES = 20 * 16_000
 AUDIO_PROFILES = ("raw", "standard", "denoise", "dehum")
+COHERE_MODEL = "cohere-transcribe-2-nano-q8_0.gguf"
 
 
 def decode_ogg(data: bytes) -> np.ndarray:
@@ -224,6 +225,35 @@ def load_transcriber(
     model_dir: Path, engine: str, language: str
 ) -> Callable[[np.ndarray], str]:
     """Return a local, reusable callable; loading is separate from recognition."""
+    if engine == "cohere":
+        if language != "es":
+            raise ValueError("Experimental Cohere support requires Spanish")
+        model_path = model_dir / COHERE_MODEL
+        if not model_dir.is_absolute() or not model_path.is_file():
+            raise ValueError("A complete local Cohere model is required")
+        import crispasr
+
+        if crispasr.__version__ != "0.8.57":
+            raise ValueError("Unsupported CrispASR version")
+        session = crispasr.Session(
+            str(model_path),
+            n_threads=min(4, os.cpu_count() or 2),
+            backend="cohere_v2",
+            use_gpu=False,
+        )
+
+        def recognize(audio: np.ndarray) -> str:
+            from faster_whisper.vad import get_speech_timestamps
+
+            if not get_speech_timestamps(audio):
+                raise ValueError("No speech detected")
+            if len(audio) <= SHORT_NOTE_SAMPLES:
+                audio = np.pad(audio, (SHORT_NOTE_PADDING, SHORT_NOTE_PADDING))
+            segments = session.transcribe(audio, sample_rate=16000, language="es")
+            return " ".join(segment.text.strip() for segment in segments)
+
+        return recognize
+
     if engine == "parakeet":
         import sherpa_onnx
 
@@ -314,11 +344,16 @@ def main() -> None:
     parser.add_argument("model_dir", type=Path)
     parser.add_argument("language", choices=["es", "en", "auto"])
     parser.add_argument(
-        "engine", choices=["whisper", "parakeet"], nargs="?", default="whisper"
+        "engine",
+        choices=["whisper", "parakeet", "cohere"],
+        nargs="?",
+        default="whisper",
     )
     parser.add_argument("--profile", choices=AUDIO_PROFILES, default="raw")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    if args.engine == "cohere" and args.profile != "raw":
+        parser.error("Experimental Cohere support requires raw preprocessing.")
     # Read and validate untrusted audio before spending resources loading weights.
     audio = None if args.check else decode_ogg(sys.stdin.buffer.read(MAX_BYTES + 1))
     recognize = load_transcriber(args.model_dir, args.engine, args.language)

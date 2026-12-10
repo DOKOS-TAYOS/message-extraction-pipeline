@@ -1075,3 +1075,25 @@ def test_audio_heartbeat_allows_bounded_processing(
     assert telemetry.snapshot()["worker_ready"]
     clock[0] += 181
     assert not telemetry.snapshot()["worker_ready"]
+
+
+def test_experimental_cohere_configuration(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    cohere = replace(settings, audio_engine="cohere")
+    with pytest.raises(ValueError, match="audio setup"):
+        cohere.validate()
+    (Path(cohere.audio_model_dir) / "cohere-transcribe-2-nano-q8_0.gguf").touch()
+    cohere.validate()
+    for changes in ({"audio_language": "en"}, {"audio_preprocess": "denoise"}):
+        with pytest.raises(ValueError, match="Cohere"):
+            replace(cohere, **changes).validate()
+    replace(
+        settings,
+        audio_secondary_engine="cohere",
+        audio_secondary_model_dir=cohere.audio_model_dir,
+    ).validate()
+    replace(
+        cohere,
+        audio_secondary_engine="whisper",
+        audio_secondary_model_dir=settings.audio_model_dir,
+    ).validate()

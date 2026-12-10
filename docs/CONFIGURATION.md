@@ -175,3 +175,47 @@ ID authentication and live Azure acceptance remain pending.
 
 Optional speech contrast and Azure Speech settings are documented in
 [AUDIO.md](AUDIO.md); they are independent of this extraction provider.
+
+### Microsoft Copilot Studio direct invocation design
+
+Microsoft documents a separate service-to-service (S2S) path through the
+[Microsoft 365 Agents SDK](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/integrate-copilot-studio-web-native-apps)
+(updated 2026-11-26). A published agent using the Microsoft Copilot Harness
+can be invoked with a same-tenant application identity, the Power Platform
+application permission `CopilotStudio.Copilots.Invoke`, explicit agent
+sharing and suitable billing. Standard-harness agents support only
+delegated access. The Microsoft 365 Copilot Chat beta API also requires
+delegated access and broader Graph scopes; do not use it as an unattended
+production extraction engine.
+
+A future optional direct provider should use the official SDK in an
+independent runtime or a tenant-owned authenticated gateway, with a
+certificate or workload identity for the backend. Do not copy interactive
+user tokens, automate a web session, or expose a client secret in a
+desktop/browser distribution. Follow the published agent connection URL,
+not a guessed endpoint; verify resource access, negative authorization,
+redirects, timeout, response size and request isolation. The current S2S
+onboarding guide requires a published agent configured with No
+authentication for the end-user channel; the SDK caller is still
+authenticated. The tenant administrator must restrict independent anonymous
+channels, verify agent sharing and data policies, and not weaken
+organizational controls to accommodate the adapter.
+
+Use a dedicated extraction-only agent with no external tools, write
+actions, business-data grounding or side effects. Send only the existing
+pseudonymized request, isolate each batch in its own conversation, require
+one parseable schema-conforming JSON result, validate again locally,
+reserve usage before invocation and require human review. Do not claim
+the agent itself enforces JSON Schema or that a Copilot seat includes
+unattended consumption. Live tenant identity, SDK behavior, costs, and
+privacy validation are release gates. This design is not an implemented
+provider in the current revision; Azure OpenAI and Azure Speech are
+separate selectable adapters.
+
+A Copilot Studio agent can also be published into Microsoft 365 Copilot
+and Teams, independently of the extraction service. A customer-authorized
+connector may later expose narrowly scoped read-only operator status
+through the existing [server-to-server API](SITES.md), initially with
+order access disabled. Do not expose its full order/review bearer token
+to a broadly shared agent, browser, or prompt. No new public endpoint
+or Microsoft connector is required by the existing product.

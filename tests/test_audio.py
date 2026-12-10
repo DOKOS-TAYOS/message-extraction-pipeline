@@ -678,7 +678,9 @@ def test_contrast_configuration_is_optional(tmp_path: Path) -> None:
     ):
         with pytest.raises(ValueError):
             replace(settings, **changes).validate()
-    replace(settings, audio_secondary_engine="", audio_secondary_policy="bad").validate()
+    replace(
+        settings, audio_secondary_engine="", audio_secondary_policy="bad"
+    ).validate()
     replace(
         settings, whatsapp_audio_sources="[]", audio_secondary_engine="bad"
     ).validate()
@@ -733,10 +735,13 @@ def test_sequential_contrast_never_rewrites_primary(
     assert result.primary == primary
     assert result.status == expected
     assert result.alternate == (alternate if count == 2 else None)
-    assert calls == [
-        settings.audio_model_dir,
-        settings.audio_secondary_model_dir,
-    ][:count]
+    assert (
+        calls
+        == [
+            settings.audio_model_dir,
+            settings.audio_secondary_model_dir,
+        ][:count]
+    )
 
 
 @pytest.mark.parametrize(
@@ -772,9 +777,7 @@ def test_cloud_contrast_requires_explicit_opt_in_budget_and_primary(
         if not budget:
             raise ValueError("Synthetic budget exhausted")
 
-    def remote(
-        config: Settings, data: bytes, deadline: float
-    ) -> tuple[str, dict]:
+    def remote(config: Settings, data: bytes, deadline: float) -> tuple[str, dict]:
         assert config.audio_engine == "gemini"
         assert data == b"OggS note"
         calls.append("remote")

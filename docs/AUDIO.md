@@ -377,9 +377,13 @@ The [Copilot Chat API](https://learn.microsoft.com/en-us/microsoft-365/copilot/e
 is a beta delegated-user interface with broad Graph permissions and
 does not support application permissions. Do not automate its consumer
 web UI, capture session cookies, or require those scopes for a WhatsApp
-worker. A later direct Copilot Studio/Teams integration can use a
-tenant-approved authenticated operator or agent interface to the existing
-application; it is not implemented here. Microsoft Foundry extraction
-is independently configurable (see [configuration](CONFIGURATION.md)).
+worker. A separate direct Copilot Studio integration is possible through the
+[Microsoft 365 Agents SDK](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/integrate-copilot-studio-web-native-apps).
+The Microsoft Copilot Harness supports service-to-service invocation in
+eligible environments, unlike the standard harness or Microsoft 365 Copilot
+Chat API. This direct agent adapter is not implemented here. See the
+[configuration guide](CONFIGURATION.md#microsoft-copilot-studio-direct-invocation-design)
+for the proposed independent path. Microsoft Foundry extraction is
+independently configurable.
 An existing Microsoft 365 Copilot seat does not automatically grant Azure
 API credits, permissions or approval to send raw speech.

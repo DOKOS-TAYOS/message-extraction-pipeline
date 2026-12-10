@@ -142,9 +142,7 @@ def test_real_sdk_parser_requires_complete_turn(
     monkeypatch.setattr(aiohttp, "ClientSession", Session)
 
     async def run() -> None:
-        url = (
-            "https://api.powerplatform.com/copilotstudio/bots/synthetic/conversations"
-        )
+        url = "https://api.powerplatform.com/copilotstudio/bots/synthetic/conversations"
         if completion == "valid":
             assert await invoke_sdk(url, "synthetic-token", "synthetic request") == (
                 '{"ok":true}'

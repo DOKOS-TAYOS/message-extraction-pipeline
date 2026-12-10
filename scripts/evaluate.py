@@ -194,7 +194,8 @@ def main() -> None:
         httpx.Client(
             timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10),
             follow_redirects=False,
-            trust_env=settings.ai_provider not in {"llama_cpp", "copilot_studio_gateway"},
+            trust_env=settings.ai_provider
+            not in {"llama_cpp", "copilot_studio_gateway"},
         ) as client,
     ):
         for case in cases:

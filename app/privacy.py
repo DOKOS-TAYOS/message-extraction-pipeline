@@ -153,8 +153,7 @@ class Masking:
                 if len(value) < 5:
                     pattern = r"(?<!\w)" + pattern + r"(?!\w)"
                 spans.extend(
-                    (m.start(), m.end(), "SENDER")
-                    for m in re.finditer(pattern, text)
+                    (m.start(), m.end(), "SENDER") for m in re.finditer(pattern, text)
                 )
         # Prefer the longest span at a given position; merge overlapping matches
         # so fragments of identifiers are not disclosed.

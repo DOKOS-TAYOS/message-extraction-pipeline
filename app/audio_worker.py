@@ -198,6 +198,7 @@ def segment_bounds(
         for left, right in zip(speech, speech[1:])
         if right["start"] - left["end"] >= 1600
     ]
+
     def split_region(start: int, stop: int) -> list[tuple[int, int]] | None:
         boundaries = [cut for cut in cuts if start < cut < stop] + [stop]
         bounds = []

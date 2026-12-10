@@ -30,7 +30,8 @@ Official legal texts: [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj), [LO
 Optional Azure Speech and local/cloud contrast require the same explicit
 cloud opt-in and customer authorization as Gemini: raw spoken content
 is not pseudonymized before remote recognition. Alternative transcripts
-are personal data, kept separate from extraction requests, shown only
-on the authenticated review panel and purged with resolved text. Azure
+are personal data, kept separate from extraction requests, available
+in the authenticated review panel and explicitly order-enabled operator API,
+and purged with resolved text. Azure
 OpenAI/Foundry extraction uses the existing pseudonymization boundary;
 it is not equivalent to Microsoft 365 Copilot data protections.

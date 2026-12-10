@@ -1,10 +1,7 @@
 name: Larger Spanish CPU speech models
+# Exploratory comparisons are reproducible on demand after model selection.
+# Runtime regression and security checks remain automatic in their own workflows.
 on:
-  pull_request:
-    paths:
-      - 'scripts/audio_large_whisper_comparison.py'
-      - '.github/workflows/audio-large-research.yml'
-      - 'scripts/audio_vosk_comparison.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +15,7 @@ jobs:
       matrix:
         model: [whisper-medium, whisper-turbo, whisper-large-v3-int8, vosk-large-es]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +53,7 @@ jobs:
         run: |
           candidate-runtime/venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --no-binary=srt vosk==0.3.45 srt==3.5.3
           candidate-runtime/venv/bin/python -m pip check
-          curl --fail --silent --show-error --location --max-time 300 --max-filesize 2500000000 --proto '=https' https://alphacephei.com/vosk/models/vosk-model-es-0.42.zip -o vosk-large-es.zip
+          curl --fail --silent --show-error --location --max-time 900 --max-filesize 2500000000 --proto '=https' https://alphacephei.com/vosk/models/vosk-model-es-0.42.zip -o vosk-large-es.zip
           # Observed in the first successful experiment; not an upstream signature.
           echo 'bbbfaf9239bed5dcb0d140886b5834fcc13c13c7fb2f2799ae790f03ff20bfce  vosk-large-es.zip' | sha256sum --check
           candidate-runtime/venv/bin/python -m scripts.audio_vosk_comparison --archive vosk-large-es.zip --model-dir vosk-weights --large

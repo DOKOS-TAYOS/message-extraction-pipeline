@@ -117,7 +117,7 @@ def operator_router(
         contrasts = {row["message_id"]: row for row in store.audio_contrasts(jid)}
         evidence = []
         for message in messages:
-            item = {"text": message["text"], "ts": message["ts"]}
+            item: dict[str, object] = {"text": message["text"], "ts": message["ts"]}
             if contrast := contrasts.get(message["id"]):
                 # Same authorization as original message text. Do not expose
                 # media references, credentials or local runtime paths.

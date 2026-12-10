@@ -31,9 +31,9 @@ jobs:
             exit 1
           fi
           test ! -e rejected-runtime
-      - name: Provision Spanish HiTZ and lightweight Base in a single isolated environment
+      - name: Provision HiTZ, Base and Medium in one isolated environment
         run: |
-          python -m scripts.setup_audio --model whisper-es-small --model whisper-base --directory spanish-runtime
+          python -m scripts.setup_audio --model whisper-es-small --model whisper-base --model whisper-medium --directory spanish-runtime
       - name: Compare clean, quiet and noisy Spanish fixture
         env:
           HF_HUB_OFFLINE: '1'

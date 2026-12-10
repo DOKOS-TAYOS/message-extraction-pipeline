@@ -386,7 +386,7 @@ def transcribe_azure_speech(
         raise ValueError("Azure Speech is not explicitly configured")
     _validate_wav(data)
     locales = {"es": ["es-ES"], "en": ["en-US"], "auto": []}
-    definition = {"profanityFilterMode": "None"}
+    definition: dict[str, object] = {"profanityFilterMode": "None"}
     if locales[settings.audio_language]:
         definition["locales"] = locales[settings.audio_language]
     endpoint = (

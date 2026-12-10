@@ -945,3 +945,24 @@ agreement after explicit digit/word normalization; A07: 7.418 s, critical
 disagreement (alternate lost the negation in a 45-to-30-minute correction).
 This demonstrates contrast behavior, not semantic equivalence, confidence
 calibration or automatic accuracy gains. No remote speech calls occurred.
+
+### Routine validation versus historical research
+
+The shortlist is frozen. Keep the general Tests, dependency/image security,
+Windows installer, optional CPU smoke, CPU model comparison, Spanish
+catalog (including a real Medium model-load check), and human voice
+evaluation as automatic integration checks. The five exploratory ONNX,
+GGUF, large-model, specialized-model and Vosk workflows retain their
+scripts, pinned inputs, jobs and manual dispatch entry points. They do
+not need to download all rejected candidates after every application
+change. Run them on demand from GitHub Actions after the workflow files
+exist on the default branch. This does not certify native GGUF candidates
+or remove the need to rerun research when their implementations change.
+
+The full Vosk job in [run 48504421506](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48504421506)
+timed out while downloading (654311168 of 1484681703 bytes after 300 s);
+the three Whisper jobs succeeded. No Vosk inference result was produced
+in that job. Retain the SHA-256 and size bound, but allow a bounded
+900-second download and 30-minute research job for a deliberate rerun.
+The earlier Vosk comparison remains historical evidence; the model is
+not in the deployment shortlist.

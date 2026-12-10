@@ -1,9 +1,7 @@
 name: Experimental ONNX speech candidates
+# Exploratory comparisons are reproducible on demand after model selection.
+# Runtime regression and security checks remain automatic in their own workflows.
 on:
-  pull_request:
-    paths:
-      - 'scripts/audio_candidate_comparison.py'
-      - '.github/workflows/audio-candidate-research.yml'
   workflow_dispatch:
 permissions:
   contents: read

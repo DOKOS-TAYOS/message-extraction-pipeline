@@ -51,7 +51,8 @@ weight licenses in `catalog.json`. Copy one printed primary configuration into
 the application's private dotenv; optionally configure a second installed
 model as described under sequential contrast. Other weights remain unloaded.
 `--mit-weights-only` rejects non-MIT model weights before creating a directory.
-It is not a license certification of all third-party libraries. The final shortlist is Cohere Nano, Parakeet, Whisper Medium,
+It is not a license certification of all third-party libraries. The final
+shortlist is Cohere Nano, Parakeet, Whisper Medium,
 Whisper Base and TranscribePsy; see [results](AUDIO_MODELS.md). Parakeet,
 Medium and Base are selectable in the existing local runtime; Cohere and
 TranscribePsy remain research-only pending native integration, Windows and
@@ -59,11 +60,11 @@ license checks. Distil ES was removed
 from new setup choices because of decimal errors and substantially higher
 latency. Existing local Whisper-format installations are not deleted or
 disabled. None of the shortlisted models is certified on representative
-speech yet. The script's
-omitted engine retains the existing Whisper setup behavior; it prints an
-explicit `AUDIO_ENGINE` value for either choice. Internet is required **only for this provisioning
-step** and for WhatsApp's API, not for speech recognition. It then tries to
-load the model in CPU INT8 mode. The Small model download is about 486 MB and Parakeet about 671 MB;
+speech yet. Omitting the engine retains the existing Whisper setup behavior;
+the script prints an explicit `AUDIO_ENGINE` value. Local speech recognition
+requires internet only during provisioning and for WhatsApp's API, not for
+recognition itself. Setup checks that the model loads in CPU INT8 mode.
+The Small model download is about 486 MB and Parakeet about 671 MB;
 Base misrecognized the quantity in the synthetic acceptance test on both
 Windows and Linux, even with beam search. Small remains CPU-only. Keep an
 existing Base runtime untouched and provision a new directory if upgrading.
@@ -232,8 +233,8 @@ CI only uses mocked Gemini requests and synthetic offline decoder tests.
    The 1.76-second Ogg/Opus fixture says "Dos cajas de leche", was generated
    with eSpeak (`espeak -v es -s 145 -w voice.wav 'Dos cajas de leche.'`)
    and FFmpeg (`ffmpeg -i voice.wav -ac 1 -ar 48000 -c:a libopus -b:a 9k -application voip synthetic-voice.ogg`).
-   It contains no recording of a person. The smoke checks quantity and product
-   words and reports elapsed time; it is not a representative accuracy or
+   It contains no recording of a person. The smoke checks quantity, unit and
+   product words and reports elapsed time; it is not a representative accuracy or
    low-end hardware benchmark.
 2. On the target CPU, send a synthetic voice note containing catalog
    products and quantities to an authorized test number; send a text
@@ -270,7 +271,7 @@ required by preprocessing. Select a profile with `AUDIO_PREPROCESS`:
   preserving weak speech. No inference-based reconstruction of words.
 
 The optional CPU smoke compares clean, quiet and fixed synthetic noise (10 and
-0 dB input SNR) with all three profiles, validates length and finiteness,
+0 dB input SNR) with all four profiles, validates length and finiteness,
 and measures latency. It does not silently choose the best-looking transcript.
 Keep raw as the default until representative field-level tests support a
 change. Spectral suppression may help steady background noise but can harm

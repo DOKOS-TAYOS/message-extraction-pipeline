@@ -158,7 +158,9 @@ def process_one(
             return True
         stage = "provider"
         if telemetry:
-            telemetry.tick("processing", timeout_seconds=settings.ai_timeout_seconds + 15)
+            telemetry.tick(
+                "processing", timeout_seconds=settings.ai_timeout_seconds + 15
+            )
         reserve()
         started = time.monotonic()
         result, usage = extract(

@@ -341,6 +341,7 @@ def test_transcriber_environment_excludes_secrets(
 ) -> None:
     settings = _settings(tmp_path)
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+    monkeypatch.setenv("AUDIO_API_KEY", "synthetic-speech-key")
     monkeypatch.setenv("META_MEDIA_ACCESS_TOKEN", "synthetic-token")
     monkeypatch.setenv("HTTPS_PROXY", "https://example.invalid")
 
@@ -350,6 +351,7 @@ def test_transcriber_environment_excludes_secrets(
         assert kwargs["input"] == b"OggS fake"
         env = kwargs["env"]
         assert "OPENAI_API_KEY" not in env
+        assert "AUDIO_API_KEY" not in env
         assert "META_MEDIA_ACCESS_TOKEN" not in env
         assert "HTTPS_PROXY" not in env
         assert env["HF_HUB_OFFLINE"] == "1"
@@ -490,9 +492,7 @@ def test_gemini_audio_configuration_is_independent_and_opt_in(tmp_path: Path) ->
     ):
         with pytest.raises(ValueError):
             replace(settings, **changes).validate()
-    replace(
-        settings, whatsapp_audio_sources="[]", audio_allow_cloud=False
-    ).validate()
+    replace(settings, whatsapp_audio_sources="[]", audio_allow_cloud=False).validate()
 
 
 def test_gemini_audio_request_and_usage(tmp_path: Path) -> None:
@@ -507,9 +507,10 @@ def test_gemini_audio_request_and_usage(tmp_path: Path) -> None:
         assert request.headers["x-goog-api-key"] == settings.audio_api_key
         assert "Authorization" not in request.headers
         body = json.loads(request.content)
-        assert base64.b64decode(
-            body["contents"][0]["parts"][1]["inlineData"]["data"]
-        ) == wav
+        assert (
+            base64.b64decode(body["contents"][0]["parts"][1]["inlineData"]["data"])
+            == wav
+        )
         assert body["contents"][0]["parts"][1]["inlineData"]["mimeType"] == "audio/wav"
         assert body["generationConfig"]["maxOutputTokens"] == 4096
         assert "tools" not in body
@@ -519,9 +520,7 @@ def test_gemini_audio_request_and_usage(tmp_path: Path) -> None:
         )
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        text, usage = transcribe_gemini(
-            client, settings, wav, time.monotonic() + 10
-        )
+        text, usage = transcribe_gemini(client, settings, wav, time.monotonic() + 10)
     assert text == "Dos cajas de leche"
     assert usage == {"input_tokens": 123, "output_tokens": 14}
 
@@ -555,9 +554,7 @@ def test_gemini_rejects_invalid_wav_disabled_and_redirect(tmp_path: Path) -> Non
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request.url.host)
-        return httpx.Response(
-            302, headers={"Location": "https://untrusted.invalid/"}
-        )
+        return httpx.Response(302, headers={"Location": "https://untrusted.invalid/"})
 
     with httpx.Client(
         transport=httpx.MockTransport(handler), follow_redirects=True
@@ -615,3 +612,36 @@ def test_gemini_audio_reserves_shared_budget_and_retains_review(
         assert usage[0]["model"] == "audio:gemini-test"
         assert usage[0]["input_tokens"] == 123
         assert usage[0]["output_tokens"] == 14
+
+
+def test_gemini_failure_never_falls_back_to_local_or_extracts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _gemini_settings(tmp_path)
+    store = Store(tmp_path / "orders.sqlite3")
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    store.ingest_whatsapp([AudioMessage("m", "sender", 100, "456", "123")])
+
+    def fail_api(
+        config: Settings, media_id: str, phone_id: str, deadline: float
+    ) -> tuple[str, dict]:
+        raise ValueError("Synthetic cloud failure")
+
+    def unexpected_local(
+        config: Settings, media_id: str, phone_id: str, deadline: float
+    ) -> str:
+        pytest.fail("No silent fallback to the local engine")
+
+    def unexpected_provider(request: httpx.Request) -> httpx.Response:
+        pytest.fail("Unresolved audio must not reach extraction")
+
+    monkeypatch.setattr("app.worker.transcribe_whatsapp_api", fail_api)
+    monkeypatch.setattr("app.worker.transcribe_whatsapp", unexpected_local)
+    with httpx.Client(transport=httpx.MockTransport(unexpected_provider)) as client:
+        assert process_one(store, settings, catalog, client)
+    job = store.list_rows("SELECT * FROM jobs")[0]
+    assert job["state"] == "review"
+    assert store.audio_for_job(job["id"])[0]["media_id"] == "456"
+    assert store.list_rows("SELECT calls FROM inference_calls")[0]["calls"] == 1

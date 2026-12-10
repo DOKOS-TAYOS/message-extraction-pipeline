@@ -292,7 +292,9 @@ def transcribe_gemini(
         settings.audio_engine != "gemini"
         or not settings.audio_allow_cloud
         or not settings.audio_api_key
-        or not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]{0,100}", settings.audio_api_model)
+        or not re.fullmatch(
+            r"gemini-[a-z0-9][a-z0-9.-]{0,100}", settings.audio_api_model
+        )
     ):
         raise ValueError("Gemini audio is not explicitly configured")
     _validate_wav(data)

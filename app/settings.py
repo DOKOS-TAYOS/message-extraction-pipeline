@@ -290,7 +290,9 @@ class Settings:
         if self.audio_engine == "gemini":
             if not self.audio_allow_cloud:
                 raise ValueError("Gemini audio requires AUDIO_ALLOW_CLOUD=1.")
-            if not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]{0,100}", self.audio_api_model):
+            if not re.fullmatch(
+                r"gemini-[a-z0-9][a-z0-9.-]{0,100}", self.audio_api_model
+            ):
                 raise ValueError("Set AUDIO_API_MODEL to a supported Gemini model ID.")
             key = self.audio_api_key
             if (
@@ -320,7 +322,9 @@ class Settings:
                 raise ValueError("Gemini audio requires AUDIO_PREPROCESS=raw.")
             python = Path(self.audio_python)
             if not python.is_absolute() or not python.is_file():
-                raise ValueError("Run optional decoder setup and configure AUDIO_PYTHON.")
+                raise ValueError(
+                    "Run optional decoder setup and configure AUDIO_PYTHON."
+                )
             return
         if self.audio_engine == "whisper":
             model_files = ("config.json", "model.bin", "tokenizer.json")

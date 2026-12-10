@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from app.audio_agreement import needs_contrast
 from scripts.audio_model_agreement import agreement_tokens, compare, report
 
 
@@ -82,3 +83,16 @@ def test_grouping_and_duplicate_detection(tmp_path: Path) -> None:
         csv.writer(file).writerow(rows[0])
     with pytest.raises(ValueError, match="Duplicate"):
         report(path, "primary", "alternate")
+
+
+@pytest.mark.parametrize(
+    "text", ["un kg", "cien tomates", "mil euros", "corrijo el pedido", "anula eso"]
+)
+def test_risk_escalates_abbreviations_and_large_cardinals(text: str) -> None:
+    assert needs_contrast(text)
+
+
+def test_large_cardinal_difference_is_critical_without_guessing_equivalence() -> None:
+    result = compare(row("cien tomates"), row("mil tomates"))
+    assert result["status"] == "disagreement"
+    assert result["critical_hint"] is True

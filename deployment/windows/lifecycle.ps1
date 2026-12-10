@@ -129,7 +129,8 @@ function Stop-Deployment {
             Wait-LocalTaskExit $appTask 15
         } else {
             New-Item -ItemType File -Path $stopFile -Force | Out-Null
-            Wait-LocalTaskExit $appTask 1240
+            # Up to two 600 s extraction calls, 240 s audio and shutdown margin.
+            Wait-LocalTaskExit $appTask 1480
         }
     }
 }

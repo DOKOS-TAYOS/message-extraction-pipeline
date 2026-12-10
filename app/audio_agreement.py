@@ -25,7 +25,13 @@ UNITS = set(
 )
 CRITICAL = UNITS | set(
     "no ni nunca sin tampoco perdón rectifico rectificación digo excepto salvo "
-    "menos más coma medio media mitad cuarto - + %".split()
+    "menos más coma medio media mitad cuarto - + % "
+    "kg kgs g gr l ml cl h min s ud uds "
+    "cien ciento doscientos doscientas trescientos trescientas "
+    "cuatrocientos cuatrocientas quinientos quinientas seiscientos seiscientas "
+    "setecientos setecientas ochocientos ochocientas novecientos novecientas "
+    "mil millón millones corrige corrijo corrección anula cancelar cancela "
+    "sustituye cambia".split()
 )
 MAX_TOKENS = 2000
 

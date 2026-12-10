@@ -4,8 +4,8 @@ The default text and signed JSON ingestion paths are unchanged. Enable audio
 only for explicitly selected WhatsApp Cloud API source names. The same
 authenticated webhook receives voice notes; no new public endpoint, GPU,
 paid speech API or external transcription service is required for local mode.
-Explicit Gemini and Azure Speech API modes and sequential contrast are available below. The order
-extraction provider is still separately configured and may be cloud-based.
+Explicit Gemini and Azure Speech API modes and sequential contrast are
+available below. The extraction provider is separately configured.
 
 ## Setup on a native Windows or Linux host
 
@@ -51,10 +51,11 @@ weight licenses in `catalog.json`. Copy one printed primary configuration into
 the application's private dotenv; optionally configure a second installed
 model as described under sequential contrast. Other weights remain unloaded.
 `--mit-weights-only` rejects non-MIT model weights before creating a directory.
-It is not a license certification of all third-party libraries. The final research shortlist is Cohere Nano, Parakeet, Whisper Medium,
-Whisper Base and TranscribePsy; see [results](AUDIO_MODELS.md). Only
-already-supported local engines are deployable here; the other candidates
-remain subject to integration and Windows/license checks. Distil ES was removed
+It is not a license certification of all third-party libraries. The final shortlist is Cohere Nano, Parakeet, Whisper Medium,
+Whisper Base and TranscribePsy; see [results](AUDIO_MODELS.md). Parakeet,
+Medium and Base are selectable in the existing local runtime; Cohere and
+TranscribePsy remain research-only pending native integration, Windows and
+license checks. Distil ES was removed
 from new setup choices because of decimal errors and substantially higher
 latency. Existing local Whisper-format installations are not deleted or
 disabled. None of the shortlisted models is certified on representative
@@ -318,7 +319,8 @@ sequence and share one downloaded recording and one 240-second batch
 deadline; this does not guarantee peak RAM or latency on target PCs.
 The two policies are `always` (every successful primary) and `risk`
 (Spanish lexical indicators of quantities, units, negations, corrections,
-inaudible text, or at least 30 normalized tokens). Risk is an uncalibrated
+inaudible text, or at least 30 normalized tokens). Common abbreviations
+and hundreds/thousands also trigger contrast. Risk is an uncalibrated
 heuristic, not a confidence score; it can miss wrong or omitted content.
 Primary failure retains the existing retry/review behavior, with no silent
 cloud fallback.
@@ -332,13 +334,15 @@ Only one remote speech service can be configured at a time in this version.
 
 The original primary transcript is the only one supplied to structured
 extraction. The alternate text and comparison status are committed with
-the primary, remain separate in the authorized operator review panel, and
-are cleared by the same resolved-text retention policy. The comparison
+the primary, remain separate in the authorized operator review panel
+and order-enabled operator API, and are cleared by the same resolved-text
+retention policy. The comparison
 normalizes only bounded Spanish lexical/number equivalents. It never
 rewrites the primary or chooses a winner. Disagreements and unavailable
 contrast are flagged; all audio-derived proposals still require review.
-A secondary failure retains the primary; it is not retried automatically
-after the primary has been committed. No false claim of verified agreement
+A secondary model failure or exhausted call budget retains the primary;
+it is not retried automatically after the primary has been committed.
+Database failures still follow the durable retry path. No false claim of verified agreement
 or production accuracy. Cohere Nano and TranscribePsy still need native
 integration; existing experimental candidates and default paths are kept.
 
@@ -363,8 +367,9 @@ resource, and its independent subscription key in the private dotenv.
 Choose a region and resource that support the
 [fast transcription API](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/fast-transcription-create).
 The fixed HTTPS endpoint uses REST version 2025-10-15, sends only validated
-mono WAV and locale definition (es-ES by default) in a synchronous multipart
-request, without Blob storage. No redirects, SDK, tools or application
+mono WAV and locale definition (es-ES by default; omit the locale for
+auto detection) in a synchronous multipart request, without Blob storage.
+Profanity filtering is explicitly disabled to avoid removing spoken content. No redirects, SDK, tools or application
 context. Azure Speech is billed by audio usage; the existing shared
 call limit applies but LLM token counters are zero, not a price estimate.
 Review the organization's service terms, region, retention, privacy,

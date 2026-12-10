@@ -25,6 +25,8 @@ from app.audio import (
 from app.domain import Order
 from app.excel import read_catalog, read_mapping
 from app.main import create_app
+from app.observability import Telemetry
+from app.security import InferenceBudgetExceeded
 from app.settings import Settings
 from app.sources import AUDIO_PENDING_TEXT, AudioMessage, JsonSource, WhatsAppSource
 from app.store import Store
@@ -775,7 +777,7 @@ def test_cloud_contrast_requires_explicit_opt_in_budget_and_primary(
     def reserve() -> None:
         calls.append("reserve")
         if not budget:
-            raise ValueError("Synthetic budget exhausted")
+            raise InferenceBudgetExceeded
 
     def remote(config: Settings, data: bytes, deadline: float) -> tuple[str, dict]:
         assert config.audio_engine == "gemini"
@@ -814,7 +816,11 @@ def test_contrast_is_durable_private_and_visible_in_review(
 ) -> None:
     from app.audio import AudioContrast
 
-    settings = _contrast_settings(tmp_path)
+    settings = replace(
+        _contrast_settings(tmp_path),
+        site_api_token="s" * 32,
+        site_api_allow_orders=True,
+    )
     app = create_app(settings, start_worker=False)
     store = app.state.store
     catalog = read_catalog(
@@ -896,6 +902,21 @@ def test_contrast_is_durable_private_and_visible_in_review(
         assert "Ver transcripción alternativa" in result.text
         assert "&lt;script&gt;alternate-only&lt;/script&gt;" in result.text
         assert "<script>alternate-only</script>" not in result.text
+        url = f"/api/v1/reviews/{job['id']}"
+        assert client.get(url).status_code == 401
+        result = client.get(
+            url, headers={"Authorization": f"Bearer {settings.site_api_token}"}
+        )
+        assert result.status_code == 200
+        evidence = result.json()["messages"][0]
+        assert evidence["text"] == "Ponme 2 kg de patata"
+        assert set(evidence["contrast"]) == {
+            "alternate_text",
+            "status",
+            "primary_engine",
+            "secondary_engine",
+        }
+        assert "alternate-only" in evidence["contrast"]["alternate_text"]
     store.resolve(
         job["id"],
         Order.model_validate_json(job["proposed"]),
@@ -943,6 +964,7 @@ def test_azure_speech_opt_in_and_multipart_request(tmp_path: Path) -> None:
         assert request.headers["Content-Type"].startswith("multipart/form-data;")
         assert wav in request.content
         assert b'"locales": ["es-ES"]' in request.content
+        assert b'"profanityFilterMode": "None"' in request.content
         assert settings.meta_media_token.encode() not in request.content
         return httpx.Response(
             200,
@@ -987,3 +1009,69 @@ def test_azure_speech_rejects_unusable_results(
     ) as client:
         with pytest.raises(ValueError):
             transcribe_azure_speech(client, settings, _wav(), time.monotonic() + 10)
+
+
+def test_contrast_does_not_hide_database_reservation_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    settings = replace(
+        _settings(tmp_path),
+        audio_secondary_engine="gemini",
+        audio_allow_cloud=True,
+        audio_api_model="gemini-test",
+        audio_api_key="synthetic-audio-api-key",
+        ai_daily_call_limit=10,
+        ai_monthly_call_limit=100,
+    )
+    monkeypatch.setattr("app.audio.transcribe_local", lambda *_: "dos cajas")
+
+    def reserve() -> None:
+        raise sqlite3.OperationalError("Synthetic database failure")
+
+    def unexpected(*args: object) -> None:
+        pytest.fail("No remote request or usage after a database failure")
+
+    monkeypatch.setattr("app.audio.transcribe_remote", unexpected)
+    with pytest.raises(sqlite3.OperationalError):
+        transcribe_with_contrast(
+            settings, b"OggS note", time.monotonic() + 10, reserve, unexpected
+        )
+
+
+def test_azure_auto_locale_omits_locale_property(tmp_path: Path) -> None:
+    settings = replace(_azure_settings(tmp_path), audio_language="auto")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert b'"locales"' not in request.content
+        assert b'"profanityFilterMode": "None"' in request.content
+        return httpx.Response(
+            200,
+            stream=httpx.ByteStream(
+                b'{"combinedPhrases":[{"text":"Dos cajas de leche"}]}'
+            ),
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        text, _ = transcribe_azure_speech(
+            client, settings, _wav(), time.monotonic() + 10
+        )
+    assert text == "Dos cajas de leche"
+
+
+def test_audio_heartbeat_allows_bounded_processing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr("app.observability.time.monotonic", lambda: clock[0])
+    telemetry = Telemetry()
+    telemetry.tick("processing", timeout_seconds=255)
+    clock[0] += 200
+    assert telemetry.snapshot()["worker_ready"]
+    clock[0] += 56
+    assert not telemetry.snapshot()["worker_ready"]
+    telemetry.tick("idle")
+    assert telemetry.snapshot()["worker_ready"]
+    clock[0] += 181
+    assert not telemetry.snapshot()["worker_ready"]

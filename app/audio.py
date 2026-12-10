@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.audio_agreement import compare, needs_contrast
+from app.security import InferenceBudgetExceeded
 
 if TYPE_CHECKING:
     from app.settings import Settings
@@ -57,21 +58,25 @@ def _read(
         timeout=timeout,
         follow_redirects=False,
     ) as response:
-        if response.status_code != 200 or response.headers.get(
-            "Content-Encoding", "identity"
-        ).lower() not in {"", "identity"}:
-            raise ValueError("Meta media response rejected")
-        size = response.headers.get("Content-Length")
-        if size is not None and (not size.isdecimal() or int(size) > limit):
-            raise ValueError("Meta media size limit exceeded")
-        data = bytearray()
-        for chunk in response.iter_raw():
-            _remaining(deadline)
-            data.extend(chunk)
-            if len(data) > limit:
-                raise ValueError("Meta media size limit exceeded")
+        return _bounded_body(response, deadline, limit)
+
+
+def _bounded_body(response: httpx.Response, deadline: float, limit: int) -> bytes:
+    if response.status_code != 200 or response.headers.get(
+        "Content-Encoding", "identity"
+    ).lower() not in {"", "identity"}:
+        raise ValueError("Audio HTTP response rejected")
+    size = response.headers.get("Content-Length")
+    if size is not None and (not size.isdecimal() or int(size) > limit):
+        raise ValueError("Audio HTTP response size limit exceeded")
+    data = bytearray()
+    for chunk in response.iter_raw():
         _remaining(deadline)
-        return bytes(data)
+        data.extend(chunk)
+        if len(data) > limit:
+            raise ValueError("Audio HTTP response size limit exceeded")
+    _remaining(deadline)
+    return bytes(data)
 
 
 def _media_url(value: object) -> str:
@@ -213,12 +218,12 @@ def transcribe_local(settings: "Settings", data: bytes, deadline: float) -> str:
     return text.strip()
 
 
-def transcribe_whatsapp(
+def _retrieve_whatsapp_audio(
     settings: "Settings", media_id: str, phone_id: str, deadline: float
-) -> str:
-    # Separate from the AI provider client: never reuse its credentials or proxies.
+) -> bytes:
+    # Never reuse the extraction client's credentials, cookies or proxies.
     with httpx.Client(trust_env=False, follow_redirects=False) as client:
-        data = download_audio(
+        return download_audio(
             client,
             media_id,
             phone_id,
@@ -226,6 +231,12 @@ def transcribe_whatsapp(
             settings.meta_media_token,
             deadline,
         )
+
+
+def transcribe_whatsapp(
+    settings: "Settings", media_id: str, phone_id: str, deadline: float
+) -> str:
+    data = _retrieve_whatsapp_audio(settings, media_id, phone_id, deadline)
     return transcribe_local(settings, data, deadline)
 
 
@@ -289,23 +300,7 @@ def _gemini_response(payload: dict) -> tuple[str, dict[str, int]]:
 
 
 def _read_api_json(response: httpx.Response, deadline: float) -> dict:
-    if response.status_code != 200 or response.headers.get(
-        "Content-Encoding", "identity"
-    ).lower() not in {"", "identity"}:
-        raise ValueError("Audio API response rejected")
-    size = response.headers.get("Content-Length")
-    if size is not None and (
-        not size.isdecimal() or int(size) > MAX_API_RESPONSE_BYTES
-    ):
-        raise ValueError("Audio API response too large")
-    output = bytearray()
-    for chunk in response.iter_raw():
-        _remaining(deadline)
-        output.extend(chunk)
-        if len(output) > MAX_API_RESPONSE_BYTES:
-            raise ValueError("Audio API response too large")
-    _remaining(deadline)
-    payload = json.loads(output)
+    payload = json.loads(_bounded_body(response, deadline, MAX_API_RESPONSE_BYTES))
     if not isinstance(payload, dict):
         raise ValueError("Invalid audio API response")
     return payload
@@ -391,6 +386,9 @@ def transcribe_azure_speech(
         raise ValueError("Azure Speech is not explicitly configured")
     _validate_wav(data)
     locales = {"es": ["es-ES"], "en": ["en-US"], "auto": []}
+    definition = {"profanityFilterMode": "None"}
+    if locales[settings.audio_language]:
+        definition["locales"] = locales[settings.audio_language]
     endpoint = (
         f"https://{settings.audio_azure_resource}.cognitiveservices.azure.com"
         "/speechtotext/transcriptions:transcribe"
@@ -403,7 +401,7 @@ def transcribe_azure_speech(
             "Ocp-Apim-Subscription-Key": settings.audio_api_key,
             "Accept-Encoding": "identity",
         },
-        data={"definition": json.dumps({"locales": locales[settings.audio_language]})},
+        data={"definition": json.dumps(definition)},
         files={"audio": ("note.wav", data, "audio/wav")},
         timeout=min(60.0, _remaining(deadline)),
         follow_redirects=False,
@@ -449,15 +447,7 @@ def transcribe_whatsapp_api(
     ):
         raise ValueError("Cloud audio not authorized")
     # Keep Meta, decoder and speech-provider credentials in separate contexts.
-    with httpx.Client(trust_env=False, follow_redirects=False) as client:
-        data = download_audio(
-            client,
-            media_id,
-            phone_id,
-            settings.meta_graph_version,
-            settings.meta_media_token,
-            deadline,
-        )
+    data = _retrieve_whatsapp_audio(settings, media_id, phone_id, deadline)
     return transcribe_remote(settings, data, deadline)
 
 
@@ -498,11 +488,29 @@ def transcribe_with_contrast(
     alternate = None
     if settings.audio_secondary_policy == "always" or needs_contrast(primary):
         remote = secondary.audio_engine in {"gemini", "azure_speech"}
+        if remote:
+            if not secondary.audio_allow_cloud:
+                return AudioContrast(
+                    primary,
+                    None,
+                    "unavailable",
+                    settings.audio_engine,
+                    secondary.audio_engine,
+                )
+            try:
+                reserve()
+            except InferenceBudgetExceeded:
+                return AudioContrast(
+                    primary,
+                    None,
+                    "unavailable",
+                    settings.audio_engine,
+                    secondary.audio_engine,
+                )
+            # Other reservation errors (for example a database failure) must
+            # reach the ordinary durable retry path, not be treated as a skip.
         try:
             if remote:
-                if not secondary.audio_allow_cloud:
-                    raise ValueError("Cloud audio not authorized")
-                reserve()
                 alternate, usage = transcribe_remote(secondary, data, deadline)
             else:
                 alternate = transcribe_local(secondary, data, deadline)
@@ -535,13 +543,5 @@ def transcribe_whatsapp_contrast(
     reserve: Callable[[], None],
     record_usage: Callable[[str, dict[str, int]], None],
 ) -> AudioContrast:
-    with httpx.Client(trust_env=False, follow_redirects=False) as client:
-        data = download_audio(
-            client,
-            media_id,
-            phone_id,
-            settings.meta_graph_version,
-            settings.meta_media_token,
-            deadline,
-        )
+    data = _retrieve_whatsapp_audio(settings, media_id, phone_id, deadline)
     return transcribe_with_contrast(settings, data, deadline, reserve, record_usage)

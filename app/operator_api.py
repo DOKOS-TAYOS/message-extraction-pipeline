@@ -114,6 +114,23 @@ def operator_router(
             raise HTTPException(404)
         job = rows[0]
         current, messages = store.context(job)
+        contrasts = {row["message_id"]: row for row in store.audio_contrasts(jid)}
+        evidence = []
+        for message in messages:
+            item = {"text": message["text"], "ts": message["ts"]}
+            if contrast := contrasts.get(message["id"]):
+                # Same authorization as original message text. Do not expose
+                # media references, credentials or local runtime paths.
+                item["contrast"] = {
+                    key: contrast[key]
+                    for key in (
+                        "alternate_text",
+                        "status",
+                        "primary_engine",
+                        "secondary_engine",
+                    )
+                }
+            evidence.append(item)
         source, customer = identity(job["customer"])
         return {
             "id": jid,
@@ -122,7 +139,7 @@ def operator_router(
             "review_revision": job["review_revision"],
             "source": source,
             "customer": customer,
-            "messages": [{"text": m["text"], "ts": m["ts"]} for m in messages],
+            "messages": evidence,
             "issues": json.loads(job["issues"] or "[]"),
             "current": current.model_dump() if current is not None else None,
             "proposed": json.loads(job["proposed"]) if job["proposed"] else None,

@@ -150,8 +150,8 @@ runtime; no new preprocessing library is required. Commercial deployment
 and distribution require retaining applicable notices and reviewing native
 FFmpeg components, model weights and training-data provenance separately.
 
-The optional Gemini speech path uses the existing HTTP client and Python
-standard library. `scripts.setup_audio --decoder-only` provisions only
+The optional Gemini and Azure Speech paths use the existing HTTP client
+and Python standard library. `scripts.setup_audio --decoder-only` provisions only
 PyAV 18.1.1 and NumPy 2.5.5 (no ASR weights). These libraries already
 appear in the optional CPU runtime; their individual licenses and native
 binary review still apply. The model service has separate commercial and

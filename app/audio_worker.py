@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import wave
+from collections.abc import Callable
 from pathlib import Path
 
 import av
@@ -219,7 +220,9 @@ def parakeet_chunks(audio: np.ndarray) -> list[np.ndarray]:
     ]
 
 
-def load_transcriber(model_dir: Path, engine: str, language: str):
+def load_transcriber(
+    model_dir: Path, engine: str, language: str
+) -> Callable[[np.ndarray], str]:
     """Return a local, reusable callable; loading is separate from recognition."""
     if engine == "parakeet":
         import sherpa_onnx

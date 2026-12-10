@@ -14,7 +14,13 @@ def test_catalog_lists_shortlist_without_retired_distil(
     monkeypatch.setattr(sys, "argv", ["setup_audio", "--list-models"])
     setup_audio.main()
     output = capsys.readouterr().out
-    for name in ("whisper-base", "whisper-es-small", "parakeet-v3", "whisper-small"):
+    for name in (
+        "whisper-base",
+        "whisper-medium",
+        "whisper-es-small",
+        "parakeet-v3",
+        "whisper-small",
+    ):
         assert name + ":" in output
     assert "whisper-es-distil" not in output
 

@@ -4,6 +4,25 @@ This is an experimental comparison, not another production input or provider.
 The application can explicitly select a local Whisper or Parakeet backend.
 Do not install benchmark packages in a deployed application environment.
 
+## Current shortlist and deployment status
+
+| Candidate | Approximate weights | Status |
+| --- | ---: | --- |
+| Cohere Transcribe 2 Nano Q8 | 504 MB | Best result on the five-note research sample; native integration pending |
+| Parakeet v3 INT8 | 671 MB | Optional CPU worker; established reference |
+| Whisper Medium | 1530 MB | Selectable in the optional catalog; independent contrast |
+| Whisper Base | 145 MB | Selectable lightweight model; known correction omissions |
+| TranscribePsy EU-sub Q8 | 305 MB | Native research-only reserve |
+
+See [completed GGUF results and shortlist](#completed-gguf-results-and-shortlist)
+for the measured comparison, and [audio configuration](AUDIO.md) for individual,
+sequential and optional cloud recognition. The remaining evaluations below
+are historical evidence, not an instruction to install every model.
+No new model search or automatic winner selection is required. Keep human
+review mandatory; neither API nor native research candidates are certified.
+
+## Historical initial comparison
+
 | Candidate | Runtime | Model storage (approx.) | License / assessment |
 | --- | --- | ---: | --- |
 | Whisper Base | faster-whisper / CTranslate2 INT8 | 145 MB | MIT upstream; installed and tested, misses quantity on original fixture |
@@ -895,7 +914,7 @@ has an ambiguous decimal, noisy product substitution and spurious
 | --- | --- | ---: | --- |
 | Lead accuracy/resource candidate | Cohere Transcribe 2 Nano Q8 | 504 MB | Experimental native runtime; needs Windows and commercial component review |
 | Established CPU reference | Parakeet v3 INT8 | 671 MB | Already selectable in optional worker, accuracy and speed reference |
-| Independent higher-capacity contrast | Whisper Medium | 1530 MB | Experimental, MIT-declared weights; preserved quantities/corrections on prior ten variants |
+| Independent higher-capacity contrast | Whisper Medium | 1530 MB | Selectable in the optional catalog, MIT-declared weights; preserved quantities/corrections on prior ten variants |
 | Minimal existing runtime option | Whisper Base | 145 MB | Already selectable; correction omission risk |
 | Lightweight reserve | TranscribePsy EU-sub Q8 | 305 MB | Experimental native runtime, related to Parakeet; not independent ensemble evidence |
 
@@ -916,3 +935,13 @@ on target Windows hardware, and native runtime/weight license review.
 Cohere is the strongest candidate on this small corpus, not yet a
 certified default. Keep the existing application behavior, raw default,
 MIT project code, optional CPU path and mandatory manual review.
+
+### Sequential contrast integration check
+
+[Run 48503839643](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48503839643)
+on `5cd4ba4` exercised the actual production sequential subprocess path
+with Parakeet and Whisper Base, including cold loads. A02: 2.911 s, lexical
+agreement after explicit digit/word normalization; A07: 7.418 s, critical
+disagreement (alternate lost the negation in a 45-to-30-minute correction).
+This demonstrates contrast behavior, not semantic equivalence, confidence
+calibration or automatic accuracy gains. No remote speech calls occurred.

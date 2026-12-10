@@ -206,7 +206,7 @@ def main() -> None:
         json.dumps(installed, indent=2) + "\n", encoding="utf-8"
     )
     print("Audio runtime installed. It is not enabled yet.")
-    print("Select ONE configuration below; the other models remain unloaded.")
+    print("Select one primary configuration; optionally configure a secondary model.")
     for item in installed:
         print(f"# {item['id']} ({item['license']})")
         print("AUDIO_PYTHON=" + json.dumps(python.as_posix(), ensure_ascii=False))

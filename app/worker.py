@@ -75,6 +75,8 @@ def process_one(
         pending = [row for row in audio if row["media_id"] is not None]
         if pending:
             stage = "audio"
+            if telemetry:
+                telemetry.tick("processing", timeout_seconds=AUDIO_BATCH_TIMEOUT + 15)
             name, _ = identity(job["customer"])
             phones = source_configs(settings.whatsapp_sources)
             if settings.meta_phone_id:
@@ -155,6 +157,8 @@ def process_one(
                 telemetry.event("job_finished", job=job["id"], state="review")
             return True
         stage = "provider"
+        if telemetry:
+            telemetry.tick("processing", timeout_seconds=settings.ai_timeout_seconds + 15)
         reserve()
         started = time.monotonic()
         result, usage = extract(
@@ -199,6 +203,10 @@ def process_one(
         if issues and settings.fallback and settings.fallback != model:
             try:
                 role = "fallback"
+                if telemetry:
+                    telemetry.tick(
+                        "processing", timeout_seconds=settings.ai_timeout_seconds + 15
+                    )
                 reserve()
                 started = time.monotonic()
                 other, usage = extract(

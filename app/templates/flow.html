@@ -7,12 +7,14 @@
 {% endblock %}
 {% block content %}
 {% set labels = {'queued':'En cola','processing':'Procesando','review':'En revisión','applied':'Aplicado','ignored':'Ignorado'} %}
-{% set phases = {'claimed':'Worker','audio_deferred':'Audio pendiente de continuación','batch_prepared':'Agrupación y contexto','masked':'Pseudonimización','model_started':'Invocación al modelo','model_returned':'Respuesta estructurada','schema_checked':'Esquema comprobado','locally_processed':'Procesamiento local','extracted':'Interpretación','validation_started':'Inicio de validación','validation_finished':'Validación','fallback_selected':'Alternativo seleccionado','model_skipped':'Modelo omitido','stored':'Resultado guardado','failed':'Error'} %}
+{% set phases = {'claimed':'Worker','audio_deferred':'Audio pendiente de continuación','inference_deferred':'Inferencia aplazada','batch_prepared':'Agrupación y contexto','masked':'Pseudonimización','model_started':'Invocación al modelo','model_returned':'Respuesta estructurada','schema_checked':'Esquema comprobado','locally_processed':'Procesamiento local','extracted':'Interpretación','validation_started':'Inicio de validación','validation_finished':'Validación','fallback_selected':'Alternativo seleccionado','model_skipped':'Modelo omitido','stored':'Resultado guardado','failed':'Error'} %}
 {% set names = {'receipt':'Recepción','batch':'Agrupación','privacy':'Privacidad','model':'Modelo IA','response':'Respuesta','local':'Local','validation':'Validación','review':'Revisión','result':'Resultado'} %}
 {% set statuses = {'done':'Completado','active':'En proceso','pending':'Pendiente','skipped':'Omitido','unknown':'Sin datos','error':'Error'} %}
 <p id="live-status" class="muted live-status" role="status">En directo · 2,5 s · UTC</p>
 <label class="search-label">Buscar lote <input id="job-search" type="search" placeholder="ID o estado" autocomplete="off"></label>
 <div id="live-flow">
+  {% set pause = flow.inference_pause %}
+  {% include 'inference_pause.html' %}
   <div class="grid kpis">
     <div class="kpi"><div class="metric-icon">{{ icon('batch') }}</div><small>Lotes activos</small><strong>{{ flow.metrics.active_jobs }}</strong></div>
     <div class="kpi"><div class="metric-icon">{{ icon('receipt') }}</div><small>En proceso</small><strong>{{ flow.metrics.processing_messages }}</strong></div>

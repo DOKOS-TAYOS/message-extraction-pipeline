@@ -1,0 +1,10 @@
+{% if pause %}
+<section aria-label="Incidencia de inferencia">
+  <h2 class="danger">Procesamiento de IA suspendido</h2>
+  {% set reasons = {'billing':'Créditos, cuota o límite de gasto agotados. Comprueba la facturación y recarga o aumenta el límite.','authentication':'Autenticación o permisos incorrectos. Comprueba las credenciales del proveedor.','configuration':'Modelo o endpoint no disponible. Comprueba la configuración.','budget':'Límite de inferencia local alcanzado. Se volverá a comprobar el presupuesto.','rate_limit':'Límite temporal de peticiones. Se reintentará con espera.','rate_limit_or_quota':'Límite del proveedor sin causa específica. Comprueba también la cuota y la facturación.','unavailable':'Proveedor o conexión temporalmente no disponible.'} %}
+  <p>{{ reasons.get(pause.category, 'Incidencia de inferencia') }} <small>({{ pause.code }})</small></p>
+  <p><b>{{ pause.waiting_messages }}</b> mensajes pendientes · Incidencia desde {{ pause.since | utc_time }} · {{ pause.failures }} fallos consecutivos de esta categoría.</p>
+  <p>{% if pause.retry_in_seconds > 0 %}Próximo intento en {{ pause.retry_in_seconds }} s ({{ pause.next_retry_at | utc_time }}).{% else %}Siguiente intento pendiente o en curso.{% endif %}</p>
+  <small>Los mensajes aceptados permanecen en la cola. La recepción sigue funcionando mientras la base de datos y el servicio estén disponibles. Se reanudará al completar una inferencia real; para el presupuesto local basta una reserva autorizada. No se hacen llamadas de prueba sin mensajes.</small>
+</section>
+{% endif %}

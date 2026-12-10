@@ -19,6 +19,9 @@ model = "gpt-6-luna"  # Use an enabled API model ID or local server model alias.
 base_url = ""  # chat_completions/azure_openai: HTTPS v1 endpoint; llama_cpp: loopback /v1
 fallback_model = ""  # Same provider; only enable after evaluation.
 timeout_seconds = 35  # Increase for slow local models after benchmarking.
+recovery_transient_seconds = 30
+recovery_max_seconds = 900
+recovery_action_seconds = 900
 
 [processing]
 auto_accept = false

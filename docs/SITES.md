@@ -181,5 +181,21 @@ response and display a temporary rate-limit state rather than treating it
 as a failed order. Back off polling, keeping existing data visible and
 marked stale. Never automatically retry a write; refresh state and ask
 the operator before resubmitting. The v1 routes, bearer token, review scope
-and revision contract are unchanged. Inference budget exhaustion is a normal
-manual review with a reason; the original messages remain available.
+and revision contract are unchanged. Inference budget exhaustion suspends the durable inference queue until the
+local budget allows another call; original accepted messages remain queued.
+
+### Persistent inference outage status
+
+The status response adds `queue.inference_pause` (null when no pause is
+recorded); GET flow also adds `inference_pause`. A non-null object contains
+`category`, `code`, `since`, `last_failure_at`, `next_retry_at` (Unix
+seconds), `failures`, `duration_seconds`, `retry_in_seconds` and
+`waiting_messages`. Categories are billing, authentication, configuration,
+budget, rate_limit, rate_limit_or_quota and unavailable. Display a persistent
+warning on status/flow with the reason, waiting count and retry deadline;
+keep readiness and last observed provider status separate. When the retry
+time elapses, show pending/in progress until a fresh response clears the
+pause. Do not infer restored access solely from the clock. Unknown 429 does
+not prove exhausted credits. Poll existing GET routes; no new write endpoint
+or paid health probe is required. Treat this field as additive and tolerate
+its absence on older backends. A Site must update its own UI to render it.

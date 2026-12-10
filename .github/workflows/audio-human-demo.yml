@@ -55,7 +55,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ffmpeg -version | head -n 1
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
           # Upstream v0.5.6 has no published asset digest. This public,
           # credential-free experiment records the downloaded binary's hash
           # and checks size. Do not use this as a production installer.

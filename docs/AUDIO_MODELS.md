@@ -304,3 +304,33 @@ ground truth. Results remain local unless deliberately exported. Temporary
 WAVs are used only during this experiment and removed afterwards; keep
 private corpus and output directories protected. No automatic extraction,
 numeric correction or automatic production-filter selection is performed.
+
+### Clean decimal and correction results
+
+[Run 48479387765](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48479387765)
+on commit `d2ee5f6`: all twelve original-note/model combinations succeeded
+before the enhancement step failed because FFmpeg was absent on the runner.
+Manual transcript comparison (not automatic order extraction):
+
+| Model | A02 order | A03 2.5 kg / 1.25 L | A04 correction to 1.75 L | Total cold seconds |
+| --- | --- | --- | --- | ---: |
+| Whisper Base | correct | correct | correct | 4.565 |
+| HiTZ Small ES | correct | correct | correct | 8.778 |
+| Parakeet v3 | correct | correct | correct | 9.116 |
+| Distil ES | correct | ambiguous decimal | ambiguous decimal | 29.009 |
+
+Distil omitted "coma" in both decimal expressions ("uno veinticinco" and
+"1 setenta y cinco"); do not count these as correct quantities. All models
+preserved the product names and units. Lexical WER over 29 words was 2/29
+for Base, 10/29 for each of Parakeet and HiTZ, and 8/29 for Distil. This
+demonstrates why spelling-out digits cannot be treated as a business error
+and why WER alone can rank a decimal error incorrectly. No change to
+production defaults or automatic semantic correction. Base is the leading
+lightweight candidate on these three clean notes; test noisy and long
+speech before recommending it.
+
+The separate local clean-input FFT test on all eight recordings produced
+a median pre-Opus SDR of 44.378 dB versus the original; this does not prove
+unchanged recognition. The next workflow revision explicitly installs
+FFmpeg on runners where it is missing, and fixes the reported Ruff format
+findings. DeepFilterNet execution still requires evidence from that run.

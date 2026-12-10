@@ -243,7 +243,9 @@ def prepare(
     (out / "acoustics.json").write_text(
         json.dumps(metrics, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"Prepared {len(output)} recordings and {len(metrics)} enhancement measurements.")
+    print(
+        f"Prepared {len(output)} recordings and {len(metrics)} enhancement measurements."
+    )
 
 
 def main() -> None:
@@ -251,7 +253,9 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
-        "--deep-filter", type=Path, help="Trusted local deep-filter executable; optional"
+        "--deep-filter",
+        type=Path,
+        help="Trusted local deep-filter executable; optional",
     )
     parser.add_argument("--snr", type=int, choices=[0, 10], action="append")
     args = parser.parse_args()

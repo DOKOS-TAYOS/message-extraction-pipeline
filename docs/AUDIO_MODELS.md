@@ -548,3 +548,33 @@ exact structured-field correctness on held-out speakers, not just
 normalized WER. Context biasing with a supplied project/product catalogue
 can be evaluated separately (never infer missing numbers or override
 negations). Keep all audio-derived records under manual review.
+
+### Measured ONNX candidate results
+
+[Run 48484852860](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48484852860),
+commit `84710c6`: all 30 note/model/condition combinations completed
+on Ubuntu/Python 3.12. The two conditions use the same five speech notes
+(130 reference tokens each). Four threads, identical pause segmentation;
+GNU time maximum RSS covers each process over its entire ten-note run,
+not just model weights. Load time excludes Python process startup.
+
+| Model | Clean lexical WER | 10 dB lexical WER | Loaded clean A07 | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Parakeet v3 | 14/130 = 10.77% | 15/130 = 11.54% | 2.758 s | 1370356 KiB |
+| FastConformer ES CTC | 26/130 = 20.00% | 43/130 = 33.08% | 0.666 s | 679488 KiB |
+| Qwen3-ASR 0.6B | 28/130 = 21.54% | 25/130 = 19.23% | 7.793 s | 2633772 KiB |
+
+Parakeet retained the long-note correction in both conditions. CTC was
+very fast but made ambiguous decimal errors even on clean A03/A04.
+Qwen preserved the decimal order A03 at 10 dB when Parakeet corrupted
+the quantity phrase and product words; conversely Qwen changed the
+product on A04 while Parakeet was correct. Qwen preserved the explicit
+long-note correction but both engines misspelled project names.
+The lexical WER counts spoken/cardinal formatting differences and does
+not score correct business fields; manual transcript review only.
+
+Keep Parakeet and Base as the primary shortlist. Qwen is a possible
+selective third opinion, not a recommended deployment option (higher
+memory/latency and unresolved export terms). Do not add CTC to the
+supported catalogue or use it to settle decimals; retain its reproducible
+research result. No production changes, no fresh recording publication.

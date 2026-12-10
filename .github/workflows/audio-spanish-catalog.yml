@@ -31,9 +31,9 @@ jobs:
             exit 1
           fi
           test ! -e rejected-runtime
-      - name: Provision both Spanish models in a single isolated environment
+      - name: Provision Spanish HiTZ and lightweight Base in a single isolated environment
         run: |
-          python -m scripts.setup_audio --model whisper-es-small --model whisper-es-distil --directory spanish-runtime
+          python -m scripts.setup_audio --model whisper-es-small --model whisper-base --directory spanish-runtime
       - name: Compare clean, quiet and noisy Spanish fixture
         env:
           HF_HUB_OFFLINE: '1'
@@ -41,7 +41,4 @@ jobs:
           CUDA_VISIBLE_DEVICES: ''
           OMP_NUM_THREADS: '4'
         run: |
-          for model in whisper-es-small whisper-es-distil; do
-            echo "Model: $model"
-            spanish-runtime/venv/bin/python -m scripts.audio_preprocess_checks --engine whisper --model "spanish-runtime/models/$model"
-          done
+          spanish-runtime/venv/bin/python -m scripts.audio_preprocess_checks --engine whisper --model spanish-runtime/models/whisper-es-small

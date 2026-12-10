@@ -104,11 +104,11 @@ still require a release-level review; no weights or runtime are redistributed.
 
 | Catalog ID | Weight license | Approx. download | Status |
 | --- | --- | ---: | --- |
-| whisper-base | MIT | 145 MB | Tested, quantity error |
+| whisper-base | MIT | 145 MB | Shortlisted lightweight candidate; synthetic quantity and noisy-speech errors |
 | whisper-small | MIT | 486 MB | Tested, unit error |
 | parakeet-v3 | CC BY 4.0 | 671 MB | Recommended experimental, attribution |
 | whisper-es-small | Apache-2.0 | 253 MB | Spanish HiTZ CT2 INT8, evaluation only |
-| whisper-es-distil | MIT | 1.52 GB | Spanish distilled large-v3 CT2 FP16, CPU INT8 execution, evaluation only |
+| whisper-es-distil (retired) | MIT | 1.52 GB | Historical experiment; ambiguous decimals and higher latency; no new catalog installations |
 
 Sources: [HiTZ original](https://huggingface.co/HiTZ/whisper-small-es),
 [pinned Spanish Small export](https://huggingface.co/EtMmohammedHafsati/es__HiTZ__whisper-small-es__int8/tree/e716c59755ac09b30f79833421de021ade93d2b9),
@@ -116,8 +116,9 @@ Sources: [HiTZ original](https://huggingface.co/HiTZ/whisper-small-es),
 [pinned Distil export](https://huggingface.co/Einstellung/faster-distil-whisper-large-v3-es/tree/cb5dd717e391d995ece36145d501cbfa8a53a43e).
 Spanish-only weights may be a better fit but their author-reported WER is not
 comparable with our tests. Third-party exports are pinned data artifacts;
-they are not release-certified. The dedicated Spanish catalog workflow tests
-both in one independent venv. A strict MIT weight selection excludes Parakeet
+they are not release-certified. The Spanish catalog workflow now installs
+HiTZ and Base in one independent venv and tests HiTZ on the synthetic fixture.
+A strict MIT weight selection excludes Parakeet
 and HiTZ; this filter does not change library licenses or certify rights.
 
 Neural denoising candidates for later controlled evaluation: [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet)
@@ -334,3 +335,58 @@ a median pre-Opus SDR of 44.378 dB versus the original; this does not prove
 unchanged recognition. The next workflow revision explicitly installs
 FFmpeg on runners where it is missing, and fixes the reported Ruff format
 findings. DeepFilterNet execution still requires evidence from that run.
+
+## Broadband enhancement outcome and shortlist (2026-12-10)
+
+[Run 48479736133](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48479736133)
+on `73578ed` completed all clean and noisy inference combinations. The
+previous FFT/DeepFilterNet comparison on three human order notes showed
+the following median paired SDR gains before encoding:
+
+| Nominal input SNR | FFT afftdn | DeepFilterNet |
+| --- | ---: | ---: |
+| 10 dB | +3.672 dB | +7.884 dB |
+| 0 dB | +1.058 dB | +14.282 dB |
+
+DeepFilterNet process times were 0.865–1.416 s per note on that runner.
+Improved SDR did not reliably translate to correct recognition. A strict
+manual note-level review requires every quantity, unit, product and
+correction marker to be preserved, allowing digit/word formatting and
+singular/plural differences for the same product. Do not treat different
+or ambiguous product words as correct. Across three models and three
+notes at each condition (nine transcripts):
+
+| Nominal SNR | No enhancement | FFT | DeepFilterNet |
+| --- | ---: | ---: | ---: |
+| 10 dB | 5/9 | 4/9 | 3/9 |
+| 0 dB | 3/9 | 0/9 | 0/9 |
+
+These are manual checks of ASR text, not an end-to-end extraction benchmark.
+The sample is small and the noise artificial. In particular, DeepFilterNet
+sometimes changed the spoken product or corrupted units. Do not enable
+broadband enhancement automatically or choose a model on SDR alone.
+No new production dependency or profile is added. Further external
+enhancement experiments are manual-dispatch only; the binary digest
+observed in that prior run is now checked for reproducibility, not presented
+as independent upstream authentication or distribution approval.
+
+The latest clean repeat preserved all fields with Base, HiTZ Small ES and
+Parakeet. Distil again omitted the decimal marker on A03 and A04, despite
+taking substantially longer. Retire Distil from new installation choices
+and routine comparisons; keep historical results and the generic Whisper
+worker compatible with existing installed weights. The shortlist is Base
+(MIT, low storage/latency), HiTZ Small ES (Apache-2.0, Spanish-specific)
+and Parakeet v3 (CC BY 4.0, strong synthetic baseline); Whisper Small
+remains available as the legacy setup choice. Do not switch default
+settings until sufficient real-speech and target-hardware validation.
+
+The public evaluation-only data branch has been extended to five
+authorized notes, pinned at [commit 59de78b](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/tree/59de78bdbb5bed37f41d85a1a24e8102fffc355b/evaluation/voice-demo).
+A05 is a two-task time log and A07 is a 65-second multi-task time log with
+an explicit 45-to-30-minute correction. The other three recordings remain
+private. The five notes are evaluation assets only, not MIT application
+assets or commercial redistribution grants. The clean benchmark now
+compares the three shortlisted models on all five notes, retaining
+reference records for manual inspection of durations, task associations,
+project names and discarded amounts. Keep the 65-second note's actual
+recognition and correction results pending until that run completes.

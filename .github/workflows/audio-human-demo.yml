@@ -3,10 +3,16 @@ on:
   pull_request:
     paths:
       - 'app/audio_worker.py'
+      - 'scripts/setup_audio.py'
       - 'scripts/evaluate_audio_corpus.py'
       - 'scripts/prepare_audio_enhancement.py'
       - '.github/workflows/audio-human-demo.yml'
   workflow_dispatch:
+    inputs:
+      run_enhancement:
+        description: Repeat optional experimental broadband enhancement
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -23,24 +29,26 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Fetch only the three consented public fixtures at their pinned revision
+      - name: Fetch the five consented public fixtures at their pinned revision
         shell: bash
         run: |
           set -euo pipefail
           mkdir consented-voice
-          base=https://raw.githubusercontent.com/DOKOS-TAYOS/message-extraction-pipeline/b5946899b19be62adb9b99010b6fe93fad971946/evaluation/voice-demo
-          for file in A02.ogg A03.ogg A04.ogg manifest.json; do
+          base=https://raw.githubusercontent.com/DOKOS-TAYOS/message-extraction-pipeline/59de78bdbb5bed37f41d85a1a24e8102fffc355b/evaluation/voice-demo
+          for file in A02.ogg A03.ogg A04.ogg A05.ogg A07.ogg manifest.json; do
             curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/$file" -o "consented-voice/$file"
           done
           sha256sum --check <<'HASHES'
           9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5  consented-voice/A02.ogg
           29eda3ac260d95ecd1cb69ff0fe44cefc3cec7473bd820812c4284077d6005e6  consented-voice/A03.ogg
           c707bf06775beac76c66da57ca439f5b0a9815791a25bc5fecaeb9c9dcde9580  consented-voice/A04.ogg
+          f381d24afba7dcbd9f52c4da8e0df6cef475910fb9e46d76717163d9b3f6b732  consented-voice/A05.ogg
+          2243af14c1efd8e004460227df54a0f0e5ae5035a848bac0eab1e42cd625d31a  consented-voice/A07.ogg
           HASHES
-      - name: Install four pinned candidate models in the optional environment
+      - name: Install three shortlisted pinned models in the optional environment
         run: |
-          python -m scripts.setup_audio --model parakeet-v3 --model whisper-base --model whisper-es-small --model whisper-es-distil --directory human-runtime
-      - name: Run actual CPU inference on clean orders and correction
+          python -m scripts.setup_audio --model parakeet-v3 --model whisper-base --model whisper-es-small --directory human-runtime
+      - name: Run actual CPU inference on orders, correction and time logs
         env:
           HF_HUB_OFFLINE: '1'
           HF_HUB_DISABLE_TELEMETRY: '1'
@@ -52,6 +60,7 @@ jobs:
           cat human-results/detail.csv
           cat human-results/summary.json
       - name: Prepare the external evaluation-only enhancement tool
+        if: github.event_name == 'workflow_dispatch' && inputs.run_enhancement
         shell: bash
         run: |
           set -euo pipefail
@@ -60,15 +69,16 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version
-          # Upstream v0.5.6 has no published asset digest. This public,
-          # credential-free experiment records the downloaded binary's hash
-          # and checks size. Do not use this as a production installer.
+          # The digest below was observed in the earlier public experiment,
+          # not signed or independently published by upstream. This pins the
+          # tested bytes; it does not certify their provenance for deployment.
           curl --fail --silent --show-error --location --max-time 120 --proto '=https' https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl -o deep-filter
           test "$(wc -c < deep-filter)" -eq 36417296
-          sha256sum deep-filter
+          echo '70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  deep-filter' | sha256sum --check
           chmod 700 deep-filter
           ./deep-filter --help
       - name: Compare broadband enhancement on the consented public subset
+        if: github.event_name == 'workflow_dispatch' && inputs.run_enhancement
         env:
           HF_HUB_OFFLINE: '1'
           HF_HUB_DISABLE_TELEMETRY: '1'

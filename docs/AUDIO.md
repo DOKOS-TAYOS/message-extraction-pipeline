@@ -40,7 +40,7 @@ supports named models and multiple downloads into a shared optional runtime:
 ~~~powershell
 python -m scripts.setup_audio --list-models
 python -m scripts.setup_audio --model parakeet-v3 --model whisper-base --directory data/audio-runtime
-python -m scripts.setup_audio --model whisper-es-distil --mit-weights-only --directory data/audio-mit
+python -m scripts.setup_audio --model whisper-base --mit-weights-only --directory data/audio-mit
 ~~~
 
 Each command that installs requires a fresh directory; no existing runtime is
@@ -49,8 +49,12 @@ retains `model/`. The installer records sources, pinned revisions and declared
 weight licenses in `catalog.json`. Copy only ONE printed configuration into
 the application's private dotenv. Other weights remain on disk, unloaded.
 `--mit-weights-only` rejects non-MIT model weights before creating a directory.
-It is not a license certification of all third-party libraries. The two
-Spanish fine-tunes are evaluation candidates, not validated production defaults. The script's
+It is not a license certification of all third-party libraries. HiTZ Small ES
+and Whisper Base are shortlisted alongside Parakeet. Distil ES was removed
+from new setup choices because of decimal errors and substantially higher
+latency. Existing local Whisper-format installations are not deleted or
+disabled. None of the shortlisted models is certified on representative
+speech yet. The script's
 omitted engine retains the existing Whisper setup behavior; it prints an
 explicit `AUDIO_ENGINE` value for either choice. Internet is required **only for this provisioning
 step** and for WhatsApp's API, not for speech recognition. It then tries to

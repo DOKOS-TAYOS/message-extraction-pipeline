@@ -23,7 +23,7 @@ MODELS = {
         "Systran/faster-whisper-base",
         "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
         WHISPER_FILES,
-        "lightweight multilingual; prior quantity error",
+        "lightweight candidate; correct clean human orders, noise errors",
     ),
     "whisper-small": (
         "whisper",
@@ -53,14 +53,6 @@ MODELS = {
         "e716c59755ac09b30f79833421de021ade93d2b9",
         WHISPER_FILES,
         "Spanish HiTZ fine-tune, third-party CT2 export; evaluation only",
-    ),
-    "whisper-es-distil": (
-        "whisper",
-        "MIT",
-        "Einstellung/faster-distil-whisper-large-v3-es",
-        "cb5dd717e391d995ece36145d501cbfa8a53a43e",
-        WHISPER_FILES,
-        "Spanish distillation, third-party CT2 export; evaluation only",
     ),
 }
 LEGACY_MODELS = {"whisper": "whisper-small", "parakeet": "parakeet-v3"}

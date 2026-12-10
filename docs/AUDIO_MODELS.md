@@ -832,3 +832,25 @@ The native engine is launched separately per note, so timings include
 cold startup/model load, unlike the loaded Parakeet baseline. Report
 native child peak RSS separately. Do not equate these measurements with
 production throughput or claim Windows/native license readiness.
+
+### Initial GGUF run
+
+[Run 48497475963](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48497475963):
+TranscribePsy compiled successfully from pinned QVAC sources and decoded
+all ten variants. Exact resolved Hub revision `7e614f52019c71241714a9202b15508d46c176d9`
+and assets 304879584 bytes. Lexical edits clean/noisy: 15/11 of 130;
+number-normalized edits 6/8 of 130, versus paired Parakeet 2/10.
+Native process peak RSS 830164 KiB on clean A07, cold 13.750 s
+(loaded Parakeet 5.390 s, whole-run RSS 1389024 KiB). On the four short
+clean notes, native process elapsed 0.546–0.869 s, RSS 363740–397188 KiB.
+Retained long-note durations and correction; noisy A03 changed zumo to
+zuma, clean A04 said "uno comas setenta y cinco" (decimal marker
+ambiguous), and noisy A07 inserted "100 fichajes". Lightweight research
+candidate, not a proven replacement for Parakeet. Native and baseline
+timing boundaries differ; no production change.
+
+Cohere Nano and Canary GGUF downloaded and executed the first native
+command but the evaluator failed to locate its expected text output.
+This is an evaluation adapter error, not evidence of model failure.
+Use explicit `-of` output base in the retry. All three observed Hub
+revisions are now fixed in the evaluator, and LFS SHA-256 is checked.

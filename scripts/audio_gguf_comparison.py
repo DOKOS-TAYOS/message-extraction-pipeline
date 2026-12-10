@@ -32,6 +32,11 @@ MODELS = {
     ),
 }
 MAX_BYTES = 2_500_000_000
+PINNED_REVISIONS = {
+    "cohere-nano": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+    "canary-gguf": "8b01fc77ac169a0a05c5c0332bbfe54acf65c26f",
+    "transcribepsy": "7e614f52019c71241714a9202b15508d46c176d9",
+}
 
 
 def prepare(name: str, root: Path) -> None:
@@ -39,13 +44,12 @@ def prepare(name: str, root: Path) -> None:
 
     repo, filename = MODELS[name]
     info = HfApi(endpoint="https://huggingface.co", token=False).model_info(
-        repo, files_metadata=True
+        repo, revision=PINNED_REVISIONS[name], files_metadata=True
     )
     asset = next(item for item in info.siblings if item.rfilename == filename)
     if asset.size is None or not 0 < asset.size <= MAX_BYTES:
         raise ValueError("Missing or oversized model asset")
-    # Resolve the current published revision exactly once before downloading.
-    # Record that immutable revision and digest for the reproduction run.
+    # The first experiment resolved these revisions; repeat them exactly.
     root.mkdir(parents=True, exist_ok=False)
     path = Path(
         hf_hub_download(
@@ -117,6 +121,8 @@ def external(
                 "4",
                 "--no-gpu",
                 "-otxt",
+                "-of",
+                str(root / "transcript"),
                 "--no-timestamps",
             ]
             if name == "cohere-nano":
@@ -138,7 +144,7 @@ def external(
         text = (
             result.stdout.strip()
             if name == "transcribepsy"
-            else Path(str(wav) + ".txt").read_text(encoding="utf-8").strip()
+            else (root / "transcript.txt").read_text(encoding="utf-8").strip()
         )
         return text, int(timing.read_text().strip()), elapsed
 

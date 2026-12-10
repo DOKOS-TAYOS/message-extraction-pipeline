@@ -5,8 +5,10 @@ import hashlib
 import time
 from pathlib import Path
 
+import numpy as np
+
 from app.audio_agreement import agreement_tokens
-from app.audio_worker import decode_ogg
+from app.audio_worker import SHORT_NOTE_PADDING, decode_ogg
 
 MODEL_BYTES = 504_498_240
 MODEL_SHA256 = "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037"
@@ -34,15 +36,28 @@ def main() -> None:
         str(model), n_threads=4, backend="cohere_v2", use_gpu=False
     )
     try:
-        # The pinned version's Cohere default is verbatim. No audio files,
-        # external VAD, reference-driven edits or auto-downloaded models.
-        parts = session.transcribe(audio, sample_rate=16000, language="es")
-        text = " ".join(segment.text.strip() for segment in parts).strip()
+        # Diagnose fixed raw and silence-padded inputs independently. Only
+        # this public synthetic fixture may be printed; never log live audio.
+        expected = agreement_tokens("Dos cajas de leche")
+        results = {}
+        for profile, waveform in (
+            ("raw", audio),
+            ("padded", np.pad(audio, (SHORT_NOTE_PADDING, SHORT_NOTE_PADDING))),
+        ):
+            parts = session.transcribe(waveform, sample_rate=16000, language="es")
+            text = " ".join(segment.text.strip() for segment in parts).strip()
+            try:
+                results[profile] = agreement_tokens(text) == expected
+            except ValueError:
+                results[profile] = False
+            print(f"Synthetic {profile}: {ascii(text)}; exact={results[profile]}")
     finally:
         session.close()
-    if agreement_tokens(text) != agreement_tokens("Dos cajas de leche"):
+    # Do not silently select the best output or relax the original gate.
+    if not results["raw"]:
         raise ValueError("Synthetic Cohere quantity/unit/product check failed")
-    print(f"Cohere in-memory synthetic smoke passed in {time.monotonic() - started:.2f}s")
+    elapsed = time.monotonic() - started
+    print(f"Cohere in-memory synthetic smoke passed in {elapsed:.2f}s")
 
 
 if __name__ == "__main__":

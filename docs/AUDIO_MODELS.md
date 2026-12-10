@@ -578,3 +578,30 @@ selective third opinion, not a recommended deployment option (higher
 memory/latency and unresolved export terms). Do not add CTC to the
 supported catalogue or use it to settle decimals; retain its reproducible
 research result. No production changes, no fresh recording publication.
+
+## Vosk Spanish research (2026-12-10)
+
+The [official Vosk model catalogue](https://alphacephei.com/vosk/models)
+lists Spanish Small 0.42 (39 MB compressed) and Spanish 0.42 (1.4 GB),
+both Apache-2.0. The smaller model is the first evaluation candidate for
+resource-constrained deployment. Vosk 0.3.45 has Linux/Windows wheels
+but depends on the source-only `srt` package; this benchmark explicitly
+allows the pinned srt 3.5.3 source distribution in an isolated research
+environment only. No change to production binary-only setup or supported
+catalogue. The versioned official archive is size-bounded, checked for
+unsafe paths, and its observed SHA-256 is recorded. An independently
+published upstream digest has not been established; commercial release
+review of weights and native binaries is still required.
+
+The new workflow compares Vosk and Parakeet on the same Linux runner,
+using the five previously authorized notes, same decoded mono 16 kHz
+samples and same seeded 10 dB white-noise mixtures as the ONNX experiment.
+Vosk uses native streaming endpoints and 16-bit little-endian PCM without
+external silence removal or constrained grammar. Parakeet retains its
+usual pause-based segmentation; this compares the practical decoding
+pipelines, not identical decoder internals. Both models are loaded once
+in separate processes. Report lexical WER, load/inference time, maximum
+process RSS and inspect the actual quantities, units, corrections and
+project names. No claims before actual results. Vosk grammar adaptation
+is a separate possible experiment, not permission to force a known
+answer or discard unrecognized words.

@@ -71,6 +71,64 @@
           "sha256": "c707bf06775beac76c66da57ca439f5b0a9815791a25bc5fecaeb9c9dcde9580"
         }
       }
+    },
+    {
+      "id": "A05",
+      "duration_seconds": 8.768,
+      "reference": "Fíchame 2 horas para la definición de requisitos y una hora para la parte de reuniones.",
+      "expected_records": [
+        {
+          "minutes": 120,
+          "task": "definición de requisitos"
+        },
+        {
+          "minutes": 60,
+          "task": "reuniones"
+        }
+      ],
+      "variants": {
+        "original": {
+          "path": "A05.ogg",
+          "sha256": "f381d24afba7dcbd9f52c4da8e0df6cef475910fb9e46d76717163d9b3f6b732"
+        }
+      }
+    },
+    {
+      "id": "A07",
+      "duration_seconds": 65.024,
+      "reference": "Quiero hacer los siguientes fichajes. Por un lado, he estado una hora haciendo un informe para el proyecto de las avionetas con IA. He estado 2 horas haciendo una labor de mantenimiento de unas cosas técnicas en el proyecto de Cuansa. Luego he estado 15 minutos haciendo una auditoría interna a la empresa. He estado 45 minutos con... bueno, 45 no, 30 minutos haciendo las labores de mantenimiento de los ordenadores, y 3 horas haciendo todo el tema de la gestión y papeleo de Cuinsa.",
+      "expected_records": [
+        {
+          "minutes": 60,
+          "task": "informe",
+          "project": "avionetas con IA"
+        },
+        {
+          "minutes": 120,
+          "task": "mantenimiento técnico",
+          "project": "Cuansa"
+        },
+        {
+          "minutes": 15,
+          "task": "auditoría interna"
+        },
+        {
+          "minutes": 30,
+          "discarded_minutes": 45,
+          "task": "mantenimiento de ordenadores"
+        },
+        {
+          "minutes": 180,
+          "task": "gestión y papeleo",
+          "project": "Cuinsa"
+        }
+      ],
+      "variants": {
+        "original": {
+          "path": "A07.ogg",
+          "sha256": "2243af14c1efd8e004460227df54a0f0e5ae5035a848bac0eab1e42cd625d31a"
+        }
+      }
     }
   ]
 }

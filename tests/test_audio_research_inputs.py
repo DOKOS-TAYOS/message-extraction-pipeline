@@ -17,14 +17,10 @@ class ResearchInputsTest(unittest.TestCase):
         from app.audio_worker import decode_ogg
         from scripts.audio_research_inputs import condition_inputs
 
-        fixture = (
-            Path(__file__).resolve().parent / "fixtures" / "synthetic-voice.ogg"
-        )
+        fixture = Path(__file__).resolve().parent / "fixtures" / "synthetic-voice.ogg"
         data = fixture.read_bytes()
         entry = {"path": fixture.name, "sha256": hashlib.sha256(data).hexdigest()}
-        records = [
-            {"id": name, "variants": {"original": entry}} for name in ("a", "b")
-        ]
+        records = [{"id": name, "variants": {"original": entry}} for name in ("a", "b")]
         waveform = decode_ogg(data)
         pairs = list(condition_inputs(fixture.parent, records))
         self.assertEqual(

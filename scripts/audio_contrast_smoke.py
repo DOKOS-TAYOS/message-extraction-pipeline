@@ -2,21 +2,13 @@
 
 import argparse
 import json
-import os
 import time
 from pathlib import Path
 
 from app.audio import AUDIO_BATCH_TIMEOUT, transcribe_with_contrast
 from app.settings import Settings
+from scripts.audio_smoke_common import no_reservation, no_usage, runtime_python
 from scripts.evaluate_audio_corpus import audio_path, load_corpus
-
-
-def no_reservation() -> None:
-    raise AssertionError("Local-only contrast must not reserve a remote call")
-
-
-def no_usage(model: str, usage: dict[str, int]) -> None:
-    raise AssertionError("Local-only contrast must not record cloud usage")
 
 
 def main() -> None:
@@ -26,9 +18,7 @@ def main() -> None:
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)
     manifest = args.manifest.resolve(strict=True)
-    python = (
-        runtime / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    )
+    python = runtime_python(runtime)
     settings = Settings(
         audio_python=str(python),
         audio_engine="parakeet",

@@ -8,8 +8,15 @@ import math
 import os
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
+
+# Preserve direct execution from outside the checkout, including Python -I.
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.audio_environment import local_environment  # noqa: E402
 
 PROFILES = ("raw", "standard", "denoise", "dehum")
 CONDITIONS = (
@@ -121,22 +128,6 @@ def load_corpus(manifest: Path, conditions: list[str]) -> list[dict]:
         for condition in conditions:
             audio_path(root, rec["variants"][condition])
     return recordings
-
-
-def local_environment() -> dict[str, str]:
-    env = {
-        k: os.environ[k]
-        for k in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR")
-        if k in os.environ
-    }
-    env.update(
-        HF_HUB_OFFLINE="1",
-        HF_HUB_DISABLE_TELEMETRY="1",
-        TRANSFORMERS_OFFLINE="1",
-        CUDA_VISIBLE_DEVICES="",
-        OMP_NUM_THREADS="4",
-    )
-    return env
 
 
 def run_note(

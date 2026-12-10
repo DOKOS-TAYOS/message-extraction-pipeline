@@ -1,13 +1,11 @@
 """Run the real local CPU transcriber against a short, synthetic Spanish fixture."""
 
 import argparse
-import hashlib
-import json
-import os
 import re
-import subprocess
 import time
 from pathlib import Path
+
+from scripts.audio_smoke_common import run_synthetic
 
 
 def main() -> None:
@@ -19,49 +17,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)
-    python = (
-        runtime / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    )
-    root = Path(__file__).resolve().parents[1]
-    fixture = root / "tests" / "fixtures" / "synthetic-voice.ogg"
-    data = fixture.read_bytes()
-    if hashlib.sha256(data).hexdigest() != (
-        "f83ba4a587f9b4d783931e70c080cfde02733d49368757c8b82e13e0457aa07b"
-    ):
-        raise SystemExit("Synthetic fixture integrity check failed.")
-    env = {
-        key: os.environ[key]
-        for key in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR")
-        if key in os.environ
-    }
-    env.update(
-        {
-            "HF_HUB_OFFLINE": "1",
-            "HF_HUB_DISABLE_TELEMETRY": "1",
-            "TRANSFORMERS_OFFLINE": "1",
-            "CUDA_VISIBLE_DEVICES": "",
-            "OMP_NUM_THREADS": "4",
-        }
-    )
-    start = time.monotonic()
-    result = subprocess.run(
-        [
-            str(python),
-            "-I",
-            str(root / "app" / "audio_worker.py"),
-            str(runtime / "model"),
-            "es",
-            args.engine,
-            "--profile",
-            args.profile,
-        ],
-        input=data,
-        stdout=subprocess.PIPE,
-        env=env,
-        timeout=240,
-        check=True,
-    )
-    text = json.loads(result.stdout)
+    text, start = run_synthetic(runtime, runtime / "model", args.engine, args.profile)
     if (
         not isinstance(text, str)
         or not re.search(r"\b(dos|2)\b", text.lower())

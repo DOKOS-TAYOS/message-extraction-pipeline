@@ -87,3 +87,17 @@ def test_installed_asset_bytes_excludes_other_files(tmp_path: Path) -> None:
     (tmp_path / "model.bin").write_bytes(b"abc")
     (tmp_path / "README.md").write_bytes(b"license information")
     assert setup_audio.installed_asset_bytes(tmp_path, ["model.bin", "missing"]) == 3
+
+
+def test_catalog_direct_isolated_entrypoint(tmp_path: Path) -> None:
+    script = Path(setup_audio.__file__).resolve()
+    result = subprocess.run(
+        [sys.executable, "-I", str(script), "--list-models"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert "cohere-nano:" in result.stdout
+    assert "parakeet-v3:" in result.stdout

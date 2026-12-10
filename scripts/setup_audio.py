@@ -9,6 +9,13 @@ import sys
 import venv
 from pathlib import Path
 
+# The installed Windows setup invokes this trusted script with Python -I.
+# Only its own release directory is added, never the current directory.
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.audio_environment import local_environment  # noqa: E402
+
 WHISPER_FILES = [
     "config.json",
     "model.bin",
@@ -224,20 +231,7 @@ def main() -> None:
         )
     subprocess.run([str(python), "-I", "-m", "pip", "check"], check=True)
     worker = Path(__file__).resolve().parents[1] / "app" / "audio_worker.py"
-    env = {
-        key: os.environ[key]
-        for key in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR")
-        if key in os.environ
-    }
-    env.update(
-        {
-            "HF_HUB_OFFLINE": "1",
-            "HF_HUB_DISABLE_TELEMETRY": "1",
-            "TRANSFORMERS_OFFLINE": "1",
-            "CUDA_VISIBLE_DEVICES": "",
-            "OMP_NUM_THREADS": "4",
-        }
-    )
+    env = local_environment()
     if args.decoder_only:
         subprocess.run(
             [str(python), "-I", str(worker), "--check-decoder"],

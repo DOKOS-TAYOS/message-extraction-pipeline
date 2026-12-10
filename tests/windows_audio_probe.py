@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import os
 import subprocess
 import sys
 import time
@@ -66,6 +65,7 @@ def qualify(release: Path, root: Path, diagnostics: TextIO) -> None:
     sys.path.insert(0, str(release))
     from app.audio import AUDIO_BATCH_TIMEOUT, transcribe_with_contrast
     from app.audio_agreement import agreement_tokens
+    from app.audio_environment import local_environment
     from app.settings import Settings
 
     stage("verifying synthetic fixture")
@@ -106,18 +106,7 @@ def qualify(release: Path, root: Path, diagnostics: TextIO) -> None:
     except Exception:
         # Only the public synthetic fixture enters these diagnostic children.
         # Production still suppresses worker stderr and never logs transcripts.
-        env = {
-            key: os.environ[key]
-            for key in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR")
-            if key in os.environ
-        }
-        env.update(
-            HF_HUB_OFFLINE="1",
-            HF_HUB_DISABLE_TELEMETRY="1",
-            TRANSFORMERS_OFFLINE="1",
-            CUDA_VISIBLE_DEVICES="",
-            OMP_NUM_THREADS="4",
-        )
+        env = local_environment()
         for engine, name in (("cohere", "cohere-nano"), ("parakeet", "parakeet-v3")):
             stage(f"diagnostic isolated {engine}")
             try:

@@ -2,6 +2,7 @@ name: CPU audio model comparison
 on:
   pull_request:
     paths:
+      - 'app/audio_environment.py'
       - 'app/audio_worker.py'
       - 'scripts/compare_audio_models.py'
       - 'scripts/evaluate_audio_corpus.py'

@@ -26,8 +26,8 @@ def main() -> None:
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)
     manifest = args.manifest.resolve(strict=True)
-    python = runtime / "venv" / (
-        "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    python = (
+        runtime / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     )
     settings = Settings(
         audio_python=str(python),

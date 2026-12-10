@@ -6,6 +6,8 @@ on:
       - 'scripts/setup_audio.py'
       - 'scripts/evaluate_audio_corpus.py'
       - 'scripts/audio_segmentation_comparison.py'
+      - 'scripts/audio_model_agreement.py'
+      - 'tests/test_audio_model_agreement.py'
       - 'scripts/prepare_audio_enhancement.py'
       - '.github/workflows/audio-human-demo.yml'
   workflow_dispatch:
@@ -60,6 +62,10 @@ jobs:
           python -m scripts.evaluate_audio_corpus --manifest consented-voice/manifest.json --runtime human-runtime --profile raw --out human-results
           cat human-results/detail.csv
           cat human-results/summary.json
+      - name: Compare Parakeet and Base without additional inference
+        run: |
+          python -m scripts.audio_model_agreement --detail human-results/detail.csv --out human-results/agreement.json
+          cat human-results/agreement.json
       - name: Compare pause-preserving Whisper decoding on the long work log
         env:
           HF_HUB_OFFLINE: '1'
@@ -102,3 +108,5 @@ jobs:
           python -m scripts.evaluate_audio_corpus --manifest enhanced-voice/manifest.json --runtime human-runtime --model whisper-base --model whisper-es-small --model parakeet-v3 --profile raw --condition white_10dB --condition white_10dB_fft --condition white_10dB_deepfilter --condition white_0dB --condition white_0dB_fft --condition white_0dB_deepfilter --out enhancement-results
           cat enhancement-results/detail.csv
           cat enhancement-results/summary.json
+          python -m scripts.audio_model_agreement --detail enhancement-results/detail.csv --out enhancement-results/agreement.json
+          cat enhancement-results/agreement.json

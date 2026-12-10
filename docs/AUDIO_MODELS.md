@@ -425,3 +425,75 @@ universal segmentation policy. Reproduce in the optional runtime:
 ~~~bash
 python -m scripts.audio_segmentation_comparison --manifest /private/corpus/manifest.json --runtime /private/audio-runtime --id A07
 ~~~
+
+## Cross-model agreement experiment (2026-12-10)
+
+[Run 48481796691](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48481796691)
+on `e86d19f`: all seven workflows passed. Pause-preserving Whisper
+decoding on A07 recovered the explicit 45-to-30-minute correction with
+Base (four chunks, 14/85 lexical edits, 4.507 s with loaded model) but
+not with HiTZ Small ES. Base still made other word/quantity-context
+errors. Whole-waveform decoding without VAD also missed the correction.
+No change to the production segmentation is justified by one note.
+
+### Combine evidence, not text
+
+An ensemble can expose model-specific failures without inventing a
+synthetic merged transcript. `scripts.audio_model_agreement` reads the
+existing evaluator's detailed CSV and pairs two distinct model IDs by
+recording, preprocessing profile and condition. No extra inference or
+dependencies are needed to analyze existing results. Default pair:
+Parakeet v3 (accuracy candidate) and Whisper Base (lightweight candidate).
+
+It uses limited, deterministic Spanish cardinal normalization for
+diagnostic comparison (0–99, digits, explicit spoken decimal separators,
+and articles immediately before a supported unit). It does not infer a
+missing decimal separator, round a quantity, correct names, or rewrite
+a candidate. This is normalized lexical comparison, not a Spanish
+semantic parser. Punctuation, unsupported numeric constructions and
+shared ASR mistakes limit what agreement means. Sequence alignment
+identifies differing spans; differences containing recognized quantities,
+signs, units or negation/correction words get a critical hint.
+All differences are retained, even ones without that hint. An unavailable
+model or empty/oversized transcript never counts as agreement. Both
+original transcripts remain in the evaluator CSV. The report always
+requires review and does not select, merge or approve text.
+
+~~~powershell
+python -m scripts.audio_model_agreement --detail "C:/private/results/detail.csv" --out "C:/private/results/agreement.json"
+~~~
+
+The report may contain private excerpts; keep it outside version control.
+The public demonstration uses only the five previously consented fixtures.
+Do not interpret the critical hint as an exhaustive risk detector.
+
+Replayed the exact clean Parakeet/Base hypotheses and elapsed times
+from the above Actions log using the local implementation:
+
+| Note | Pair result | Critical hint | Sum of cold process times |
+| --- | --- | --- | ---: |
+| A02 | Lexical agreement | No | 5.618 s |
+| A03 | Lexical agreement | No | 5.126 s |
+| A04 | Lexical agreement | No | 4.704 s |
+| A05 | Disagreement (one word) | No | 5.162 s |
+| A07 | Disagreement (including a number and negation) | Yes | 13.700 s |
+
+The clean orders and decimal correction agree after explicit number
+normalization. A05 differs in the first verb, while the two durations
+agree. A07 contains several differences, including Parakeet's
+`45 no` versus Base's `40 35 o` in the correction context. This is
+useful evidence for review, not a proof of which model is right.
+The pair took 34.310 s in summed cold-process times across five notes
+(Parakeet 23.727 s, Base 10.583 s). Actual deployment wall time and
+peak memory still need measurement. Sequential execution would avoid
+having both weight sets loaded simultaneously. Thirteen synthetic
+unit tests passed locally, including decimal/negation disagreements,
+missing and failed candidates, and duplicate-result rejection.
+
+Next experiment: evaluate selective second-pass policies against
+always-running both models, including noisy conditions, long notes and
+unseen speakers. A simple majority vote is not recommended: related
+Whisper models can repeat the same error, and agreement can also be
+wrong. Do not equate agreement with calibrated confidence. Preserve
+mandatory human review for every audio-derived record. No production
+multi-model or auto-accept behavior has changed.

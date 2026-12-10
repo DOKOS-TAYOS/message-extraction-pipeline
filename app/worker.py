@@ -2,6 +2,7 @@
 
 import json
 import logging
+import subprocess
 import threading
 import time
 from collections import Counter
@@ -9,6 +10,13 @@ from typing import Callable
 
 import httpx
 
+from app.audio import (
+    AUDIO_BATCH_TIMEOUT,
+    remote_usage_label,
+    transcribe_whatsapp,
+    transcribe_whatsapp_api,
+    transcribe_whatsapp_contrast,
+)
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
 from app.llm import extract, prepare, prompt_version
@@ -18,7 +26,7 @@ from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
 from app.security import InferenceBudgetExceeded
 from app.settings import Settings
-from app.sources import sender_of
+from app.sources import audio_source_names, identity, sender_of, source_configs
 from app.store import Store
 
 log = logging.getLogger(__name__)
@@ -44,6 +52,8 @@ def process_one(
         return False
     stage = "storage"
     role = "primary"
+    audio_deadline: float | None = None
+    pending_audio_count = 0
 
     def observe(phase: str, data: dict) -> None:
         record_flow(store, job, phase, {"role": role, **data})
@@ -64,6 +74,63 @@ def process_one(
         telemetry.tick("processing")
         telemetry.event("job_started", job=job["id"], attempt=job["attempts"])
     try:
+        audio = store.audio_for_job(job["id"])
+        pending = [row for row in audio if row["media_id"] is not None]
+        if pending:
+            stage = "audio"
+            if telemetry:
+                telemetry.tick("processing", timeout_seconds=AUDIO_BATCH_TIMEOUT + 15)
+            name, _ = identity(job["customer"])
+            phones = source_configs(settings.whatsapp_sources)
+            if settings.meta_phone_id:
+                phones["whatsapp"] = settings.meta_phone_id
+            if settings.demo or name not in audio_source_names(
+                settings.whatsapp_audio_sources
+            ):
+                raise ValueError("Pending audio source is disabled")
+            deadline = time.monotonic() + AUDIO_BATCH_TIMEOUT
+            audio_deadline = deadline
+            pending_audio_count = len(pending)
+            for row in pending:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Audio batch deadline exceeded")
+                if phones.get(name) != row["phone_id"]:
+                    raise ValueError("Pending audio phone configuration changed")
+                if settings.audio_secondary_engine:
+                    contrast = transcribe_whatsapp_contrast(
+                        settings,
+                        row["media_id"],
+                        row["phone_id"],
+                        deadline,
+                        reserve,
+                        lambda model, usage: store.usage(job["id"], model, usage),
+                    )
+                    store.complete_audio(
+                        job,
+                        row["message_id"],
+                        row["media_id"],
+                        contrast.primary,
+                        contrast=(
+                            contrast.alternate,
+                            contrast.status,
+                            contrast.primary_engine,
+                            contrast.secondary_engine,
+                        ),
+                    )
+                    continue
+                if settings.audio_engine in {"gemini", "azure_speech"}:
+                    # Count every attempted remote call, including failures.
+                    reserve()
+                    text, usage = transcribe_whatsapp_api(
+                        settings, row["media_id"], row["phone_id"], deadline
+                    )
+                    store.usage(job["id"], remote_usage_label(settings), usage)
+                else:
+                    text = transcribe_whatsapp(
+                        settings, row["media_id"], row["phone_id"], deadline
+                    )
+                store.complete_audio(job, row["message_id"], row["media_id"], text)
+            stage = "storage"
         current, raw = store.context(job)
         sender = sender_of(job["customer"])
         messages = prepare(raw, sender, settings.timezone)
@@ -97,6 +164,10 @@ def process_one(
                 telemetry.event("job_finished", job=job["id"], state="review")
             return True
         stage = "provider"
+        if telemetry:
+            telemetry.tick(
+                "processing", timeout_seconds=settings.ai_timeout_seconds + 15
+            )
         reserve()
         started = time.monotonic()
         result, usage = extract(
@@ -141,6 +212,10 @@ def process_one(
         if issues and settings.fallback and settings.fallback != model:
             try:
                 role = "fallback"
+                if telemetry:
+                    telemetry.tick(
+                        "processing", timeout_seconds=settings.ai_timeout_seconds + 15
+                    )
                 reserve()
                 started = time.monotonic()
                 other, usage = extract(
@@ -236,6 +311,15 @@ def process_one(
             )
         if late:
             issues.append("Mensaje recibido fuera de orden; comprobar cronología")
+        if audio:
+            issues.append("Mensaje de audio: comprobar la transcripción y la propuesta")
+            statuses = {row["status"] for row in store.audio_contrasts(job["id"])}
+            if statuses & {"disagreement", "critical_disagreement"}:
+                issues.append("Transcriptores discrepantes: comparar ambas versiones")
+            if "unavailable" in statuses:
+                issues.append(
+                    "Contraste de audio no disponible: revisar la versión principal"
+                )
         audit_mask = Masking()
         record = json.dumps(
             audit_mask.mask_tree(
@@ -254,7 +338,7 @@ def process_one(
             audit_mask.mask_tree(issues, (sender,)),
             record,
             result.intent == "non_order",
-            settings.auto_accept,
+            settings.auto_accept and not audio,
             review_options=review_options,
         )
         state = store.list_rows("SELECT state FROM jobs WHERE id=?", (job["id"],))[0][
@@ -275,6 +359,21 @@ def process_one(
         )
         observe("stored", {"state": "review"})
     except Exception as exc:
+        if (
+            stage == "audio"
+            and audio_deadline is not None
+            and time.monotonic() >= audio_deadline
+            and isinstance(
+                exc, (TimeoutError, subprocess.TimeoutExpired, httpx.TimeoutException)
+            )
+            and store.defer_audio(job, pending_audio_count)
+        ):
+            observe("audio_deferred", {"reason": "time_slice"})
+            if telemetry:
+                telemetry.event(
+                    "audio_deferred", job=job["id"], attempt=job["attempts"]
+                )
+            return True
         observe("failed", {"code": failure_code(exc), "stage": stage})
         # Do not log exception bodies: providers can echo personal data or credentials.
         log.warning("Job %s failed (%s)", job["id"], type(exc).__name__)

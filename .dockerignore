@@ -31,3 +31,12 @@ logs
 backup-identity.txt
 **/backup-identity.txt
 pipeline.toml
+
+# Historical model research runs from a source checkout, not a service image.
+scripts/audio_candidate_comparison.py
+scripts/audio_gguf_comparison.py
+scripts/audio_large_whisper_comparison.py
+scripts/audio_specialized_comparison.py
+scripts/audio_vosk_comparison.py
+scripts/audio_research_inputs.py
+scripts/compare_audio_models.py

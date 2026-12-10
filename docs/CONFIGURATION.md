@@ -45,6 +45,18 @@ This is not a delivery queue; reconcile stable order IDs and versions before
 sending anything to an ERP. Do not infer completion of external delivery from
 a successful download.
 
+## Optional voice notes
+
+Audio remains disabled by default. See [audio setup](AUDIO.md) for
+`WHATSAPP_AUDIO_SOURCES`, `AUDIO_ENGINE`, model/runtime paths and the separate
+Meta media credential. Local engines are `parakeet`, `whisper` and
+experimental Spanish-only `cohere`. The
+optional `gemini` and `azure_speech` engines require `AUDIO_ALLOW_CLOUD=1`,
+independent API credentials, explicit model/resource and positive daily/monthly
+call limits. Optional contrast is disabled unless `AUDIO_SECONDARY_ENGINE` is set.
+The original text and JSON contracts are unchanged. Keep all audio settings
+in the private dotenv configuration.
+
 ## AI provider
 
 Choose one provider and an enabled model ID. The fallback, if selected, uses
@@ -54,6 +66,7 @@ the same provider; it is disabled by default.
 | --- | --- |
 | `openai` | Responses API; `OPENAI_API_KEY`; approved standard/EU endpoint |
 | `chat_completions` | Explicit compatible HTTPS endpoint with strict JSON Schema; `AI_API_KEY` |
+| `azure_openai` | Azure OpenAI/Foundry v1 strict JSON Schema deployment; `AI_API_KEY` |
 | `anthropic` | Fixed Anthropic Messages API; `AI_API_KEY`; model with structured outputs |
 | `llama_cpp` | Local llama-server chat API with schema constraints; optional `AI_API_KEY` |
 
@@ -136,3 +149,74 @@ business rules.
 The test suite includes mocked cloud providers and the native Windows workflow exercises a real llama-server with a small synthetic fixture. Real model/account compatibility
 and latency still need a synthetic live test and an approved business
 evaluation before deployment. Keep `AUTO_ACCEPT=0` initially.
+
+### Microsoft Foundry structured extraction
+
+The additional `azure_openai` provider uses the Azure OpenAI/Foundry v1
+Chat Completions endpoint and an independent API key. Configure a
+customer-owned resource, a deployment supporting strict JSON Schema and
+the usual pseudonymized extraction pipeline:
+
+~~~dotenv
+AI_PROVIDER=azure_openai
+AI_BASE_URL=https://your-resource.openai.azure.com/openai/v1
+AI_MODEL=your-deployment-name
+AI_API_KEY=
+~~~
+
+The supported public Azure hosts are resource.openai.azure.com and
+resource.services.ai.azure.com, with the exact /openai/v1 path. The
+adapter uses the api-key header; other existing providers retain their
+authentication. The deployment name is not necessarily the public model
+name. See [Microsoft structured outputs](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/structured-outputs).
+No Microsoft 365 Copilot license or Graph access is required, and no
+Microsoft integration is activated unless selected. Use separately
+authorized Azure billing, data-processing and network settings. Entra
+ID authentication and live Azure acceptance remain pending.
+
+Optional speech contrast and Azure Speech settings are documented in
+[AUDIO.md](AUDIO.md); they are independent of this extraction provider.
+
+### Microsoft Copilot Studio direct invocation design
+
+Microsoft documents a separate service-to-service (S2S) path through the
+[Microsoft 365 Agents SDK](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/integrate-copilot-studio-web-native-apps)
+(updated 2026-11-26). A published agent using the Microsoft Copilot Harness
+can be invoked with a same-tenant application identity, the Power Platform
+application permission `CopilotStudio.Copilots.Invoke`, explicit agent
+sharing and suitable billing. Standard-harness agents support only
+delegated access. The Microsoft 365 Copilot Chat beta API also requires
+delegated access and broader Graph scopes; do not use it as an unattended
+production extraction engine.
+
+A future optional direct provider should use the official SDK in an
+independent runtime or a tenant-owned authenticated gateway, with a
+certificate or workload identity for the backend. Do not copy interactive
+user tokens, automate a web session, or expose a client secret in a
+desktop/browser distribution. Follow the published agent connection URL,
+not a guessed endpoint; verify resource access, negative authorization,
+redirects, timeout, response size and request isolation. The current S2S
+onboarding guide requires a published agent configured with No
+authentication for the end-user channel; the SDK caller is still
+authenticated. The tenant administrator must restrict independent anonymous
+channels, verify agent sharing and data policies, and not weaken
+organizational controls to accommodate the adapter.
+
+Use a dedicated extraction-only agent with no external tools, write
+actions, business-data grounding or side effects. Send only the existing
+pseudonymized request, isolate each batch in its own conversation, require
+one parseable schema-conforming JSON result, validate again locally,
+reserve usage before invocation and require human review. Do not claim
+the agent itself enforces JSON Schema or that a Copilot seat includes
+unattended consumption. Live tenant identity, SDK behavior, costs, and
+privacy validation are release gates. This design is not an implemented
+provider in the current revision; Azure OpenAI and Azure Speech are
+separate selectable adapters.
+
+A Copilot Studio agent can also be published into Microsoft 365 Copilot
+and Teams, independently of the extraction service. A customer-authorized
+connector may later expose narrowly scoped read-only operator status
+through the existing [server-to-server API](SITES.md), initially with
+order access disabled. Do not expose its full order/review bearer token
+to a broadly shared agent, browser, or prompt. No new public endpoint
+or Microsoft connector is required by the existing product.

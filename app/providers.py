@@ -69,6 +69,28 @@ class OpenAIProvider:
         return request.schema.model_validate_json(text), payload.get("usage") or {}
 
 
+def _chat_messages(request: StructuredRequest) -> list[dict[str, str]]:
+    return [
+        {"role": "system", "content": request.instructions},
+        {"role": "user", "content": json.dumps(request.data, ensure_ascii=False)},
+    ]
+
+
+def _parse_chat_response(
+    response: httpx.Response, request: StructuredRequest
+) -> tuple[BaseModel, dict]:
+    response.raise_for_status()
+    payload = response.json()
+    choice = payload["choices"][0]
+    if choice.get("finish_reason") != "stop" or choice["message"].get("refusal"):
+        raise ValueError("Incomplete or refused model response")
+    usage = payload.get("usage") or {}
+    return request.schema.model_validate_json(choice["message"]["content"]), {
+        "input_tokens": usage.get("prompt_tokens", 0),
+        "output_tokens": usage.get("completion_tokens", 0),
+    }
+
+
 @dataclass
 class ChatCompletionsProvider:
     """Adapter for endpoints explicitly supporting strict JSON Schema outputs."""
@@ -77,23 +99,22 @@ class ChatCompletionsProvider:
     base_url: str
     api_key: str = field(repr=False)
     max_output_tokens: int
+    azure_key: bool = False
 
     def generate(
         self, model: str, request: StructuredRequest
     ) -> tuple[BaseModel, dict]:
         response = self.client.post(
             f"{self.base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
+            headers=(
+                {"api-key": self.api_key}
+                if self.azure_key
+                else {"Authorization": f"Bearer {self.api_key}"}
+            ),
             follow_redirects=False,
             json={
                 "model": model,
-                "messages": [
-                    {"role": "system", "content": request.instructions},
-                    {
-                        "role": "user",
-                        "content": json.dumps(request.data, ensure_ascii=False),
-                    },
-                ],
+                "messages": _chat_messages(request),
                 "max_completion_tokens": self.max_output_tokens,
                 "response_format": {
                     "type": "json_schema",
@@ -105,16 +126,7 @@ class ChatCompletionsProvider:
                 },
             },
         )
-        response.raise_for_status()
-        payload = response.json()
-        choice = payload["choices"][0]
-        if choice.get("finish_reason") != "stop" or choice["message"].get("refusal"):
-            raise ValueError("Incomplete or refused model response")
-        usage = payload.get("usage") or {}
-        return request.schema.model_validate_json(choice["message"]["content"]), {
-            "input_tokens": usage.get("prompt_tokens", 0),
-            "output_tokens": usage.get("completion_tokens", 0),
-        }
+        return _parse_chat_response(response, request)
 
 
 @dataclass
@@ -190,13 +202,7 @@ class LlamaCppProvider:
             follow_redirects=False,
             json={
                 "model": model,
-                "messages": [
-                    {"role": "system", "content": request.instructions},
-                    {
-                        "role": "user",
-                        "content": json.dumps(request.data, ensure_ascii=False),
-                    },
-                ],
+                "messages": _chat_messages(request),
                 "max_tokens": self.max_output_tokens,
                 "stream": False,
                 "response_format": {
@@ -205,16 +211,7 @@ class LlamaCppProvider:
                 },
             },
         )
-        response.raise_for_status()
-        payload = response.json()
-        choice = payload["choices"][0]
-        if choice.get("finish_reason") != "stop" or choice["message"].get("refusal"):
-            raise ValueError("Incomplete or refused model response")
-        usage = payload.get("usage") or {}
-        return request.schema.model_validate_json(choice["message"]["content"]), {
-            "input_tokens": usage.get("prompt_tokens", 0),
-            "output_tokens": usage.get("completion_tokens", 0),
-        }
+        return _parse_chat_response(response, request)
 
 
 def make_provider(client: httpx.Client, settings: "Settings") -> Provider:
@@ -229,12 +226,13 @@ def make_provider(client: httpx.Client, settings: "Settings") -> Provider:
             settings.ai_api_key,
             settings.max_output_tokens,
         )
-    if settings.ai_provider == "chat_completions":
+    if settings.ai_provider in {"chat_completions", "azure_openai"}:
         return ChatCompletionsProvider(
             client,
             settings.ai_base_url.rstrip("/"),
             settings.ai_api_key,
             settings.max_output_tokens,
+            azure_key=settings.ai_provider == "azure_openai",
         )
     if settings.ai_provider == "openai":
         return OpenAIProvider(

@@ -29,6 +29,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData
 
+from app.audio import AUDIO_BATCH_TIMEOUT
 from app.domain import Catalog, Extraction, Line, Order, check_order
 from app.excel import read_catalog, read_mapping
 from app.flow import detail as flow_detail
@@ -41,7 +42,14 @@ from app.outputs import ExcelOutput, JsonOutput, Output
 from app.providers import Provider, StructuredRequest
 from app.security import WindowLimit
 from app.settings import Settings
-from app.sources import Incoming, JsonSource, WhatsAppSource, identity, source_configs
+from app.sources import (
+    Incoming,
+    JsonSource,
+    WhatsAppSource,
+    audio_source_names,
+    identity,
+    source_configs,
+)
 from app.store import Store
 from app.worker import run_worker
 
@@ -108,6 +116,7 @@ def create_app(
         name: (JsonSource(name), os.environ[key])
         for name, key in source_configs(s.json_sources).items()
     }
+    audio_sources = audio_source_names(s.whatsapp_audio_sources)
     store = Store(s.data / "orders.sqlite3")
     stop = threading.Event()
     telemetry = Telemetry()
@@ -137,7 +146,9 @@ def create_app(
             if start_worker:
                 stop.set()
                 await run_in_threadpool(
-                    thread.join, max(80, 2 * s.ai_timeout_seconds + 10)
+                    thread.join,
+                    max(80, 2 * s.ai_timeout_seconds + 10)
+                    + (AUDIO_BATCH_TIMEOUT if audio_sources else 0),
                 )
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -146,6 +157,7 @@ def create_app(
     auth = HTTPBasic()
     failures = WindowLimit(s.auth_failures_per_minute)
     requests = WindowLimit(s.operator_requests_per_minute)
+    pending_auth: dict[str, int] = {}
 
     def operator(credentials: Annotated[HTTPBasicCredentials, Depends(auth)]) -> str:
         ok_user = hmac.compare_digest(
@@ -209,10 +221,19 @@ def create_app(
         peer = request.client.host if request.client else "unknown"
         key = f"{scope}:{peer}"
         wait = 0
+        reserved_auth = False
+        has_credentials = protected and bool(request.headers.get("authorization"))
         if protected:
-            wait = max(failures.remaining_wait(key), requests.remaining_wait(key))
+            wait = max(
+                failures.remaining_wait(key, pending=pending_auth.get(key, 0)),
+                requests.remaining_wait(key),
+            )
             if not wait:
                 requests.record(key)
+                if has_credentials and failures.limit:
+                    # Reserve before yielding to the authentication dependency.
+                    pending_auth[key] = pending_auth.get(key, 0) + 1
+                    reserved_auth = True
         try:
             if wait:
                 response = JSONResponse(
@@ -232,11 +253,15 @@ def create_app(
             response = JSONResponse(
                 {"detail": "Internal service error"}, status_code=500
             )
-        if protected and response.status_code == 401:
-            # An ordinary Basic challenge without credentials is not a failed guess.
-            if request.headers.get("authorization"):
-                failures.record(key)
-                telemetry.event("authentication_failed", channel=scope)
+        finally:
+            if reserved_auth:
+                pending_auth[key] -= 1
+                if not pending_auth[key]:
+                    del pending_auth[key]
+        if has_credentials and response.status_code == 401:
+            # No await between releasing the reservation and recording failure.
+            failures.record(key)
+            telemetry.event("authentication_failed", channel=scope)
         route = request.scope.get("route")
         path = getattr(route, "path", "unmatched")
         if (
@@ -375,11 +400,18 @@ def create_app(
         try:
             payload = json.loads(body)
             messages = [
-                message for source in whatsapp for message in source.messages(payload)
+                message
+                for source in whatsapp
+                for message in (
+                    source.events(payload)
+                    if source.name in audio_sources
+                    else source.messages(payload)
+                )
             ]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(400, "Invalid webhook payload") from None
-        accepted = await run_in_threadpool(store.ingest, messages)
+        ingest = store.ingest_whatsapp if audio_sources else store.ingest
+        accepted = await run_in_threadpool(ingest, messages)
         telemetry.event("ingest", received=len(messages), accepted=accepted)
         return {"status": "ok"}
 
@@ -450,12 +482,9 @@ def create_app(
     def reviews(
         actor: Annotated[str, Depends(operator)], next_review: bool = False
     ) -> Response:
-        rows = store.list_rows(
-            "SELECT * FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
-        )
+        rows = store.review_rows()
         for row in rows:
             row["issues"] = json.loads(row["issues"] or "[]")
-            row["gate"] = store.review_gate(row)
             row["source"], row["customer"] = identity(row["customer"])
         if next_review:
             candidate = next((r for r in rows if r["gate"]["state"] != "blocked"), None)
@@ -469,15 +498,13 @@ def create_app(
     ) -> HTMLResponse:
         if scope not in ("apply", "new"):
             raise HTTPException(400, "Alcance no válido")
-        rows = store.list_rows(
-            "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
-        )
-        if not rows:
+        review = store.review_detail(jid)
+        if review is None:
             raise HTTPException(404)
-        job = rows[0]
-        current, messages = store.context(job)
-        options = json.loads(job["review_options"]) if job["review_options"] else None
-        selected = json.loads(job["proposed"]) if job["proposed"] else None
+        job = review["job"]
+        current, messages = review["current"], review["messages"]
+        options = review["review_options"]
+        selected = review["proposed"]
         if options is not None:
             selected = options[scope]
         if selected is not None:
@@ -494,13 +521,13 @@ def create_app(
             "detail.html",
             f"Revisión #{jid}",
             jid=jid,
-            gate=store.review_gate(job),
+            gate=review["gate"],
             revision=job["review_revision"],
             context_job=job["context_job"],
             customer=identity(job["customer"])[1],
             source=identity(job["customer"])[0],
             messages=messages,
-            issues=json.loads(job["issues"] or "[]"),
+            issues=review["issues"],
             current=current,
             proposal=proposal,
             has_proposal=selected is not None,

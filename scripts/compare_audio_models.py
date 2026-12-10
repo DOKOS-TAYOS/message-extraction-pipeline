@@ -1,0 +1,186 @@
+"""Synthetic-only CPU model comparison; never used by the production worker."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import time
+import unicodedata
+from pathlib import Path
+
+import psutil
+
+from app.audio_worker import decode_ogg, load_transcriber
+from scripts.evaluate_audio_corpus import distance as edit_distance
+from scripts.setup_audio import MODELS
+
+THREADS = min(4, os.cpu_count() or 2)
+PARAKEET, PARAKEET_REV = MODELS["parakeet-v3"][2:4]
+BASE_REPO, BASE_REV = MODELS["whisper-base"][2:4]
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = (
+    ("order", "Dos cajas de leche", ("dos", "cajas", "leche")),
+    (
+        "correction",
+        "No son cinco kilos de patatas, son tres",
+        ("no", "cinco", "kilos", "patatas", "tres"),
+    ),
+    (
+        "hours",
+        "Registra cuarenta y cinco minutos de reunión y una hora de desarrollo",
+        ("cuarenta", "cinco", "minutos", "reunion", "una", "hora", "desarrollo"),
+    ),
+)
+
+
+def download(root: Path) -> None:
+    from huggingface_hub import snapshot_download
+
+    for repo, revision, folder, patterns in (
+        (
+            BASE_REPO,
+            BASE_REV,
+            "whisper-base",
+            ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"],
+        ),
+        (
+            PARAKEET,
+            PARAKEET_REV,
+            "parakeet",
+            MODELS["parakeet-v3"][4],
+        ),
+    ):
+        snapshot_download(
+            repo_id=repo,
+            revision=revision,
+            local_dir=root / folder,
+            allow_patterns=patterns,
+            token=False,
+            endpoint="https://huggingface.co",
+        )
+
+
+def words(text: str) -> list[str]:
+    text = unicodedata.normalize("NFKD", text.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    for number, spoken in (
+        ("45", "cuarenta y cinco"),
+        ("2", "dos"),
+        ("3", "tres"),
+        ("5", "cinco"),
+        ("1", "una"),
+    ):
+        text = re.sub(r"\b" + number + r"\b", spoken, text)
+    return re.findall(r"\w+", text)
+
+
+def generate(directory: Path) -> None:
+    """Additional test sentences, generated offline on Linux CI."""
+    directory.mkdir(exist_ok=False)
+    for name, reference, _ in FIXTURES[1:]:
+        wav = directory / (name + ".wav")
+        ogg = directory / (name + ".ogg")
+        subprocess.run(
+            ["espeak-ng", "-v", "es", "-s", "145", "-w", str(wav), reference],
+            check=True,
+        )
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-i",
+                str(wav),
+                "-ac",
+                "1",
+                "-ar",
+                "48000",
+                "-c:a",
+                "libopus",
+                "-b:a",
+                "24k",
+                str(ogg),
+            ],
+            check=True,
+        )
+        wav.unlink()
+
+
+def load_backend(backend: str, root: Path):
+    engine = "parakeet" if backend == "parakeet" else "whisper"
+    return load_transcriber(root / backend, engine, "es")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--models", required=True, type=Path)
+    parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--backend", choices=["whisper-base", "model", "parakeet"])
+    parser.add_argument("--generate", type=Path)
+    parser.add_argument("--fixtures", type=Path)
+    args = parser.parse_args()
+    root = args.models.resolve(strict=True)
+    if args.prepare:
+        download(root)
+        return
+    if args.generate:
+        generate(args.generate)
+        return
+    if not args.backend:
+        parser.error("Choose --backend, --prepare or --generate.")
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    process = psutil.Process()
+    started = time.monotonic()
+    recognize = load_backend(args.backend, root)
+    print(
+        json.dumps(
+            {
+                "backend": args.backend,
+                "load_seconds": round(time.monotonic() - started, 3),
+                "rss_after_load_mib": round(process.memory_info().rss / 2**20, 1),
+                "threads": THREADS,
+            }
+        ),
+        flush=True,
+    )
+    for name, reference, critical in FIXTURES:
+        if name == "order":
+            file = ROOT / "tests" / "fixtures" / "synthetic-voice.ogg"
+        elif args.fixtures:
+            file = args.fixtures / (name + ".ogg")
+        else:
+            continue
+        waveform = decode_ogg(file.read_bytes())
+        if len(waveform) > 20 * 16000:
+            raise ValueError("Benchmark fixtures must be short")
+        started = time.monotonic()
+        text = recognize(waveform).strip()
+        elapsed = time.monotonic() - started
+        tokens = words(text)
+        ref = words(reference)
+        print(
+            json.dumps(
+                {
+                    "backend": args.backend,
+                    "fixture": name,
+                    "transcript": text,
+                    "reference": reference,
+                    "wer": round(edit_distance(ref, tokens) / len(ref), 4),
+                    "missing_critical_words": [w for w in critical if w not in tokens],
+                    "inference_seconds": round(elapsed, 3),
+                    "rtf": round(elapsed / (len(waveform) / 16000), 3),
+                    "rss_after_inference_mib": round(
+                        process.memory_info().rss / 2**20, 1
+                    ),
+                },
+                ensure_ascii=True,
+            ),
+            flush=True,
+        )
+
+
+if __name__ == "__main__":
+    main()

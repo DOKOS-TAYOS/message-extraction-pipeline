@@ -11,6 +11,8 @@ on:
       - 'requirements*.txt'
       - 'constraints.txt'
       - 'tests/windows_install_fixture.py'
+      - 'tests/windows_audio_probe.py'
+      - 'tests/fixtures/synthetic-voice.ogg'
 permissions:
   contents: read
 
@@ -21,7 +23,7 @@ concurrency:
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 14
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

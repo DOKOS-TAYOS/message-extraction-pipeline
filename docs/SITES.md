@@ -101,7 +101,12 @@ include `"scope":"apply"` or `"scope":"new"` matching the chosen action.
 An old client that omits scope receives 409 rather than accidentally applying
 the wrong draft. This requirement does not affect ordinary reviews.
 Always show validation issues and the previous order; never auto-approve
-an ambiguous draft.
+an ambiguous draft. For an audio message with sequential contrast, its
+`messages[]` entry additionally includes `contrast` with
+`alternate_text`, `status`, `primary_engine` and `secondary_engine`.
+Ordinary text entries retain their original shape. Show the alternate
+separately for authorized review only, not as the primary text or as a
+verified correction. No media ID or runtime path is exposed.
 
 For ignore/cancel, submit {"action":"ignore","revision":0} or
 {"action":"cancel","revision":0}, replacing 0 by the fetched review_revision.

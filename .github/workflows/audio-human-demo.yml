@@ -1,0 +1,159 @@
+name: Human voice CPU evaluation
+on:
+  pull_request:
+    paths:
+      - 'app/audio_environment.py'
+      - 'scripts/audio_smoke_common.py'
+      - 'app/audio_worker.py'
+      - 'app/audio.py'
+      - 'app/audio_agreement.py'
+      - 'scripts/audio_contrast_smoke.py'
+      - 'scripts/setup_audio.py'
+      - 'scripts/evaluate_audio_corpus.py'
+      - 'scripts/audio_segmentation_comparison.py'
+      - 'scripts/audio_model_agreement.py'
+      - 'tests/test_audio_model_agreement.py'
+      - 'scripts/prepare_audio_enhancement.py'
+      - '.github/workflows/audio-human-demo.yml'
+  workflow_dispatch:
+    inputs:
+      run_enhancement:
+        description: Repeat optional experimental broadband enhancement
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: human-voice-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare-consented-voice:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [baseline, parakeet-v3, whisper-medium]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Fetch the five consented public fixtures at their pinned revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir consented-voice
+          base=https://raw.githubusercontent.com/DOKOS-TAYOS/message-extraction-pipeline/59de78bdbb5bed37f41d85a1a24e8102fffc355b/evaluation/voice-demo
+          for file in A02.ogg A03.ogg A04.ogg A05.ogg A07.ogg manifest.json; do
+            curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/$file" -o "consented-voice/$file"
+          done
+          sha256sum --check <<'HASHES'
+          9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5  consented-voice/A02.ogg
+          29eda3ac260d95ecd1cb69ff0fe44cefc3cec7473bd820812c4284077d6005e6  consented-voice/A03.ogg
+          c707bf06775beac76c66da57ca439f5b0a9815791a25bc5fecaeb9c9dcde9580  consented-voice/A04.ogg
+          f381d24afba7dcbd9f52c4da8e0df6cef475910fb9e46d76717163d9b3f6b732  consented-voice/A05.ogg
+          2243af14c1efd8e004460227df54a0f0e5ae5035a848bac0eab1e42cd625d31a  consented-voice/A07.ogg
+          HASHES
+      - name: Install three shortlisted pinned models in the optional environment
+        if: matrix.profile == 'baseline'
+        run: |
+          python -m scripts.setup_audio --model parakeet-v3 --model whisper-base --model whisper-es-small --directory human-runtime
+      - name: Run actual CPU inference on orders, correction and time logs
+        if: matrix.profile == 'baseline'
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          python -m scripts.evaluate_audio_corpus --manifest consented-voice/manifest.json --runtime human-runtime --profile raw --out human-results
+          cat human-results/detail.csv
+          cat human-results/summary.json
+      - name: Compare Parakeet and Base without additional inference
+        if: matrix.profile == 'baseline'
+        run: |
+          python -m scripts.audio_model_agreement --detail human-results/detail.csv --out human-results/agreement.json
+          cat human-results/agreement.json
+      - name: Exercise actual opt-in sequential local contrast
+        if: matrix.profile == 'baseline'
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: -r requirements.txt -c constraints.txt
+          python -m pip check
+          python -m scripts.audio_contrast_smoke --runtime human-runtime --manifest consented-voice/manifest.json
+      - name: Compare pause-preserving Whisper decoding on the long work log
+        if: matrix.profile == 'baseline'
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          human-runtime/venv/bin/python -m scripts.audio_segmentation_comparison --manifest consented-voice/manifest.json --runtime human-runtime --id A07
+      - name: Prepare the external evaluation-only enhancement tool
+        if: matrix.profile == 'baseline' && github.event_name == 'workflow_dispatch' && inputs.run_enhancement
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          # The digest below was observed in the earlier public experiment,
+          # not signed or independently published by upstream. This pins the
+          # tested bytes; it does not certify their provenance for deployment.
+          curl --fail --silent --show-error --location --max-time 120 --proto '=https' https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl -o deep-filter
+          test "$(wc -c < deep-filter)" -eq 36417296
+          echo '70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da  deep-filter' | sha256sum --check
+          chmod 700 deep-filter
+          ./deep-filter --help
+      - name: Compare broadband enhancement on the consented public subset
+        if: matrix.profile == 'baseline' && github.event_name == 'workflow_dispatch' && inputs.run_enhancement
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          OPENBLAS_NUM_THREADS: '1'
+          PYTHONUTF8: '1'
+        run: |
+          human-runtime/venv/bin/python -m scripts.prepare_audio_enhancement --manifest consented-voice/manifest.json --out enhanced-voice --deep-filter ./deep-filter
+          cat enhanced-voice/acoustics.json
+          python -m scripts.evaluate_audio_corpus --manifest enhanced-voice/manifest.json --runtime human-runtime --model whisper-base --model whisper-es-small --model parakeet-v3 --profile raw --condition white_10dB --condition white_10dB_fft --condition white_10dB_deepfilter --condition white_0dB --condition white_0dB_fft --condition white_0dB_deepfilter --out enhancement-results
+          cat enhancement-results/detail.csv
+          cat enhancement-results/summary.json
+          python -m scripts.audio_model_agreement --detail enhancement-results/detail.csv --out enhancement-results/agreement.json
+          cat enhancement-results/agreement.json
+
+      - name: Provision one production pair within the aggregate model budget
+        if: matrix.profile != 'baseline'
+        env:
+          PARTNER: ${{ matrix.profile }}
+        run: |
+          python -m scripts.setup_audio --model cohere-nano --model "$PARTNER" --max-model-bytes 2500000000 --directory pair-runtime
+      - name: Evaluate the final native worker and replay both contrast orders
+        if: matrix.profile != 'baseline'
+        env:
+          PARTNER: ${{ matrix.profile }}
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          python -m scripts.evaluate_audio_corpus --manifest consented-voice/manifest.json --runtime pair-runtime --profile raw --out pair-results
+          cat pair-results/summary.json
+          python -m scripts.audio_model_agreement --detail pair-results/detail.csv --primary cohere-nano --alternate "$PARTNER" --out pair-results/cohere-first.json
+          python -m scripts.audio_model_agreement --detail pair-results/detail.csv --primary "$PARTNER" --alternate cohere-nano --out pair-results/partner-first.json
+          # Never publish new transcript excerpts or per-record references in CI.

@@ -1,0 +1,84 @@
+name: Optional CPU audio smoke
+on:
+  pull_request:
+    paths:
+      - 'app/audio_environment.py'
+      - 'scripts/audio_smoke_common.py'
+      - 'app/audio.py'
+      - 'app/audio_worker.py'
+      - 'app/settings.py'
+      - 'scripts/setup_audio.py'
+      - 'scripts/audio_smoke.py'
+      - 'scripts/audio_decoder_checks.py'
+      - 'scripts/audio_parakeet_checks.py'
+      - 'scripts/audio_preprocess_checks.py'
+      - 'tests/fixtures/synthetic-voice.ogg'
+      - '.github/workflows/audio-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: optional-audio-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cpu-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.12'
+          - os: windows-latest
+            python: '3.14'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Provision isolated runtime
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m scripts.setup_audio --engine parakeet --directory audio-smoke-runtime
+      - name: Provision and test model-free decoder
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m scripts.setup_audio --decoder-only --directory audio-decoder-runtime
+          $decoder = if ($IsWindows) { './audio-decoder-runtime/venv/Scripts/python.exe' } else { './audio-decoder-runtime/venv/bin/python' }
+          & $decoder -m scripts.audio_decoder_checks
+      - name: Validate Parakeet segmentation and silence rejection
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './audio-smoke-runtime/venv/Scripts/python.exe' } else { './audio-smoke-runtime/venv/bin/python' }
+          & $python -m scripts.audio_parakeet_checks --model audio-smoke-runtime/model
+      - name: Transcribe synthetic voice with production settings
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m scripts.audio_smoke --runtime audio-smoke-runtime --engine parakeet
+      - name: Compare preprocessing profiles on clean and noisy Spanish speech
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './audio-smoke-runtime/venv/Scripts/python.exe' } else { './audio-smoke-runtime/venv/bin/python' }
+          & $python -m scripts.audio_preprocess_checks --model audio-smoke-runtime/model
+      - name: Audit isolated audio Python dependencies
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './audio-smoke-runtime/venv/Scripts/python.exe' } else { './audio-smoke-runtime/venv/bin/python' }
+          $resolved = Join-Path $env:RUNNER_TEMP 'audio-resolved.txt'
+          & $python -m pip freeze | Set-Content -Encoding utf8 $resolved
+          python -m venv audio-audit-runtime
+          $audit = if ($IsWindows) { './audio-audit-runtime/Scripts/python.exe' } else { './audio-audit-runtime/bin/python' }
+          & $audit -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
+          & $audit -m pip_audit --no-deps --disable-pip --strict -r $resolved
+          $decoder = if ($IsWindows) { './audio-decoder-runtime/venv/Scripts/python.exe' } else { './audio-decoder-runtime/venv/bin/python' }
+          & $decoder -m pip freeze | Set-Content -Encoding utf8 $resolved
+          & $audit -m pip_audit --no-deps --disable-pip --strict -r $resolved

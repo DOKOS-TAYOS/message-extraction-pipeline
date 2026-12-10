@@ -137,3 +137,25 @@ external JSON adapters for other systems. Package reviewed changes to typed
 tasks or validators as a new runtime build.
 
 Existing order databases and Excel mappings continue to work without schema migration. Back up before upgrading. A newly namespaced source must not replace the legacy phone configuration without an explicit migration of identities. Keep `AUTO_ACCEPT=0` until validating the new provider, sources and task with approved examples. Existing tests plus `tests/test_extensions.py` verify the privacy boundary, alternate schema/provider, multiple simultaneous sources, duplicate isolation, and output rendering with mock services. These extension tests use mocks. The separate Windows installer workflow tests real llama-server on loopback; a synthetic live WhatsApp/OpenAI trial was previously reported by the maintainer. See [verification](VERIFICATION.md) for the distinction between these checks and production acceptance.
+
+## Speech provider boundary
+
+Speech recognition is separate from the structured extraction interface.
+`app/audio.py` retrieves authenticated Meta media, calls the isolated
+`app/audio_worker.py` decoder and either recognizes locally or, with
+explicit cloud opt-in, invokes the Gemini REST adapter. Its successful
+transcript and usage counters enter the ordinary worker; the audio itself
+is never part of a structured order request. Remote adapters must preserve
+the same input/response/deadline limits, separate credentials, fixed
+approved destinations, budget reservation, and mandatory review. Do not
+reuse text-provider credentials or imply that raw audio is pseudonymized.
+See [audio setup](AUDIO.md).
+
+The optional contrast layer (`app/audio_agreement.py`, `app/audio.py`)
+uses sequential primary/secondary recognition and an additive
+`audio_contrasts` table. It retains the original primary for extraction
+and the alternate for review only. The Microsoft Speech adapter implements
+the same opt-in, deadline and usage reservation boundary. Azure OpenAI
+reuses the existing strict-schema Chat Completions adapter with explicitly
+validated Azure endpoints and API-key authentication; no Graph scopes
+or new runtime dependency are introduced.

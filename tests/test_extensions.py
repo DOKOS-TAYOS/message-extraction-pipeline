@@ -80,10 +80,18 @@ def test_reversible_patterns(kind, value):
 
 def test_placeholder_injection_and_overlapping_ids():
     fake = "[PII_DNI_" + "a" * 32 + "]"
+    iban = "ES12 1234 5678 9012 3456 7890"
     masking = Masking()
-    text = f"ES12 1234 5678 9012 3456 7890, {fake}"
+    text = f"{iban}, {fake}"
     protected = masking.mask(text)
-    assert fake not in protected and "1234" not in protected
+    # UUID hex may coincidentally contain a short digit substring. Verify
+    # complete coverage of the original spans, not random token contents.
+    iban_token, literal_token = masking.values
+    assert iban_token.startswith("[PII_IBAN_")
+    assert literal_token.startswith("[PII_LITERAL_")
+    assert masking.values == {iban_token: iban, literal_token: fake}
+    assert protected == f"{iban_token}, {literal_token}"
+    assert fake not in protected and iban not in protected
     assert masking.restore(protected) == text
     with pytest.raises(ValueError):
         masking.restore(fake)
@@ -482,3 +490,65 @@ def test_source_configuration_rejects_duplicate_names():
 
     with pytest.raises(ValueError, match="Duplicate source name"):
         source_configs('{"sales":"FIRST","sales":"SECOND"}')
+
+
+def test_azure_openai_uses_same_privacy_boundary() -> None:
+    settings = Settings(
+        ai_provider="azure_openai",
+        ai_base_url="https://synthetic.openai.azure.com/openai/v1/",
+        ai_api_key="synthetic-azure-key",
+    )
+    settings.validate_provider()
+    for invalid in (
+        "https://synthetic.openai.azure.com.evil.invalid/openai/v1",
+        "https://synthetic.openai.azure.com@evil.invalid/openai/v1",
+        "https://synthetic.openai.azure.com/openai/v1?secret=yes",
+        "http://synthetic.openai.azure.com/openai/v1",
+    ):
+        with pytest.raises(ValueError):
+            replace(settings, ai_base_url=invalid).validate_provider()
+    replace(
+        settings,
+        ai_base_url="https://synthetic.services.ai.azure.com/openai/v1",
+    ).validate_provider()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == (
+            "https://synthetic.openai.azure.com/openai/v1/chat/completions"
+        )
+        assert request.headers["api-key"] == settings.ai_api_key
+        assert "Authorization" not in request.headers
+        assert b"compras@example.com" not in request.content
+        payload = json.loads(request.content)
+        assert payload["model"] == "tenant-deployment"
+        assert payload["response_format"]["json_schema"]["strict"] is True
+        data = json.loads(payload["messages"][1]["content"])
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps({"email": data["message"]})},
+                    }
+                ],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 3},
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result, usage = run_pipeline(
+            make_provider(client, settings),
+            "tenant-deployment",
+            StructuredRequest(
+                "Extract contact email.",
+                {"message": "compras@example.com"},
+                Contact,
+                "contact",
+            ),
+            lambda response, masking: masking.restore_identifier(
+                response.email, "EMAIL"
+            ),
+        )
+    assert result == "compras@example.com"
+    assert usage == {"input_tokens": 5, "output_tokens": 3}

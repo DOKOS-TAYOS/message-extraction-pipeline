@@ -10,6 +10,7 @@ from typing import Iterator
 
 from app.domain import Order
 from app.security import private_file
+from app.sources import AUDIO_PENDING_TEXT, AudioMessage
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -17,6 +18,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     customer TEXT NOT NULL,
     state TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
+    audio_deferrals INTEGER NOT NULL DEFAULT 0,
+    retry_baseline INTEGER NOT NULL DEFAULT 0,
+    audio_claim_attempt INTEGER NOT NULL DEFAULT 0,
     next_attempt REAL NOT NULL DEFAULT 0,
     base_order INTEGER,
     base_version INTEGER,
@@ -37,6 +41,18 @@ CREATE TABLE IF NOT EXISTS messages (
     ts INTEGER NOT NULL,
     received REAL NOT NULL,
     job_id INTEGER REFERENCES jobs(id)
+);
+CREATE TABLE IF NOT EXISTS audio_messages (
+    message_id TEXT PRIMARY KEY REFERENCES messages(id),
+    media_id TEXT,
+    phone_id TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audio_contrasts (
+    message_id TEXT PRIMARY KEY REFERENCES audio_messages(message_id),
+    alternate_text TEXT,
+    status TEXT NOT NULL,
+    primary_engine TEXT NOT NULL,
+    secondary_engine TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS orders (
     id INTEGER PRIMARY KEY,
@@ -104,9 +120,31 @@ class Store:
                 ("context_job", "INTEGER"),
                 ("review_revision", "INTEGER NOT NULL DEFAULT 0"),
                 ("review_options", "TEXT"),
+                ("audio_deferrals", "INTEGER NOT NULL DEFAULT 0"),
+                ("retry_baseline", "INTEGER NOT NULL DEFAULT 0"),
+                ("audio_claim_attempt", "INTEGER NOT NULL DEFAULT 0"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
+            # Older workers do not update audio_claim_attempt. Fail closed on
+            # downgrade before they can send a placeholder to extraction.
+            db.execute("""
+                CREATE TRIGGER IF NOT EXISTS audio_aware_claim
+                BEFORE UPDATE OF state ON jobs
+                WHEN NEW.state='processing' AND NEW.audio_claim_attempt<>NEW.attempts
+                AND EXISTS (SELECT 1 FROM audio_messages a JOIN messages m
+                    ON a.message_id=m.id WHERE m.job_id=NEW.id)
+                BEGIN SELECT RAISE(ABORT,'Audio-aware worker required'); END
+                """)
+            db.execute("""
+                CREATE TRIGGER IF NOT EXISTS audio_resolve_requires_cleared_media
+                BEFORE UPDATE OF state ON jobs
+                WHEN NEW.state IN ('applied','ignored')
+                AND EXISTS (SELECT 1 FROM audio_messages a JOIN messages m
+                    ON a.message_id=m.id WHERE m.job_id=NEW.id
+                    AND a.media_id IS NOT NULL)
+                BEGIN SELECT RAISE(ABORT,'Resolve pending audio with audio-aware worker'); END
+                """)
             db.commit()
         finally:
             db.close()
@@ -133,6 +171,101 @@ class Store:
                 ((*message, time.time()) for message in messages),
             )
             return cursor.rowcount
+
+    def ingest_whatsapp(
+        self, events: list[tuple[str, str, str, int] | AudioMessage]
+    ) -> int:
+        """Commit mixed events and media references together before acknowledgement."""
+        accepted = 0
+        with self.tx(True) as db:
+            for event in events:
+                if isinstance(event, AudioMessage):
+                    message = (
+                        event.id,
+                        event.customer,
+                        AUDIO_PENDING_TEXT,
+                        event.timestamp,
+                    )
+                else:
+                    message = event
+                cursor = db.execute(
+                    "INSERT OR IGNORE INTO messages(id, customer, text, ts, received) "
+                    "VALUES(?,?,?,?,?)",
+                    (*message, time.time()),
+                )
+                accepted += cursor.rowcount
+                if cursor.rowcount and isinstance(event, AudioMessage):
+                    db.execute(
+                        "INSERT INTO audio_messages(message_id,media_id,phone_id) "
+                        "VALUES(?,?,?)",
+                        (event.id, event.media_id, event.phone_id),
+                    )
+        return accepted
+
+    def audio_for_job(self, jid: int) -> list[dict]:
+        with self.tx() as db:
+            rows = db.execute(
+                """SELECT a.* FROM audio_messages a JOIN messages m
+                ON a.message_id=m.id WHERE m.job_id=?
+                ORDER BY m.ts,m.received,m.id""",
+                (jid,),
+            )
+            return [dict(row) for row in rows]
+
+    def complete_audio(
+        self,
+        job: dict,
+        message_id: str,
+        media_id: str,
+        text: str,
+        *,
+        contrast: tuple[str | None, str, str, str] | None = None,
+    ) -> None:
+        if not text.strip() or len(text) > 100_000:
+            raise ValueError("Invalid transcription")
+        text.encode("utf-8")
+        with self.tx(True) as db:
+            cursor = db.execute(
+                """UPDATE audio_messages SET media_id=NULL
+                WHERE message_id=? AND media_id=? AND message_id IN
+                (SELECT m.id FROM messages m JOIN jobs j ON m.job_id=j.id
+                WHERE j.id=? AND j.state='processing' AND j.attempts=?)""",
+                (message_id, media_id, job["id"], job["attempts"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Audio job changed before transcription commit")
+            db.execute("UPDATE messages SET text=? WHERE id=?", (text, message_id))
+            if contrast is not None:
+                alternate, status, primary_engine, secondary_engine = contrast
+                if alternate is not None:
+                    if not alternate.strip() or len(alternate) > 100_000:
+                        raise ValueError("Invalid alternate transcription")
+                    alternate.encode("utf-8")
+                if status not in {
+                    "skipped",
+                    "unavailable",
+                    "lexical_agreement",
+                    "disagreement",
+                    "critical_disagreement",
+                }:
+                    raise ValueError("Invalid contrast status")
+                db.execute(
+                    "INSERT INTO audio_contrasts VALUES(?,?,?,?,?)",
+                    (message_id, alternate, status, primary_engine, secondary_engine),
+                )
+
+    @staticmethod
+    def _audio_contrasts(db: sqlite3.Connection, jid: int) -> list[dict]:
+        rows = db.execute(
+            """SELECT a.* FROM audio_contrasts a JOIN messages m
+            ON a.message_id=m.id WHERE m.job_id=? ORDER BY m.ts,m.received,m.id""",
+            (jid,),
+        )
+        return [dict(row) for row in rows]
+
+    def audio_contrasts(self, jid: int) -> list[dict]:
+        with self.tx() as db:
+            return self._audio_contrasts(db, jid)
 
     def recover(self) -> None:
         with self.tx(True) as db:
@@ -250,27 +383,30 @@ class Store:
                     ((jid, mid) for mid in ids),
                 )
             db.execute(
-                "UPDATE jobs SET state='processing', attempts=attempts+1 WHERE id=?",
+                "UPDATE jobs SET state='processing', attempts=attempts+1, "
+                "audio_claim_attempt=attempts+1 WHERE id=?",
                 (jid,),
             )
             return dict(db.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())
 
+    @staticmethod
+    def _context(db: sqlite3.Connection, job: dict) -> tuple[Order | None, list[dict]]:
+        snapshot = job.get("base_snapshot")
+        if snapshot is None:
+            record = db.execute(
+                "SELECT snapshot FROM orders WHERE id=?", (job["base_order"],)
+            ).fetchone()
+            snapshot = record["snapshot"] if record else "null"
+        rows = db.execute(
+            "SELECT id, text, ts FROM messages WHERE job_id=? ORDER BY ts, received, id",
+            (job["id"],),
+        ).fetchall()
+        current = Order.model_validate_json(snapshot) if snapshot != "null" else None
+        return current, [dict(row) for row in rows]
+
     def context(self, job: dict) -> tuple[Order | None, list[dict]]:
         with self.tx() as db:
-            snapshot = job.get("base_snapshot")
-            if snapshot is None:
-                record = db.execute(
-                    "SELECT snapshot FROM orders WHERE id=?", (job["base_order"],)
-                ).fetchone()
-                snapshot = record["snapshot"] if record else "null"
-            rows = db.execute(
-                "SELECT id, text, ts FROM messages WHERE job_id=? ORDER BY ts, received, id",
-                (job["id"],),
-            ).fetchall()
-            current = (
-                Order.model_validate_json(snapshot) if snapshot != "null" else None
-            )
-            return current, [dict(row) for row in rows]
+            return self._context(db, job)
 
     @classmethod
     def _review_gate(cls, db: sqlite3.Connection, job: dict) -> dict:
@@ -302,6 +438,46 @@ class Store:
         with self.tx() as db:
             return self._review_gate(db, job)
 
+    def review_rows(self) -> list[dict]:
+        """Return the pending review list and gates from one read snapshot."""
+        with self.tx() as db:
+            rows = [
+                dict(row)
+                for row in db.execute(
+                    "SELECT * FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
+                )
+            ]
+            for row in rows:
+                row["gate"] = self._review_gate(db, row)
+            return rows
+
+    def review_detail(self, jid: int) -> dict | None:
+        """Shared consistent review data; callers select their public fields."""
+        with self.tx() as db:
+            row = db.execute(
+                "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
+            ).fetchone()
+            if row is None:
+                return None
+            job = dict(row)
+            current, messages = self._context(db, job)
+            contrasts = {
+                item["message_id"]: item for item in self._audio_contrasts(db, jid)
+            }
+            for message in messages:
+                message["contrast"] = contrasts.get(message["id"])
+            return {
+                "job": job,
+                "current": current,
+                "messages": messages,
+                "gate": self._review_gate(db, job),
+                "issues": json.loads(job["issues"] or "[]"),
+                "proposed": json.loads(job["proposed"]) if job["proposed"] else None,
+                "review_options": (
+                    json.loads(job["review_options"]) if job["review_options"] else None
+                ),
+            }
+
     def reprocess(self, jid: int, revision: int | None, actor: str) -> None:
         with self.tx(True) as db:
             row = db.execute(
@@ -316,6 +492,7 @@ class Store:
             db.execute(
                 """UPDATE jobs SET state='queued',next_attempt=0,base_snapshot=NULL,
                 context_job=NULL,proposed=NULL,review_options=NULL,issues=NULL,result=NULL,
+                retry_baseline=attempts-audio_deferrals,
                 review_revision=review_revision+1 WHERE id=?""",
                 (jid,),
             )
@@ -400,6 +577,12 @@ class Store:
                 (cutoff,),
             )
             db.execute(
+                """UPDATE audio_contrasts SET alternate_text=NULL WHERE message_id IN
+                (SELECT m.id FROM messages m JOIN jobs j ON m.job_id=j.id
+                WHERE j.state IN ('applied','ignored') AND j.finished < ?)""",
+                (cutoff,),
+            )
+            db.execute(
                 """UPDATE jobs SET result=NULL,issues=NULL
                 WHERE state IN ('applied','ignored') AND finished < ?""",
                 (cutoff,),
@@ -407,21 +590,50 @@ class Store:
             return result.rowcount
 
     def usage(self, jid: int, model: str, usage: dict) -> None:
+        counts = tuple(usage.get(key, 0) for key in ("input_tokens", "output_tokens"))
+        if any(type(n) is not int or not 0 <= n <= 2**31 - 1 for n in counts):
+            raise ValueError("Invalid inference usage counters")
         with self.tx(True) as db:
             db.execute(
                 "INSERT INTO usage(job_id, model, input_tokens, output_tokens, ts) VALUES(?,?,?,?,?)",
                 (
                     jid,
                     model,
-                    int(usage.get("input_tokens", 0)),
-                    int(usage.get("output_tokens", 0)),
+                    counts[0],
+                    counts[1],
                     time.time(),
                 ),
             )
 
+    def defer_audio(self, job: dict, pending_before: int) -> bool:
+        """Yield only after durable progress, retaining a monotonic attempt ID."""
+        with self.tx(True) as db:
+            remaining = db.execute(
+                """SELECT COUNT(*) FROM audio_messages a JOIN messages m
+                ON a.message_id=m.id WHERE m.job_id=? AND a.media_id IS NOT NULL""",
+                (job["id"],),
+            ).fetchone()[0]
+            if not 0 < remaining < pending_before:
+                return False
+            cursor = db.execute(
+                """UPDATE jobs SET state='queued',next_attempt=0,
+                audio_deferrals=audio_deferrals+1
+                WHERE id=? AND state='processing' AND attempts=?""",
+                (job["id"], job["attempts"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Audio job changed before continuation")
+            return True
+
     def fail(self, job: dict, reason: str, max_attempts: int) -> None:
-        state = "review" if job["attempts"] >= max_attempts else "queued"
-        delay = min(300, 2 ** min(job["attempts"], 10) * 5)
+        # A time slice that durably completed audio is not a failed attempt.
+        attempts = (
+            job["attempts"]
+            - job.get("audio_deferrals", 0)
+            - job.get("retry_baseline", 0)
+        )
+        state = "review" if attempts >= max_attempts else "queued"
+        delay = min(300, 2 ** min(attempts, 10) * 5)
         with self.tx(True) as db:
             db.execute(
                 "UPDATE jobs SET state=?, next_attempt=?, issues=? WHERE id=? AND state='processing' AND attempts=?",
@@ -470,6 +682,11 @@ class Store:
             ).lastrowid
         else:
             raise ValueError("No order to cancel.")
+        db.execute(
+            "UPDATE audio_messages SET media_id=NULL WHERE message_id IN "
+            "(SELECT id FROM messages WHERE job_id=?)",
+            (job["id"],),
+        )
         self._audit(db, job["id"], oid, "apply", actor, snapshot)
         db.execute(
             "UPDATE jobs SET state='applied', proposed=?, review_options=NULL, finished=? WHERE id=?",
@@ -479,6 +696,11 @@ class Store:
     def _ignore(
         self, db: sqlite3.Connection, jid: int, actor: str, detail: str
     ) -> None:
+        db.execute(
+            "UPDATE audio_messages SET media_id=NULL WHERE message_id IN "
+            "(SELECT id FROM messages WHERE job_id=?)",
+            (jid,),
+        )
         db.execute(
             "UPDATE jobs SET state='ignored', review_options=NULL, finished=? WHERE id=?",
             (time.time(), jid),
@@ -524,6 +746,11 @@ class Store:
                 and review_options is None
                 and not job.get("review_revision")
                 and job.get("context_job") is None
+                and not db.execute(
+                    "SELECT 1 FROM audio_messages a JOIN messages m "
+                    "ON a.message_id=m.id WHERE m.job_id=? LIMIT 1",
+                    (job["id"],),
+                ).fetchone()
                 and self._review_gate(db, job)["state"] == "ready"
             )
             if auto and not issues and non_order:

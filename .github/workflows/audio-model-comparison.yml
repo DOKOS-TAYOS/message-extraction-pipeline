@@ -1,0 +1,90 @@
+name: CPU audio model comparison
+on:
+  pull_request:
+    paths:
+      - 'app/audio_environment.py'
+      - 'app/audio_worker.py'
+      - 'scripts/compare_audio_models.py'
+      - 'scripts/evaluate_audio_corpus.py'
+      - 'scripts/audio_research_inputs.py'
+      - 'tests/test_audio_research_inputs.py'
+      - 'scripts/setup_audio.py'
+      - '.github/workflows/audio-model-comparison.yml'
+  workflow_dispatch:
+    inputs:
+      generate_extra_speech:
+        description: Generate additional Spanish synthetic correction and time-log recordings (Linux)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: audio-model-comparison-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.12'
+          - os: windows-latest
+            python: '3.14'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install synthetic speech tools (Linux only)
+        if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch' && inputs.generate_extra_speech
+        run: |
+          if command -v espeak-ng && command -v ffmpeg; then
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update -qq &&
+               sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends espeak-ng ffmpeg; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep "$((attempt * 5))"
+          done
+          command -v espeak-ng
+          command -v ffmpeg
+      - name: Provision isolated comparison runtime
+        env:
+          GENERATE_EXTRA: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_extra_speech }}
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m scripts.setup_audio --engine whisper --directory audio-comparison-runtime
+          $python = if ($IsWindows) { './audio-comparison-runtime/venv/Scripts/python.exe' } else { './audio-comparison-runtime/venv/bin/python' }
+          & $python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple sherpa-onnx==2.0.3 psutil==7.2.2
+          & $python -m pip check
+          & $python -m unittest discover -s tests -p test_audio_research_inputs.py -v
+          & $python -m scripts.compare_audio_models --models audio-comparison-runtime --prepare
+          if (-not $IsWindows -and $env:GENERATE_EXTRA -eq 'true') {
+            & $python -m scripts.compare_audio_models --models audio-comparison-runtime --generate synthetic-comparison
+          }
+      - name: Compare offline models with four CPU threads
+        shell: pwsh
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './audio-comparison-runtime/venv/Scripts/python.exe' } else { './audio-comparison-runtime/venv/bin/python' }
+          $fixtures = if (Test-Path -LiteralPath 'synthetic-comparison' -PathType Container) { @('--fixtures', 'synthetic-comparison') } else { @() }
+          foreach ($backend in @('whisper-base', 'model', 'parakeet')) {
+            & $python -m scripts.compare_audio_models --models audio-comparison-runtime --backend $backend @fixtures
+          }

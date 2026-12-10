@@ -56,6 +56,17 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/sboms"
           docker build --pull -t message-pipeline:audit .
+          docker run --rm --entrypoint python message-pipeline:audit -c '
+          from pathlib import Path
+          import re
+          scripts = Path("/app/scripts")
+          research = re.compile(r"(?:audio_(?:candidate|gguf|large_whisper|specialized|vosk)_comparison|audio_research_inputs|compare_audio_models)\.py")
+          assert not any(research.fullmatch(p.name) for p in scripts.glob("*.py"))
+          for name in ("setup_audio", "audio_smoke", "audio_smoke_common", "maintenance", "secure_backup", "run", "save_env", "local_proxy"):
+              assert (scripts / (name + ".py")).is_file(), name
+          '
+          docker run --rm --entrypoint python message-pipeline:audit -m scripts.maintenance --help
+          docker run --rm --entrypoint python message-pipeline:audit -m scripts.setup_audio --list-models
           caddy=$(docker compose --env-file .env.example config --no-env-resolution --images caddy)
           docker build --pull -f Dockerfile.caddy -t "$caddy" .
           trivy="$RUNNER_TEMP/trivy"

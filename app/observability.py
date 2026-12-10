@@ -32,6 +32,7 @@ class Telemetry:
         self.lock = threading.Lock()
         self.started = time.monotonic()
         self.heartbeat: float | None = None
+        self.heartbeat_timeout = STALE_SECONDS
         self.worker = "disabled"
         self.provider = "unknown"
         self.provider_at: float | None = None
@@ -56,10 +57,11 @@ class Telemetry:
                 self.provider_at = record["ts"]
         log.info("%s", json.dumps(record, ensure_ascii=True))
 
-    def tick(self, state: str) -> None:
+    def tick(self, state: str, *, timeout_seconds: int = STALE_SECONDS) -> None:
         with self.lock:
             self.worker = state
             self.heartbeat = time.monotonic()
+            self.heartbeat_timeout = max(STALE_SECONDS, timeout_seconds)
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -74,7 +76,7 @@ class Telemetry:
                 "heartbeat_age_seconds": age,
                 "worker_ready": self.worker in {"idle", "processing"}
                 and age is not None
-                and age < STALE_SECONDS,
+                and age < self.heartbeat_timeout,
                 "provider": self.provider,
                 "provider_observed_at": self.provider_at,
                 "events": dict(self.counters),

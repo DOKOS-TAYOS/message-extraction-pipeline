@@ -19,6 +19,12 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | BSD-3-Clause | Local configuration without shell evaluation |
 | [pytest](https://pypi.org/project/pytest/9.0.3/) | 9.0.3 | MIT | Dev only |
 
+## Optional audio environment
+
+The optional [local transcription setup](AUDIO.md) installs a separate runtime with faster-whisper 1.2.1, PyAV 18.1.1 and CTranslate2 4.9.2, and a pinned multilingual Whisper Small model, or optionally sherpa-onnx
+2.0.3 and a pinned NVIDIA Parakeet TDT v3 INT8 export (CC BY 4.0; attribution
+to NVIDIA and the sherpa-onnx project). It does not modify the main manifest or installer. The model and runtime are downloaded explicitly by the operator, not bundled. The separate transitive dependency inventory, security review and redistribution review are still required before commercial audio deployment. Experimental Cohere Nano additionally uses [CrispASR 0.8.57](https://github.com/CrispStrobe/CrispASR/tree/v0.8.57) (MIT-declared, pinned CPU wheels) and the Apache-2.0-declared GGUF model; review bundled native libraries and conversion provenance before redistribution.
+
 ## Indirect dependencies
 
 Clean Python 3.12 installs on Linux and Windows on 2026-11-27 resolved the
@@ -135,3 +141,19 @@ Each platform may select a different wheel for the same version.
 Dependabot tracks the direct Python manifests, Docker references and Actions.
 Review its suggestions and regenerate constraints in any PR that changes the
 resolution. Keep audit and formatting tools outside application requirements.
+
+Optional model catalog selections and original weight licenses are recorded in
+[AUDIO_MODELS.md](AUDIO_MODELS.md). The setup flag `--mit-weights-only` filters
+the catalog by declared weight license, not the whole dependency tree.
+The signal conditioning profiles use the existing optional NumPy/Silero
+runtime; no new preprocessing library is required. Commercial deployment
+and distribution require retaining applicable notices and reviewing native
+FFmpeg components, model weights and training-data provenance separately.
+
+The optional Gemini and Azure Speech paths use the existing HTTP client
+and Python standard library. `scripts.setup_audio --decoder-only` provisions only
+PyAV 18.1.1 and NumPy 2.5.5 (no ASR weights). These libraries already
+appear in the optional CPU runtime; their individual licenses and native
+binary review still apply. The model service has separate commercial and
+data-processing terms, not an MIT redistribution license. See [audio
+setup](AUDIO.md#optional-gemini-api-transcription).

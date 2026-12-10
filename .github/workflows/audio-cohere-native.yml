@@ -1,0 +1,83 @@
+name: Cohere native in-memory qualification
+on:
+  pull_request:
+    paths:
+      - 'app/audio_environment.py'
+      - 'scripts/audio_smoke_common.py'
+      - 'app/audio_worker.py'
+      - 'app/audio.py'
+      - 'app/settings.py'
+      - 'scripts/setup_audio.py'
+      - 'scripts/audio_cohere_smoke.py'
+      - 'scripts/audio_cohere_checks.py'
+      - 'scripts/audio_cohere_contrast.py'
+      - 'app/audio_agreement.py'
+      - 'tests/fixtures/synthetic-voice.ogg'
+      - '.github/workflows/audio-cohere-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cohere-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.12'
+            partner: parakeet-v3
+          - os: windows-latest
+            python: '3.14'
+            partner: parakeet-v3
+          - os: ubuntu-latest
+            python: '3.12'
+            partner: whisper-medium
+          - os: windows-latest
+            python: '3.14'
+            partner: whisper-medium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Provision one pinned pair within the 2.5 GB weight budget
+        env:
+          PARTNER: ${{ matrix.partner }}
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m scripts.setup_audio --model cohere-nano --model $env:PARTNER --max-model-bytes 2500000000 --directory cohere-qualification
+      - name: Transcribe the synthetic fixture through the isolated worker
+        run: python -m scripts.audio_cohere_smoke --runtime cohere-qualification
+      - name: Verify bidirectional local contrast through application API
+        env:
+          PARTNER: ${{ matrix.partner }}
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: -r requirements.txt -c constraints.txt
+          python -m scripts.audio_cohere_contrast --runtime cohere-qualification --partner $env:PARTNER
+      - name: Test silent and long synthetic notes
+        if: matrix.partner == 'parakeet-v3'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './cohere-qualification/venv/Scripts/python.exe' } else { './cohere-qualification/venv/bin/python' }
+          & $python -m scripts.audio_cohere_checks --model cohere-qualification/models/cohere-nano
+      - name: Audit isolated audio Python dependencies
+        if: always()
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './cohere-qualification/venv/Scripts/python.exe' } else { './cohere-qualification/venv/bin/python' }
+          $resolved = Join-Path $env:RUNNER_TEMP 'cohere-resolved.txt'
+          & $python -m pip freeze | Set-Content -Encoding utf8 $resolved
+          python -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
+          python -m pip_audit --no-deps --disable-pip --strict -r $resolved

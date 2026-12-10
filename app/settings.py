@@ -1,15 +1,16 @@
 """Environment configuration; secrets never have production defaults."""
 
 import os
+import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
 from app.pipeline_config import load_pipeline_config, read_task_instructions
-from app.sources import source_configs
+from app.sources import audio_source_names, source_configs
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,21 @@ class Settings:
     meta_verify: str = field(default="", repr=False)
     meta_phone_id: str = ""
     whatsapp_sources: str = "{}"
+    whatsapp_audio_sources: str = "[]"
+    meta_media_token: str = field(default="", repr=False)
+    meta_graph_version: str = ""
+    audio_python: str = ""
+    audio_model_dir: str = ""
+    audio_engine: str = "whisper"
+    audio_allow_cloud: bool = False
+    audio_api_model: str = ""
+    audio_api_key: str = field(default="", repr=False)
+    audio_language: str = "es"
+    audio_preprocess: str = "raw"
+    audio_secondary_engine: str = ""
+    audio_secondary_model_dir: str = ""
+    audio_secondary_policy: str = "always"
+    audio_azure_resource: str = ""
     json_sources: str = "{}"
     output_format: str = "xlsx"
     ai_provider: str = "openai"
@@ -74,7 +90,12 @@ class Settings:
         e = dict(os.environ)
         if pipeline_file.is_file():
             e.update(load_pipeline_config(pipeline_file))
-        for flag in ("DEMO_MODE", "AUTO_ACCEPT", "SITE_API_ALLOW_ORDERS"):
+        for flag in (
+            "DEMO_MODE",
+            "AUTO_ACCEPT",
+            "SITE_API_ALLOW_ORDERS",
+            "AUDIO_ALLOW_CLOUD",
+        ):
             if flag in e and e[flag] not in {"0", "1"}:
                 raise ValueError(f"{flag} must be 0 or 1.")
         return cls(
@@ -89,6 +110,21 @@ class Settings:
             meta_verify=e.get("META_VERIFY_TOKEN", ""),
             meta_phone_id=e.get("META_PHONE_ID", ""),
             whatsapp_sources=e.get("WHATSAPP_SOURCES", "{}"),
+            whatsapp_audio_sources=e.get("WHATSAPP_AUDIO_SOURCES", "[]"),
+            meta_media_token=e.get("META_MEDIA_ACCESS_TOKEN", ""),
+            meta_graph_version=e.get("META_GRAPH_VERSION", ""),
+            audio_python=e.get("AUDIO_PYTHON", ""),
+            audio_model_dir=e.get("AUDIO_MODEL_DIR", ""),
+            audio_engine=e.get("AUDIO_ENGINE", "whisper"),
+            audio_allow_cloud=e.get("AUDIO_ALLOW_CLOUD", "0") == "1",
+            audio_api_model=e.get("AUDIO_API_MODEL", ""),
+            audio_api_key=e.get("AUDIO_API_KEY", ""),
+            audio_language=e.get("AUDIO_LANGUAGE", "es"),
+            audio_preprocess=e.get("AUDIO_PREPROCESS", "raw"),
+            audio_secondary_engine=e.get("AUDIO_SECONDARY_ENGINE", ""),
+            audio_secondary_model_dir=e.get("AUDIO_SECONDARY_MODEL_DIR", ""),
+            audio_secondary_policy=e.get("AUDIO_SECONDARY_POLICY", "always"),
+            audio_azure_resource=e.get("AUDIO_AZURE_RESOURCE", ""),
             json_sources=e.get("JSON_SOURCES", "{}"),
             output_format=e.get("OUTPUT_FORMAT", "xlsx"),
             ai_provider=e.get("AI_PROVIDER", "openai"),
@@ -141,6 +177,16 @@ class Settings:
             raise ValueError(
                 "Set ADMIN_PASSWORD (16+ characters) and CSRF_SECRET (32+ characters)."
             )
+        if (
+            not self.admin_user.isascii()
+            or ":" in self.admin_user
+            or any(ord(char) < 32 or ord(char) == 127 for char in self.admin_user)
+        ):
+            raise ValueError("ADMIN_USER must be ASCII without colons or controls.")
+        if not self.admin_password.isascii() or any(
+            ord(char) < 32 or ord(char) == 127 for char in self.admin_password
+        ):
+            raise ValueError("ADMIN_PASSWORD must be ASCII without controls.")
         if self.admin_password == self.csrf_secret:
             raise ValueError("Use independent ADMIN_PASSWORD and CSRF_SECRET.")
         if self.site_api_token and (
@@ -211,12 +257,159 @@ class Settings:
             raise ValueError(
                 "WhatsApp requires Meta app secret and verification token."
             )
+        self.validate_audio()
         if self.demo and self.auto_accept:
             raise ValueError("Demo mode cannot auto-accept.")
         if not custom_provider:
             self.validate_provider(require_key=not self.demo)
         if not 0 <= self.debounce <= self.max_wait <= 3600:
             raise ValueError("Invalid debounce/max wait settings.")
+
+    def validate_audio(self) -> None:
+        selected = audio_source_names(self.whatsapp_audio_sources)
+        if not selected:
+            return
+        phones = source_configs(self.whatsapp_sources)
+        if self.meta_phone_id:
+            phones["whatsapp"] = self.meta_phone_id
+        if self.demo or not selected <= phones.keys():
+            raise ValueError(
+                "Audio requires explicitly selected live WhatsApp sources."
+            )
+        if any(not re.fullmatch(r"[0-9]{1,32}", phones[name]) for name in selected):
+            raise ValueError("Invalid WhatsApp phone ID for audio.")
+        token = self.meta_media_token
+        if (
+            not token
+            or not token.isascii()
+            or any(not 33 <= ord(c) <= 126 for c in token)
+            or token
+            in {
+                self.admin_password,
+                self.csrf_secret,
+                self.meta_secret,
+                self.meta_verify,
+                self.site_api_token,
+                self.api_key,
+                self.ai_api_key,
+                *(
+                    os.environ[key]
+                    for key in source_configs(self.json_sources).values()
+                ),
+            }
+        ):
+            raise ValueError("Set an independent META_MEDIA_ACCESS_TOKEN.")
+        if not re.fullmatch(r"v[0-9]{1,3}\.[0-9]{1,2}", self.meta_graph_version):
+            raise ValueError(
+                "Set META_GRAPH_VERSION to the supported Meta API version."
+            )
+        if self.audio_language not in {"es", "en", "auto"}:
+            raise ValueError("AUDIO_LANGUAGE must be es, en or auto.")
+        if self.audio_secondary_engine:
+            if (
+                self.audio_engine not in {"whisper", "parakeet", "cohere"}
+                or self.audio_language != "es"
+                or self.audio_secondary_policy not in {"always", "risk"}
+            ):
+                raise ValueError(
+                    "Contrast requires a Spanish local primary and valid policy."
+                )
+            alternate = self.secondary_audio_settings()
+            if (
+                alternate.audio_engine == self.audio_engine
+                and Path(alternate.audio_model_dir).resolve()
+                == Path(self.audio_model_dir).resolve()
+            ):
+                raise ValueError("Select distinct local speech models for contrast.")
+            alternate.validate_audio()
+        if self.audio_engine in {"gemini", "azure_speech"}:
+            if not self.audio_allow_cloud:
+                raise ValueError("Remote audio requires AUDIO_ALLOW_CLOUD=1.")
+            if self.audio_engine == "gemini" and not re.fullmatch(
+                r"gemini-[a-z0-9][a-z0-9.-]{0,100}", self.audio_api_model
+            ):
+                raise ValueError("Set AUDIO_API_MODEL to a supported Gemini model ID.")
+            if self.audio_engine == "azure_speech" and not re.fullmatch(
+                r"[a-z0-9][a-z0-9-]{0,62}", self.audio_azure_resource
+            ):
+                raise ValueError(
+                    "Set AUDIO_AZURE_RESOURCE to the Azure Speech resource name."
+                )
+            key = self.audio_api_key
+            if (
+                not key
+                or not key.isascii()
+                or any(not 33 <= ord(c) <= 126 for c in key)
+                or key
+                in {
+                    token,
+                    self.admin_password,
+                    self.csrf_secret,
+                    self.meta_secret,
+                    self.meta_verify,
+                    self.site_api_token,
+                    self.api_key,
+                    self.ai_api_key,
+                    *(
+                        os.environ[name]
+                        for name in source_configs(self.json_sources).values()
+                    ),
+                }
+            ):
+                raise ValueError("Set an independent AUDIO_API_KEY.")
+            if not self.ai_daily_call_limit or not self.ai_monthly_call_limit:
+                raise ValueError("Remote audio requires daily and monthly call limits.")
+            if self.audio_preprocess != "raw":
+                raise ValueError("Remote audio requires AUDIO_PREPROCESS=raw.")
+            python = Path(self.audio_python)
+            if not python.is_absolute() or not python.is_file():
+                raise ValueError(
+                    "Run optional decoder setup and configure AUDIO_PYTHON."
+                )
+            return
+        if self.audio_engine == "whisper":
+            model_files = ("config.json", "model.bin", "tokenizer.json")
+        elif self.audio_engine == "parakeet":
+            model_files = (
+                "encoder.int8.onnx",
+                "decoder.int8.onnx",
+                "joiner.int8.onnx",
+                "tokens.txt",
+            )
+        elif self.audio_engine == "cohere":
+            model_files = ("cohere-transcribe-2-nano-q8_0.gguf",)
+            if self.audio_language != "es" or self.audio_preprocess != "raw":
+                raise ValueError("Experimental Cohere requires es and raw audio.")
+        else:
+            raise ValueError("Unsupported AUDIO_ENGINE.")
+        python = Path(self.audio_python)
+        model = Path(self.audio_model_dir)
+        if (
+            not python.is_absolute()
+            or not python.is_file()
+            or not model.is_absolute()
+            or not all((model / name).is_file() for name in model_files)
+        ):
+            raise ValueError("Run optional audio setup and configure absolute paths.")
+        if self.audio_preprocess not in {"raw", "standard", "denoise", "dehum"}:
+            raise ValueError(
+                "AUDIO_PREPROCESS must be raw, standard, denoise or dehum."
+            )
+
+    def secondary_audio_settings(self) -> "Settings":
+        """Use the trusted existing interpreter; prevent recursive contrast."""
+        engine = self.audio_secondary_engine
+        if engine not in {"whisper", "parakeet", "cohere", "gemini", "azure_speech"}:
+            raise ValueError("Unsupported AUDIO_SECONDARY_ENGINE.")
+        return replace(
+            self,
+            audio_engine=engine,
+            audio_model_dir=self.audio_secondary_model_dir,
+            audio_preprocess=(
+                "raw" if engine in {"gemini", "azure_speech"} else self.audio_preprocess
+            ),
+            audio_secondary_engine="",
+        )
 
     def validate_provider(self, *, require_key: bool = True) -> None:
         if (
@@ -250,6 +443,15 @@ class Settings:
                 or not url.port
             ):
                 raise ValueError("Use a loopback llama-server HTTP URL ending in /v1.")
+        elif self.ai_provider == "azure_openai":
+            if not re.fullmatch(
+                r"https://[a-z0-9][a-z0-9-]{0,62}\.(?:openai|services\.ai)"
+                r"\.azure\.com/openai/v1/?",
+                self.ai_base_url,
+            ):
+                raise ValueError("Use an explicit Azure OpenAI or Foundry v1 endpoint.")
+            if require_key and not self.ai_api_key:
+                raise ValueError("Azure OpenAI credentials required.")
         elif self.ai_provider == "chat_completions":
             url = urlsplit(self.ai_base_url)
             if (

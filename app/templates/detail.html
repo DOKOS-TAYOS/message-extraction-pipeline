@@ -13,7 +13,13 @@
   <div class="review-evidence">
     <section>
       <div class="row"><h2>{{ icon('receipt') }} Mensajes originales</h2><small>{{ messages | length }}</small></div>
-      <div class="message-stack">{% for m in messages %}<article class="message-bubble"><small>{{ m.date }}</small><p>{{ m.text }}</p></article>{% endfor %}</div>
+      <div class="message-stack">{% for m in messages %}<article class="message-bubble"><small>{{ m.date }}</small><p>{{ m.text }}</p>
+      {% if m.contrast %}
+      {% set contrast_labels = {'skipped':'No solicitado por la regla de riesgo','unavailable':'No disponible','lexical_agreement':'Coincidencia léxica, no garantía de precisión','disagreement':'Discrepancia','critical_disagreement':'Discrepancia en términos críticos'} %}
+      <small>Contraste: {{ contrast_labels[m.contrast.status] }} ({{ m.contrast.primary_engine }} / {{ m.contrast.secondary_engine }})</small>
+      {% if m.contrast.alternate_text %}<details><summary>Ver transcripción alternativa</summary><p>{{ m.contrast.alternate_text }}</p></details>{% endif %}
+      {% endif %}
+      </article>{% endfor %}</div>
     </section>
     <section>
       <div class="row"><h2>Incidencias</h2><span class="badge {{ 'warning' if issues else 'ok' }}">{{ issues | length }}</span></div>

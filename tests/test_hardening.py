@@ -1,5 +1,6 @@
 """Regression coverage for bounded, backwards-compatible security controls."""
 
+import asyncio
 import os
 import time
 from dataclasses import replace
@@ -7,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from fastapi.responses import Response
 from fastapi.testclient import TestClient
 
 from app.excel import read_catalog, read_mapping
@@ -160,3 +162,73 @@ def test_permissive_env_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("MEP_ENV_FILE", str(path))
     with pytest.warns(RuntimeWarning, match="group/other permissions"):
         Settings.from_env()
+
+
+@pytest.mark.parametrize("count", [-1, True, 1.5, "12", 2**31])
+def test_invalid_usage_counters_cannot_change_budget(
+    config: Settings, count: object
+) -> None:
+    store = Store(config.data / "orders.sqlite3")
+    with pytest.raises(ValueError, match="usage"):
+        store.usage(1, "synthetic", {"input_tokens": count, "output_tokens": 0})
+    assert not store.list_rows("SELECT * FROM usage")
+
+
+def test_short_explicit_sender_codes_are_masked() -> None:
+    from app.privacy import Masking
+
+    masking = Masking()
+    text = "Cliente C42, referencia C4200"
+    masked = masking.mask(text, ("C42",))
+    assert "Cliente C42," not in masked
+    assert "C4200" in masked
+    assert masking.restore(masked) == text
+
+
+@pytest.mark.parametrize("user", ["bad:name", "bad\nname", "José"])
+def test_invalid_basic_auth_username(config: Settings, user: str) -> None:
+    with pytest.raises(ValueError, match="ADMIN_USER"):
+        replace(config, admin_user=user).validate()
+
+
+def test_concurrent_auth_guesses_reserve_failure_slots(config: Settings) -> None:
+    async def run() -> None:
+        app = create_app(
+            replace(config, auth_failures_per_minute=2), start_worker=False
+        )
+        entered = 0
+        both_entered = asyncio.Event()
+        release = asyncio.Event()
+
+        @app.get("/synthetic-auth-delay")
+        async def delayed_failure() -> Response:
+            nonlocal entered
+            entered += 1
+            if entered == 2:
+                both_entered.set()
+            await release.wait()
+            return Response(status_code=401)
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers={"Authorization": "Basic synthetic"},
+        ) as client:
+            pending = [
+                asyncio.create_task(client.get("/synthetic-auth-delay"))
+                for _ in range(2)
+            ]
+            try:
+                await asyncio.wait_for(both_entered.wait(), timeout=5)
+                blocked = await asyncio.wait_for(
+                    client.get("/synthetic-auth-delay"), timeout=5
+                )
+                assert blocked.status_code == 429
+                assert entered == 2
+            finally:
+                release.set()
+                results = await asyncio.gather(*pending)
+            assert all(response.status_code == 401 for response in results)
+            assert (await client.get("/synthetic-auth-delay")).status_code == 429
+
+    asyncio.run(run())

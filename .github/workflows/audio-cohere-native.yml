@@ -7,6 +7,9 @@ on:
       - 'app/settings.py'
       - 'scripts/setup_audio.py'
       - 'scripts/audio_cohere_smoke.py'
+      - 'scripts/audio_cohere_checks.py'
+      - 'scripts/audio_cohere_contrast.py'
+      - 'app/audio_agreement.py'
       - 'tests/fixtures/synthetic-voice.ogg'
       - '.github/workflows/audio-cohere-native.yml'
   workflow_dispatch:
@@ -34,7 +37,27 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Provision pinned optional Cohere runtime
-        run: python -m scripts.setup_audio --model cohere-nano --directory cohere-qualification
+      - name: Provision pinned optional Cohere and Parakeet runtime
+        run: python -m scripts.setup_audio --model cohere-nano --model parakeet-v3 --directory cohere-qualification
       - name: Transcribe the synthetic fixture through the isolated worker
         run: python -m scripts.audio_cohere_smoke --runtime cohere-qualification
+      - name: Verify bidirectional local contrast through application API
+        run: |
+          python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: -r requirements.txt -c constraints.txt
+          python -m scripts.audio_cohere_contrast --runtime cohere-qualification
+      - name: Test silent and long synthetic notes
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './cohere-qualification/venv/Scripts/python.exe' } else { './cohere-qualification/venv/bin/python' }
+          & $python -m scripts.audio_cohere_checks --model cohere-qualification/models/cohere-nano
+      - name: Audit isolated audio Python dependencies
+        if: always()
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $python = if ($IsWindows) { './cohere-qualification/venv/Scripts/python.exe' } else { './cohere-qualification/venv/bin/python' }
+          $resolved = Join-Path $env:RUNNER_TEMP 'cohere-resolved.txt'
+          & $python -m pip freeze | Set-Content -Encoding utf8 $resolved
+          python -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
+          python -m pip_audit --no-deps --disable-pip --strict -r $resolved

@@ -12,6 +12,7 @@ from pathlib import Path
 import psutil
 
 from app.audio_worker import decode_ogg, load_transcriber
+from scripts.evaluate_audio_corpus import distance as edit_distance
 
 THREADS = min(4, os.cpu_count() or 2)
 PARAKEET = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
@@ -77,16 +78,6 @@ def words(text: str) -> list[str]:
     ):
         text = re.sub(r"\b" + number + r"\b", spoken, text)
     return re.findall(r"\w+", text)
-
-
-def edit_distance(a: list[str], b: list[str]) -> int:
-    row = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        next_row = [i]
-        for j, y in enumerate(b, 1):
-            next_row.append(min(row[j] + 1, next_row[-1] + 1, row[j - 1] + (x != y)))
-        row = next_row
-    return row[-1]
 
 
 def generate(directory: Path) -> None:

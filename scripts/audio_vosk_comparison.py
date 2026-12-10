@@ -10,9 +10,8 @@ from pathlib import Path, PurePosixPath
 
 import numpy as np
 
-from app.audio_worker import decode_ogg
-from scripts.audio_candidate_comparison import noisy
-from scripts.evaluate_audio_corpus import audio_path, distance, load_corpus, tokens
+from scripts.audio_research_inputs import condition_inputs
+from scripts.evaluate_audio_corpus import distance, load_corpus, tokens
 
 MODEL_NAME = "vosk-model-small-es-0.42"
 LARGE_MODEL_NAME = "vosk-model-es-0.42"
@@ -115,36 +114,29 @@ def main() -> None:
         ),
         flush=True,
     )
-    for index, record in enumerate(records):
-        waveform = decode_ogg(
-            audio_path(manifest.parent, record["variants"]["original"]).read_bytes()
+    for record, condition, audio in condition_inputs(manifest.parent, records):
+        start = time.monotonic()
+        text = transcribe(model, audio)
+        elapsed = time.monotonic() - start
+        ref = tokens(record["reference"])
+        edits = distance(ref, tokens(text))
+        print(
+            json.dumps(
+                {
+                    "model": label,
+                    "id": record["id"],
+                    "condition": condition,
+                    "status": "ok" if text else "empty",
+                    "transcript": text,
+                    "reference_words": len(ref),
+                    "edits_failed_as_empty": edits,
+                    "wer_lexical": round(edits / len(ref), 4),
+                    "seconds_loaded": round(elapsed, 3),
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
         )
-        for condition, audio in (
-            ("clean", waveform),
-            ("white_10dB", noisy(waveform, 20261210 + index)),
-        ):
-            start = time.monotonic()
-            text = transcribe(model, audio)
-            elapsed = time.monotonic() - start
-            ref = tokens(record["reference"])
-            edits = distance(ref, tokens(text))
-            print(
-                json.dumps(
-                    {
-                        "model": label,
-                        "id": record["id"],
-                        "condition": condition,
-                        "status": "ok" if text else "empty",
-                        "transcript": text,
-                        "reference_words": len(ref),
-                        "edits_failed_as_empty": edits,
-                        "wer_lexical": round(edits / len(ref), 4),
-                        "seconds_loaded": round(elapsed, 3),
-                    },
-                    ensure_ascii=False,
-                ),
-                flush=True,
-            )
 
 
 if __name__ == "__main__":

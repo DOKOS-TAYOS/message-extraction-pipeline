@@ -2,6 +2,8 @@ name: Human voice CPU evaluation
 on:
   pull_request:
     paths:
+      - 'app/audio_environment.py'
+      - 'scripts/audio_smoke_common.py'
       - 'app/audio_worker.py'
       - 'app/audio.py'
       - 'app/audio_agreement.py'

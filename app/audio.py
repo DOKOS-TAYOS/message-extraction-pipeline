@@ -5,7 +5,6 @@ import hashlib
 import hmac
 import io
 import json
-import os
 import re
 import subprocess
 import time
@@ -19,6 +18,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.audio_agreement import compare, needs_contrast
+from app.audio_environment import local_environment
 from app.security import InferenceBudgetExceeded
 
 if TYPE_CHECKING:
@@ -163,20 +163,7 @@ def _run_worker(
     settings: "Settings", data: bytes, deadline: float, arguments: list[str]
 ) -> bytes:
     # Do not inherit application credentials, proxy settings or model-hub tokens.
-    env = {
-        key: os.environ[key]
-        for key in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR")
-        if key in os.environ
-    }
-    env.update(
-        {
-            "HF_HUB_OFFLINE": "1",
-            "HF_HUB_DISABLE_TELEMETRY": "1",
-            "TRANSFORMERS_OFFLINE": "1",
-            "CUDA_VISIBLE_DEVICES": "",
-            "OMP_NUM_THREADS": "4",
-        }
-    )
+    env = local_environment()
     result = subprocess.run(
         [
             settings.audio_python,

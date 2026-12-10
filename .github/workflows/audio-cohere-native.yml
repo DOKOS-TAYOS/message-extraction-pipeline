@@ -2,6 +2,8 @@ name: Cohere native in-memory qualification
 on:
   pull_request:
     paths:
+      - 'app/audio_environment.py'
+      - 'scripts/audio_smoke_common.py'
       - 'app/audio_worker.py'
       - 'app/audio.py'
       - 'app/settings.py'

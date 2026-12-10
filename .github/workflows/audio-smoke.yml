@@ -2,6 +2,8 @@ name: Optional CPU audio smoke
 on:
   pull_request:
     paths:
+      - 'app/audio_environment.py'
+      - 'scripts/audio_smoke_common.py'
       - 'app/audio.py'
       - 'app/audio_worker.py'
       - 'app/settings.py'

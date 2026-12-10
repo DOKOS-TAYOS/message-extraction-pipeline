@@ -13,11 +13,11 @@ import psutil
 
 from app.audio_worker import decode_ogg, load_transcriber
 from scripts.evaluate_audio_corpus import distance as edit_distance
+from scripts.setup_audio import MODELS
 
 THREADS = min(4, os.cpu_count() or 2)
-PARAKEET = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
-PARAKEET_REV = "876ff91b4ab4b89c328afdb2b27ff879d3e42f87"
-BASE_REV = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
+PARAKEET, PARAKEET_REV = MODELS["parakeet-v3"][2:4]
+BASE_REPO, BASE_REV = MODELS["whisper-base"][2:4]
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = (
     ("order", "Dos cajas de leche", ("dos", "cajas", "leche")),
@@ -39,7 +39,7 @@ def download(root: Path) -> None:
 
     for repo, revision, folder, patterns in (
         (
-            "Systran/faster-whisper-base",
+            BASE_REPO,
             BASE_REV,
             "whisper-base",
             ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"],
@@ -48,12 +48,7 @@ def download(root: Path) -> None:
             PARAKEET,
             PARAKEET_REV,
             "parakeet",
-            [
-                "encoder.int8.onnx",
-                "decoder.int8.onnx",
-                "joiner.int8.onnx",
-                "tokens.txt",
-            ],
+            MODELS["parakeet-v3"][4],
         ),
     ):
         snapshot_download(

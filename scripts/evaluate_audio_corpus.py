@@ -11,6 +11,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from app.audio_environment import local_environment
+
 PROFILES = ("raw", "standard", "denoise", "dehum")
 CONDITIONS = (
     "original",
@@ -121,22 +123,6 @@ def load_corpus(manifest: Path, conditions: list[str]) -> list[dict]:
         for condition in conditions:
             audio_path(root, rec["variants"][condition])
     return recordings
-
-
-def local_environment() -> dict[str, str]:
-    env = {
-        k: os.environ[k]
-        for k in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR")
-        if k in os.environ
-    }
-    env.update(
-        HF_HUB_OFFLINE="1",
-        HF_HUB_DISABLE_TELEMETRY="1",
-        TRANSFORMERS_OFFLINE="1",
-        CUDA_VISIBLE_DEVICES="",
-        OMP_NUM_THREADS="4",
-    )
-    return env
 
 
 def run_note(

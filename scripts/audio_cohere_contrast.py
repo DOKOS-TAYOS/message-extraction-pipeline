@@ -1,21 +1,18 @@
 """Run both local contrast orders on the public synthetic fixture."""
 
 import argparse
-import os
 import time
 from pathlib import Path
 
 from app.audio import AUDIO_BATCH_TIMEOUT, transcribe_with_contrast
 from app.audio_agreement import agreement_tokens, compare
 from app.settings import Settings
-
-
-def no_reservation() -> None:
-    raise AssertionError("Local-only contrast must not reserve a remote call")
-
-
-def no_usage(model: str, usage: dict[str, int]) -> None:
-    raise AssertionError("Local-only contrast must not record cloud usage")
+from scripts.audio_smoke_common import (
+    no_reservation,
+    no_usage,
+    runtime_python,
+    synthetic_fixture,
+)
 
 
 def main() -> None:
@@ -26,16 +23,8 @@ def main() -> None:
     )
     args = parser.parse_args()
     runtime = args.runtime.resolve(strict=True)
-    python = (
-        runtime / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    )
-    fixture = (
-        Path(__file__).resolve().parents[1]
-        / "tests"
-        / "fixtures"
-        / "synthetic-voice.ogg"
-    )
-    data = fixture.read_bytes()
+    python = runtime_python(runtime)
+    data = synthetic_fixture()
     partner = "parakeet" if args.partner == "parakeet-v3" else "whisper"
     models = {"cohere": "cohere-nano", partner: args.partner}
     expected = agreement_tokens("Dos cajas de leche")

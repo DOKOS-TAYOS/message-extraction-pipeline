@@ -848,7 +848,8 @@ def test_overlapping_evidence_cannot_auto_apply_twice(setup) -> None:
     assert state(store) == "review"
     assert not store.list_rows("SELECT * FROM orders")
     assert (
-        "Evidencia reutilizada" in store.list_rows("SELECT issues FROM jobs")[0]["issues"]
+        "Evidencia reutilizada"
+        in store.list_rows("SELECT issues FROM jobs")[0]["issues"]
     )
 
 

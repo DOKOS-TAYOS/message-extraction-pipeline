@@ -105,8 +105,10 @@ def differences(primary: list[str], alternate: list[str]) -> list[dict]:
 
 def compare(primary: dict | None, alternate: dict | None) -> dict:
     """A disagreement or missing candidate never silently approves or rewrites."""
-    if primary is None or alternate is None or any(
-        row["status"] != "ok" for row in (primary, alternate)
+    if (
+        primary is None
+        or alternate is None
+        or any(row["status"] != "ok" for row in (primary, alternate))
     ):
         return {"status": "unavailable", "differences": [], "requires_review": True}
     try:

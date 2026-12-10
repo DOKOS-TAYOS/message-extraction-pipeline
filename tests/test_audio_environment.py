@@ -1,6 +1,10 @@
 """The offline subprocess environment is identical across its consumers."""
 
 import os
+import subprocess
+import sys
+from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -35,3 +39,19 @@ def test_audio_subprocess_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     assert local_environment() == expected
     assert setup_audio.local_environment() == expected
     assert evaluate_audio_corpus.local_environment() == expected
+
+
+@pytest.mark.parametrize("module", [setup_audio, evaluate_audio_corpus])
+def test_audio_cli_preserves_direct_isolated_execution(
+    module: ModuleType, tmp_path: Path
+) -> None:
+    script = Path(module.__file__).resolve()
+    result = subprocess.run(
+        [sys.executable, "-I", str(script), "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert "usage:" in result.stdout

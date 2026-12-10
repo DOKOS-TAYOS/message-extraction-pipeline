@@ -8,10 +8,15 @@ import math
 import os
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 
-from app.audio_environment import local_environment
+# Preserve direct execution from outside the checkout, including Python -I.
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.audio_environment import local_environment  # noqa: E402
 
 PROFILES = ("raw", "standard", "denoise", "dehum")
 CONDITIONS = (

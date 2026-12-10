@@ -493,6 +493,14 @@ def transcribe_with_contrast(
     status = "skipped"
     alternate = None
     if settings.audio_secondary_policy == "always" or needs_contrast(primary):
+        if time.monotonic() >= deadline:
+            return AudioContrast(
+                primary,
+                None,
+                "unavailable",
+                settings.audio_engine,
+                secondary.audio_engine,
+            )
         remote = secondary.audio_engine in {"gemini", "azure_speech"}
         if remote:
             if not secondary.audio_allow_cloud:

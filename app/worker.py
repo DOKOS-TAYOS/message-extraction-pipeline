@@ -2,6 +2,7 @@
 
 import json
 import logging
+import subprocess
 import threading
 import time
 from collections import Counter
@@ -51,6 +52,8 @@ def process_one(
         return False
     stage = "storage"
     role = "primary"
+    audio_deadline: float | None = None
+    pending_audio_count = 0
 
     def observe(phase: str, data: dict) -> None:
         record_flow(store, job, phase, {"role": role, **data})
@@ -86,7 +89,11 @@ def process_one(
             ):
                 raise ValueError("Pending audio source is disabled")
             deadline = time.monotonic() + AUDIO_BATCH_TIMEOUT
+            audio_deadline = deadline
+            pending_audio_count = len(pending)
             for row in pending:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Audio batch deadline exceeded")
                 if phones.get(name) != row["phone_id"]:
                     raise ValueError("Pending audio phone configuration changed")
                 if settings.audio_secondary_engine:
@@ -352,6 +359,19 @@ def process_one(
         )
         observe("stored", {"state": "review"})
     except Exception as exc:
+        if (
+            stage == "audio"
+            and audio_deadline is not None
+            and time.monotonic() >= audio_deadline
+            and isinstance(
+                exc, (TimeoutError, subprocess.TimeoutExpired, httpx.TimeoutException)
+            )
+            and store.defer_audio(job, pending_audio_count)
+        ):
+            observe("audio_deferred", {"reason": "time_slice"})
+            if telemetry:
+                telemetry.event("audio_deferred", job=job["id"], attempt=job["attempts"])
+            return True
         observe("failed", {"code": failure_code(exc), "stage": stage})
         # Do not log exception bodies: providers can echo personal data or credentials.
         log.warning("Job %s failed (%s)", job["id"], type(exc).__name__)

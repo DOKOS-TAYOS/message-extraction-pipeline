@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     customer TEXT NOT NULL,
     state TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
+    audio_deferrals INTEGER NOT NULL DEFAULT 0,
     next_attempt REAL NOT NULL DEFAULT 0,
     base_order INTEGER,
     base_version INTEGER,
@@ -117,6 +118,7 @@ class Store:
                 ("context_job", "INTEGER"),
                 ("review_revision", "INTEGER NOT NULL DEFAULT 0"),
                 ("review_options", "TEXT"),
+                ("audio_deferrals", "INTEGER NOT NULL DEFAULT 0"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
@@ -529,9 +531,31 @@ class Store:
                 ),
             )
 
+    def defer_audio(self, job: dict, pending_before: int) -> bool:
+        """Yield only after durable progress, retaining a monotonic attempt ID."""
+        with self.tx(True) as db:
+            remaining = db.execute(
+                """SELECT COUNT(*) FROM audio_messages a JOIN messages m
+                ON a.message_id=m.id WHERE m.job_id=? AND a.media_id IS NOT NULL""",
+                (job["id"],),
+            ).fetchone()[0]
+            if not 0 < remaining < pending_before:
+                return False
+            cursor = db.execute(
+                """UPDATE jobs SET state='queued',next_attempt=0,
+                audio_deferrals=audio_deferrals+1
+                WHERE id=? AND state='processing' AND attempts=?""",
+                (job["id"], job["attempts"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Audio job changed before continuation")
+            return True
+
     def fail(self, job: dict, reason: str, max_attempts: int) -> None:
-        state = "review" if job["attempts"] >= max_attempts else "queued"
-        delay = min(300, 2 ** min(job["attempts"], 10) * 5)
+        # A time slice that durably completed audio is not a failed attempt.
+        attempts = job["attempts"] - job.get("audio_deferrals", 0)
+        state = "review" if attempts >= max_attempts else "queued"
+        delay = min(300, 2 ** min(attempts, 10) * 5)
         with self.tx(True) as db:
             db.execute(
                 "UPDATE jobs SET state=?, next_attempt=?, issues=? WHERE id=? AND state='processing' AND attempts=?",

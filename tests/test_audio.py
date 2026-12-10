@@ -10,6 +10,7 @@ import time
 import wave
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -1104,3 +1105,109 @@ def test_experimental_cohere_configuration(tmp_path: Path) -> None:
         audio_secondary_engine="whisper",
         audio_secondary_model_dir=settings.audio_model_dir,
     ).validate()
+
+
+@pytest.mark.parametrize("during_next_note", [False, True])
+def test_audio_time_slice_preserves_progress_and_retry_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, during_next_note: bool
+) -> None:
+    settings = _settings(tmp_path)
+    store = Store(tmp_path / "orders.sqlite3")
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    store.ingest_whatsapp(
+        [
+            AudioMessage("m1", "sender", 100, "456", "123"),
+            AudioMessage("m2", "sender", 101, "789", "123"),
+        ]
+    )
+    clock = [0.0]
+    calls = []
+    monkeypatch.setattr("app.worker.time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    def transcribe(
+        config: Settings, media_id: str, phone_id: str, deadline: float
+    ) -> str:
+        calls.append(media_id)
+        if media_id == "456":
+            clock[0] = deadline - 1 if during_next_note else deadline
+            return "Dos cajas"
+        clock[0] = deadline
+        raise subprocess.TimeoutExpired("synthetic-worker", 1)
+
+    def unexpected_provider(request: httpx.Request) -> httpx.Response:
+        pytest.fail("Pending audio must never reach extraction")
+
+    monkeypatch.setattr("app.worker.transcribe_whatsapp", transcribe)
+    with httpx.Client(transport=httpx.MockTransport(unexpected_provider)) as client:
+        assert process_one(store, settings, catalog, client)
+        job = store.list_rows("SELECT * FROM jobs")[0]
+        assert job["state"] == "queued"
+        assert job["attempts"] == job["audio_deferrals"] == 1
+        assert [row["media_id"] for row in store.audio_for_job(job["id"])] == [
+            None,
+            "789",
+        ]
+        # A second deadline without any additional completed note must fail
+        # normally, even when the previous time slice was not charged.
+        assert process_one(store, settings, catalog, client)
+    job = store.list_rows("SELECT * FROM jobs")[0]
+    assert job["state"] == "review"
+    assert job["attempts"] == 2
+    assert job["audio_deferrals"] == 1
+    assert calls == (["456", "789", "789"] if during_next_note else ["456", "789"])
+
+
+def test_audio_deferral_requires_durable_progress(tmp_path: Path) -> None:
+    store = Store(tmp_path / "orders.sqlite3")
+    store.ingest_whatsapp(
+        [
+            AudioMessage("m1", "sender", 100, "456", "123"),
+            AudioMessage("m2", "sender", 101, "789", "123"),
+        ]
+    )
+    job = store.claim(0, 0, 30)
+    assert job is not None
+    assert not store.defer_audio(job, 2)
+    store.complete_audio(job, "m1", "456", "Dos cajas")
+    assert store.defer_audio(job, 2)
+    resumed = store.claim(0, 0, 30)
+    assert resumed is not None
+    assert resumed["attempts"] == job["attempts"] + 1
+    with pytest.raises(ValueError):
+        store.complete_audio(job, "m2", "789", "stale")
+    store.complete_audio(resumed, "m2", "789", "Tres cajas")
+    assert not store.defer_audio(resumed, 1)
+
+
+def test_expired_contrast_does_not_reserve_cloud_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = replace(
+        _settings(tmp_path),
+        audio_secondary_engine="gemini",
+        audio_allow_cloud=True,
+        audio_api_model="gemini-test",
+        audio_api_key="synthetic-key",
+    )
+    deadline = time.monotonic() + 10
+
+    def recognize(config: Settings, data: bytes, limit: float) -> str:
+        assert limit == deadline
+        return "Dos cajas"
+
+    def unexpected_reservation() -> None:
+        pytest.fail("Expired contrast must not reserve an API call")
+
+    def unexpected_usage(model: str, usage: dict) -> None:
+        pytest.fail("Expired contrast must not record API usage")
+
+    monkeypatch.setattr("app.audio.transcribe_local", recognize)
+    monkeypatch.setattr("app.audio.time", SimpleNamespace(monotonic=lambda: deadline))
+    result = transcribe_with_contrast(
+        settings, b"OggS note", deadline, unexpected_reservation, unexpected_usage
+    )
+    assert result.primary == "Dos cajas"
+    assert result.alternate is None
+    assert result.status == "unavailable"

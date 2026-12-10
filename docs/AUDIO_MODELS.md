@@ -1027,4 +1027,20 @@ or reference excerpts. The reference-relative report detects shared
 critical lexical errors despite model agreement and critical primary
 errors skipped by the risk policy. These are diagnostic proxies, not
 semantic or business-record accuracy. A missing reference/comparison is
-explicitly unavailable, never counted as correct. Results are pending.
+explicitly unavailable, never counted as correct.
+
+[Run 48569789270](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48569789270)
+successfully evaluated five original notes with each production pair.
+Lexical WER: Cohere 12.31%, Parakeet 10.77%, Medium 7.69%, Base 14.62%,
+HiTZ Small ES 17.69%. The reference-relative detector flagged 0/5
+Cohere, 0/5 Parakeet and 1/5 Medium critical discrepancies. Both Cohere
+pairs agreed lexically on four notes; Medium differed critically on one,
+Parakeet differed noncritically on one. Risk selected all five in both
+directions, with no estimated savings. Total cold inference times for
+the five notes: Cohere 9.538 s and Parakeet 14.026 s in their pair job;
+Cohere 15.438 s and Medium 74.295 s in the separate pair job. Runner
+timings vary; these are not target-PC latency or peak-memory measurements.
+Prefer Cohere+Parakeet as an experimental balanced pair; keep Medium
+selectable, unchanged defaults and mandatory review. Do not equate the
+lexical detector with field-level ground truth or assume the ranking
+generalizes beyond the five-note, single-speaker sample.

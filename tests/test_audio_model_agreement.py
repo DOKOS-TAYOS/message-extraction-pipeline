@@ -188,7 +188,9 @@ def test_reference_replay_detects_shared_critical_errors(tmp_path: Path) -> None
         )
         for name, reference, primary, alternate in pairs:
             writer.writerow([name, "p", "raw", "original", "ok", primary, reference, 1])
-            writer.writerow([name, "a", "raw", "original", "ok", alternate, reference, 2])
+            writer.writerow(
+                [name, "a", "raw", "original", "ok", alternate, reference, 2]
+            )
     assert reference_summary(report(path, "p", "a")) == {
         "paired_reference_comparisons": 3,
         "reference_comparisons_unavailable": 0,

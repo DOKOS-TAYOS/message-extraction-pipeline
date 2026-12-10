@@ -128,12 +128,15 @@ It rejects absent speech with local VAD, prefers pause-bounded chunks
 of up to five seconds, and pads short chunks with 400 ms of silence at
 each end. If no suitable pause exists within five seconds, it permits the
 first later pause within 20 seconds; longer continuous speech fails for
-review rather than being cut mid-word. All input samples are retained. The fixed padding recovered the entire synthetic phrase
-on Linux and Windows in the binding experiment; raw input missed a
-quantity and word boundary. The original waveform is not rewritten,
-and no result-dependent choice between profiles is made. Long-note requalification, representative-speaker and commercial native
-dependency validation remain outstanding. The native binding runs only in the existing isolated worker,
-not as an external executable or server. Mandatory human review remains.
+review rather than being cut mid-word. All input samples are retained.
+The fixed padding recovered the entire synthetic phrase on Linux and
+Windows; raw input missed a quantity and word boundary. Pause segmentation
+also recovered all 9 and 25 phrases in repeated synthetic long notes on
+both OSes. The original waveform is not rewritten, and no result-dependent
+choice between profiles is made. Representative-speaker and commercial
+native dependency validation remain outstanding. The native binding runs
+only in the existing isolated worker, not as an external executable or
+server. Mandatory human review remains.
 
 ## Behavior and limits
 
@@ -159,11 +162,16 @@ not as an external executable or server. Mandatory human review remains.
   systems in the separate comparison. Parakeet notes longer than 20 seconds
   are partitioned at detected pauses into bounded chunks, preserving all
   samples; if no suitable pause exists the note fails for review instead
-  of being cut mid-speech. Both engines have the same 120-second input
-  ceiling. Neither is a guarantee of correct transcription. The child
-  process is not a hardened OS sandbox. The worker has a 240-second audio budget per
-  attempt; existing retries apply. Long queues may delay text processing
-  because the app deliberately retains one worker.
+  of being cut mid-speech. All local engines have the same 120-second input
+  ceiling. None guarantees correct transcription. The child process is not
+  a hardened OS sandbox. Each audio processing slice has a 240-second
+  budget. If that deadline expires after durable progress and notes remain,
+  the same batch is queued for continuation without charging a failed
+  attempt; attempt identifiers still increase. A deadline without progress
+  follows the existing bounded retry/review path. Extraction starts only
+  once all notes are transcribed. A secondary whose deadline has expired
+  is marked unavailable without reserving another cloud call. Long queues
+  may delay text processing because the app deliberately retains one worker.
 - Raw audio is not written to the application database, logs or files and
   is not sent to a speech API in local-only mode. With explicitly enabled
   remote recognition or remote contrast, validated decoded audio is sent

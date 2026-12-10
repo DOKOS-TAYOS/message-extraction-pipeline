@@ -69,7 +69,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
           # Report only redacted finding metadata, not matched text or secrets.
           report="$RUNNER_TEMP/gitleaks-report.json"
-          if "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts="--all --full-history -m" \
+          if "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact=100 --log-opts="--all --full-history -m" \
             --report-format json --report-path "$report" .; then
             exit 0
           else

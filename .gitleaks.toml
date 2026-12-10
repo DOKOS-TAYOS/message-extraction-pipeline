@@ -1,0 +1,13 @@
+# Preserve all built-in secret detection rules. The only exception below is
+# a public SHA-256 published by the Spanish CTC model card, not a credential.
+# Both findings were verified at scripts/audio_candidate_comparison.py:30.
+[extend]
+useDefault = true
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Exact public FastConformer tokens.txt asset checksum"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^scripts/audio_candidate_comparison\.py$''']
+regexes = ['''^556118db7946e6636018ef59c9e0537b05660b0398e995d60825081e77625e6a$''']

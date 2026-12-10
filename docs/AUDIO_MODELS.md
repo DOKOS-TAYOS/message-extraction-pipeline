@@ -605,3 +605,43 @@ process RSS and inspect the actual quantities, units, corrections and
 project names. No claims before actual results. Vosk grammar adaptation
 is a separate possible experiment, not permission to force a known
 answer or discard unrecognized words.
+
+### First measured Vosk results
+
+[Run 48491187500](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48491187500),
+commit `32be6d8`: installation of Vosk 0.3.45 / srt 3.5.3 and
+all twenty model/note/condition decodings succeeded on Linux Python 3.12.
+The same runner and five notes were used for both pipelines; Vosk uses
+native endpoints and Parakeet uses the existing pause segmentation.
+
+| Model | Clean lexical WER | 10 dB lexical WER | Model load | Loaded clean A07 | Peak RSS (whole 10-note process) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vosk Small ES | 41/130 = 31.54% | 63/130 = 48.46% | 0.158 s | 1.948 s | 341388 KiB |
+| Parakeet v3 | 14/130 = 10.77% | 15/130 = 11.54% | 1.286 s | 2.636 s | 1335244 KiB |
+
+Manual transcript review: Vosk correctly recognized the three clean
+order/correction notes including spoken decimals. It lost the initial
+two-hour quantity on A05 ("dicho amigos horas"), and on A07 changed
+"una hora" to "una obra" and dropped the explicit negation in the
+45-to-30-minute correction. At 10 dB it confused units/products
+(e.g. "dos siglos" instead of "dos kilos") and failed the three
+order/correction notes. The lexical metric includes differences in
+written/spoken number representation. No end-to-end business extraction
+or representative multi-speaker claim.
+
+Vosk Small is attractive for very low memory and startup time, but the
+measured critical errors rule it out as a primary general-dictation
+candidate for now. Keep the experiment reproducible without extending
+the supported catalogue. The optional big Spanish model is not tested;
+the 1.4 GB download weakens the original low-resource rationale.
+A constrained grammar is worth exploring only for genuinely restricted
+commands with out-of-vocabulary rejection, not for arbitrary orders.
+The [upstream adaptation guide](https://alphacephei.com/vosk/adaptation)
+describes dynamic vocabulary; [issue 1017](https://github.com/alphacep/vosk-api/issues/1017)
+reports poor unknown-word rejection for some Spanish/German small-model
+grammars, another reason to avoid forcing business names or quantities.
+The current production shortlist remains Parakeet and Whisper Base.
+No new recordings or production dependencies. The observed official
+archive digest is now pinned for repeated research runs, not an
+independent upstream signature. Windows and commercial native component
+review remain unvalidated.

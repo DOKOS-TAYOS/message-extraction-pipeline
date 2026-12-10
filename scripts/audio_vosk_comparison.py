@@ -22,10 +22,15 @@ def unpack_model(archive: Path, destination: Path) -> None:
     if not 0 < archive.stat().st_size <= 100_000_000:
         raise ValueError("Unexpected Vosk archive size")
     with archive.open("rb") as file:
-        print("Observed archive SHA-256:", hashlib.file_digest(file, "sha256").hexdigest())
+        print(
+            "Observed archive SHA-256:", hashlib.file_digest(file, "sha256").hexdigest()
+        )
     with zipfile.ZipFile(archive) as model_zip:
         entries = model_zip.infolist()
-        if len(entries) > 500 or sum(entry.file_size for entry in entries) > 250_000_000:
+        if (
+            len(entries) > 500
+            or sum(entry.file_size for entry in entries) > 250_000_000
+        ):
             raise ValueError("Unexpected expanded model size")
         names = set()
         for entry in entries:
@@ -85,7 +90,10 @@ def main() -> None:
     model = Model(model_path=str(args.model_dir.resolve(strict=True)))
     print(
         json.dumps(
-            {"model": "vosk-small-es", "load_seconds": round(time.monotonic() - start, 3)}
+            {
+                "model": "vosk-small-es",
+                "load_seconds": round(time.monotonic() - start, 3),
+            }
         ),
         flush=True,
     )

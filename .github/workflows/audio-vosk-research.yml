@@ -48,6 +48,8 @@ jobs:
       - name: Download official versioned Vosk weights for research
         run: |
           curl --fail --silent --show-error --location --max-time 120 --max-filesize 100000000 --proto '=https' https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip -o vosk-small-es.zip
+          # Digest observed in the initial research run, not upstream-signed.
+          echo '09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f  vosk-small-es.zip' | sha256sum --check
           candidate-runtime/venv/bin/python -m scripts.audio_vosk_comparison --archive vosk-small-es.zip --model-dir vosk-weights
       - name: Compare Vosk and Parakeet on the same runner
         env:

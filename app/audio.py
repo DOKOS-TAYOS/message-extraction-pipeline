@@ -196,6 +196,18 @@ def _run_worker(
     return result.stdout
 
 
+def _validated_transcript(value: object) -> str:
+    """Reject missing speech consistently without rewriting partial transcripts."""
+    if not isinstance(value, str) or len(value) > 100_000:
+        raise ValueError("Invalid audio transcription")
+    text = value.strip()
+    audible = re.sub(r"\[inaudible\]", "", text, flags=re.IGNORECASE)
+    if not any(char.isalnum() for char in audible):
+        raise ValueError("Audio transcription contains no intelligible speech")
+    text.encode("utf-8")
+    return text
+
+
 def transcribe_local(settings: "Settings", data: bytes, deadline: float) -> str:
     output = _run_worker(
         settings,
@@ -211,11 +223,7 @@ def transcribe_local(settings: "Settings", data: bytes, deadline: float) -> str:
     )
     if len(output) > MAX_API_RESPONSE_BYTES:
         raise ValueError("Local audio transcription failed")
-    text = json.loads(output)
-    if not isinstance(text, str) or not text.strip() or len(text) > 100_000:
-        raise ValueError("Local audio transcription is empty or invalid")
-    text.encode("utf-8")
-    return text.strip()
+    return _validated_transcript(json.loads(output))
 
 
 def _retrieve_whatsapp_audio(
@@ -257,33 +265,34 @@ def _validate_wav(data: bytes) -> None:
 
 
 def _gemini_response(payload: dict) -> tuple[str, dict[str, int]]:
-    if payload.get("promptFeedback", {}).get("blockReason"):
-        raise ValueError("Audio API request blocked")
+    feedback = payload.get("promptFeedback", {})
+    if not isinstance(feedback, dict) or feedback.get("blockReason"):
+        raise ValueError("Audio API request blocked or invalid")
     candidates = payload.get("candidates")
     if not isinstance(candidates, list) or len(candidates) != 1:
         raise ValueError("Audio API returned no single candidate")
     candidate = candidates[0]
-    if candidate.get("finishReason") != "STOP":
+    if not isinstance(candidate, dict) or candidate.get("finishReason") != "STOP":
         raise ValueError("Audio API transcription incomplete")
-    parts = candidate.get("content", {}).get("parts", [])
+    content = candidate.get("content")
+    if not isinstance(content, dict) or not isinstance(content.get("parts"), list):
+        raise ValueError("Invalid audio API content")
     fragments = []
-    for part in parts:
+    for part in content["parts"]:
+        if not isinstance(part, dict):
+            raise ValueError("Invalid audio API part")
         if part.get("thought") is True:
             continue
         if not isinstance(part.get("text"), str):
             raise ValueError("Unexpected non-text audio API response")
         fragments.append(part["text"])
     result = json.loads("".join(fragments))
-    text = result.get("transcript") if isinstance(result, dict) else None
-    if (
-        not isinstance(text, str)
-        or not text.strip()
-        or text.strip().lower() == "[inaudible]"
-        or len(text) > 100_000
-    ):
-        raise ValueError("Audio API transcription empty or invalid")
-    text.encode("utf-8")
+    text = _validated_transcript(
+        result.get("transcript") if isinstance(result, dict) else None
+    )
     usage = payload.get("usageMetadata", {})
+    if not isinstance(usage, dict):
+        raise ValueError("Invalid audio API usage metadata")
     input_tokens = usage.get("promptTokenCount", 0)
     output_tokens = usage.get("candidatesTokenCount", 0)
     thought_tokens = usage.get("thoughtsTokenCount", 0)
@@ -293,7 +302,7 @@ def _gemini_response(payload: dict) -> tuple[str, dict[str, int]]:
         for count in (input_tokens, output_tokens, thought_tokens, total)
     ):
         raise ValueError("Invalid audio API usage counters")
-    return text.strip(), {
+    return text, {
         "input_tokens": input_tokens,
         "output_tokens": max(output_tokens + thought_tokens, total - input_tokens),
     }
@@ -415,12 +424,9 @@ def transcribe_azure_speech(
         or phrases[0].get("channel", 0) != 0
     ):
         raise ValueError("Invalid mono Azure Speech result")
-    text = phrases[0].get("text")
-    if not isinstance(text, str) or not text.strip() or len(text) > 100_000:
-        raise ValueError("Empty or invalid Azure Speech transcription")
-    text.encode("utf-8")
+    text = _validated_transcript(phrases[0].get("text"))
     # Speech is metered by audio duration, not LLM token usage.
-    return text.strip(), {"input_tokens": 0, "output_tokens": 0}
+    return text, {"input_tokens": 0, "output_tokens": 0}
 
 
 def transcribe_remote(

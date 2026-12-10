@@ -912,7 +912,7 @@ has an ambiguous decimal, noisy product substitution and spurious
 
 | Role | Model | Approximate weight download | Status |
 | --- | --- | ---: | --- |
-| Lead accuracy/resource candidate | Cohere Transcribe 2 Nano Q8 | 504 MB | Experimental worker; short-note Windows/Linux smoke passed, long-note requalification pending |
+| Lead accuracy/resource candidate | Cohere Transcribe 2 Nano Q8 | 504 MB | Experimental worker; synthetic short/long and contrast checks passed on Windows/Linux |
 | Established CPU reference | Parakeet v3 INT8 | 671 MB | Already selectable in optional worker, accuracy and speed reference |
 | Independent higher-capacity contrast | Whisper Medium | 1530 MB | Selectable in the optional catalog, MIT-declared weights; preserved quantities/corrections on prior ten variants |
 | Minimal existing runtime option | Whisper Base | 145 MB | Already selectable; correction omission risk |
@@ -986,3 +986,14 @@ For the 2.5 GB aggregate weight budget, prioritize Cohere+Whisper Medium
 Cohere+Parakeet+Base (~1.32 GB) for a faster alternative. Do not select
 a default based on synthetic repetition alone. Runtime packages, model
 metadata, caches, temporary downloads and process RSS are separate.
+
+[Run 48558843869](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48558843869)
+passed all four native qualification matrix jobs. After pause segmentation,
+both platforms recovered 9/9 and 25/25 complete synthetic phrases, with
+silence rejection. Cohere/Parakeet agreed on the short fixture (3.76 s
+Linux, 4.82 s Windows, cold pair). Cohere/Medium correctly raised a
+critical disagreement (5.55 s Linux, 14.06 s Windows): Medium misrecognized
+the quantity. These results validate the mechanism, not the accuracy of
+all long speech or a deployment default. The optional setup accepts
+`--max-model-bytes 2500000000` for pre-download aggregate asset checking
+and records actual asset sizes. The model budget excludes runtime and RAM.

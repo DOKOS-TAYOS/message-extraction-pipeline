@@ -51,7 +51,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m scripts.setup_audio --model cohere-nano --model $env:PARTNER --directory cohere-qualification
+          python -m scripts.setup_audio --model cohere-nano --model $env:PARTNER --max-model-bytes 2500000000 --directory cohere-qualification
       - name: Transcribe the synthetic fixture through the isolated worker
         run: python -m scripts.audio_cohere_smoke --runtime cohere-qualification
       - name: Verify bidirectional local contrast through application API

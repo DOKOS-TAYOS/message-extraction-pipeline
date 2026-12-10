@@ -110,8 +110,15 @@ It verifies the exact model size and SHA-256 before the load check.
 It is not the default and does not change existing environments.
 
 ~~~powershell
-python -m scripts.setup_audio --model cohere-nano --model parakeet-v3 --directory data/audio-cohere-runtime
+python -m scripts.setup_audio --model cohere-nano --model parakeet-v3 --max-model-bytes 2500000000 --directory data/audio-cohere-runtime
 ~~~
+
+For a higher-capacity contrast, replace `parakeet-v3` with `whisper-medium`.
+The optional `--max-model-bytes` checks the combined pinned model asset
+sizes after isolated dependency provisioning but before any model download.
+The installer also verifies actual model asset sizes and records them in
+`catalog.json`. The limit excludes runtime dependencies, license files,
+caches and temporary disk space. It is not a process RAM limit.
 
 Use the printed `AUDIO_PYTHON`, `AUDIO_MODEL_DIR`, and `AUDIO_ENGINE=cohere`
 for the primary, or select `AUDIO_SECONDARY_ENGINE=cohere` and the matching

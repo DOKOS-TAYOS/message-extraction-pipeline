@@ -32,7 +32,7 @@ MODELS = {
         "cstr/cohere-transcribe-2.0-nano-GGUF",
         "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
         [COHERE_MODEL],
-        "experimental Spanish CPU candidate; native qualification pending",
+        "experimental Spanish CPU candidate; native synthetic tests passed",
     ),
     "whisper-base": (
         "whisper",
@@ -96,6 +96,57 @@ def selected_models(
     return selected
 
 
+def model_asset_sizes(python: Path, selected: list[str]) -> dict[str, int]:
+    """Resolve all pinned model assets before downloading any weights."""
+    specs = {
+        name: [MODELS[name][2], MODELS[name][3], MODELS[name][4]]
+        for name in selected
+    }
+    result = subprocess.run(
+        [
+            str(python),
+            "-I",
+            "-c",
+            "import json,sys; from huggingface_hub import HfApi\n"
+            "api=HfApi(endpoint='https://huggingface.co', token=False)\n"
+            "sizes={}\n"
+            "for name,(repo,revision,files) in json.loads(sys.argv[1]).items():\n"
+            "    info=api.model_info(repo, revision=revision, files_metadata=True)\n"
+            "    assets=[s for s in info.siblings if s.rfilename in files]\n"
+            "    if info.sha != revision or not assets or any(\n"
+            "        type(s.size) is not int or s.size <= 0 for s in assets):\n"
+            "        raise ValueError('Missing pinned model asset metadata')\n"
+            "    sizes[name]=sum(s.size for s in assets)\n"
+            "print(json.dumps(sizes))",
+            json.dumps(specs),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    sizes = json.loads(result.stdout)
+    if (
+        not isinstance(sizes, dict)
+        or set(sizes) != set(selected)
+        or any(type(size) is not int or size <= 0 for size in sizes.values())
+    ):
+        raise ValueError("Invalid pinned model asset sizes")
+    return sizes
+
+
+def check_model_budget(sizes: dict[str, int], limit: int) -> None:
+    total = sum(sizes.values())
+    if limit <= 0 or total > limit:
+        raise ValueError(f"Model assets require {total} bytes; budget is {limit} bytes")
+
+
+def installed_asset_bytes(model: Path, files: list[str]) -> int:
+    return sum(
+        (model / name).stat().st_size for name in files if (model / name).is_file()
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=Path("data/audio-runtime"))
@@ -105,6 +156,9 @@ def main() -> None:
     selection.add_argument("--decoder-only", action="store_true")
     parser.add_argument("--list-models", action="store_true")
     parser.add_argument("--mit-weights-only", action="store_true")
+    parser.add_argument(
+        "--max-model-bytes", type=int, help="Optional aggregate model asset byte limit."
+    )
     args = parser.parse_args()
     if args.list_models:
         for name, (engine, license_id, _, _, _, note) in MODELS.items():
@@ -112,6 +166,10 @@ def main() -> None:
         return
     if args.decoder_only and args.mit_weights_only:
         parser.error("--mit-weights-only requires a model selection.")
+    if args.max_model_bytes is not None and (
+        args.decoder_only or args.max_model_bytes <= 0
+    ):
+        parser.error("--max-model-bytes requires models and a positive byte limit.")
     selected = [] if args.decoder_only else selected_models(args, parser)
     if sys.version_info[:2] not in {(3, 12), (3, 13), (3, 14)} or sys.maxsize <= 2**32:
         parser.error("Use a supported 64-bit Python 3.12, 3.13 or 3.14.")
@@ -193,6 +251,11 @@ def main() -> None:
         print("AUDIO_ENGINE=gemini")
         print("Cloud audio remains disabled; see docs/AUDIO.md before enabling.")
         return
+    planned_sizes = None
+    if args.max_model_bytes is not None:
+        planned_sizes = model_asset_sizes(python, selected)
+        check_model_budget(planned_sizes, args.max_model_bytes)
+        print(f"Planned model asset bytes: {sum(planned_sizes.values())}", flush=True)
     installed = []
     for name in selected:
         engine, license_id, repo, revision, patterns, note = MODELS[name]
@@ -215,6 +278,9 @@ def main() -> None:
             ],
             check=True,
         )
+        asset_bytes = installed_asset_bytes(model, patterns)
+        if planned_sizes is not None and asset_bytes != planned_sizes[name]:
+            raise ValueError("Installed model asset size differs from pinned metadata")
         if name == "cohere-nano":
             asset = model / COHERE_MODEL
             if asset.stat().st_size != COHERE_BYTES:
@@ -244,6 +310,7 @@ def main() -> None:
                 "repo": repo,
                 "revision": revision,
                 "directory": model.as_posix(),
+                "asset_bytes": asset_bytes,
                 "note": note,
             }
         )
@@ -251,6 +318,7 @@ def main() -> None:
         json.dumps(installed, indent=2) + "\n", encoding="utf-8"
     )
     print("Audio runtime installed. It is not enabled yet.")
+    print("Installed model asset bytes:", sum(item["asset_bytes"] for item in installed))
     print("Select one primary configuration; optionally configure a secondary model.")
     for item in installed:
         print(f"# {item['id']} ({item['license']})")

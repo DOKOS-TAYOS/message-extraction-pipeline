@@ -854,3 +854,65 @@ command but the evaluator failed to locate its expected text output.
 This is an evaluation adapter error, not evidence of model failure.
 Use explicit `-of` output base in the retry. All three observed Hub
 revisions are now fixed in the evaluator, and LFS SHA-256 is checked.
+
+### Completed GGUF results and shortlist
+
+[Retry 48497963064](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48497963064):
+all three matrix jobs succeeded, 30 candidate decodings and 30 paired
+Parakeet decodings, including the corrected explicit output path.
+TranscribePsy reproduced its earlier normalized and lexical edit counts.
+All candidates remain evaluation-only. Model revisions are pinned and
+the observed bytes match Hub metadata.
+
+| Model | Asset bytes | Lexical edits clean/noisy | Number-normalized edits clean/noisy (of 130 each) | Maximum native RSS KiB | Cold clean A07 seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cohere Transcribe 2 Nano Q8 | 504498240 | 5 / 5 | 2 / 2 | 1027524 | 5.296 |
+| TranscribePsy EU-sub Q8 | 304879584 | 15 / 11 | 6 / 8 | 830012 | 13.756 |
+| Canary 180M Q8 | 218447648 | 56 / 51 | 43 / 37 | 571700 | 4.771 |
+
+Paired Parakeet normalized edits were 2/130 clean and 9–10/130 noisy.
+In the Cohere job its peak whole-process RSS was 1415632 KiB and loaded
+clean/noisy A07 inference took 6.770/6.771 s, versus Cohere cold
+5.296/6.168 s. These timings have distinct load boundaries; comparisons
+are limited to the same runner, not universal hardware performance.
+Cohere's short-note cold times were 0.833–1.140 s.
+
+Manual transcript inspection: Cohere retained all tested order quantities,
+products, units, durations and explicit corrections across the ten
+variants, with name errors on the long note (including Kwanzaa and
+Queensland). This is not end-to-end record correctness. Canary GGUF
+resolved the previous ONNX missing spaces without reference-driven
+repair but truncated both 65-second notes, losing multiple tasks and
+the correction. Do not select this pipeline. A bounded segmented
+Canary test could be a separate future study; it is not necessary to
+keep expanding the present shortlist. TranscribePsy is compact but
+has an ambiguous decimal, noisy product substitution and spurious
+100 in the noisy long note.
+
+#### Freeze the exploratory shortlist
+
+| Role | Model | Approximate weight download | Status |
+| --- | --- | ---: | --- |
+| Lead accuracy/resource candidate | Cohere Transcribe 2 Nano Q8 | 504 MB | Experimental native runtime; needs Windows and commercial component review |
+| Established CPU reference | Parakeet v3 INT8 | 671 MB | Already selectable in optional worker, accuracy and speed reference |
+| Independent higher-capacity contrast | Whisper Medium | 1530 MB | Experimental, MIT-declared weights; preserved quantities/corrections on prior ten variants |
+| Minimal existing runtime option | Whisper Base | 145 MB | Already selectable; correction omission risk |
+| Lightweight reserve | TranscribePsy EU-sub Q8 | 305 MB | Experimental native runtime, related to Parakeet; not independent ensemble evidence |
+
+The user-specified 2.5 GB limit has been applied to each model download.
+If also treated as an aggregate weight budget, Cohere+Parakeet+Base
+is approximately 1.32 GB; adding the TranscribePsy reserve is about
+1.63 GB. Cohere+Medium+Base is approximately 2.18 GB. Cohere+Parakeet+
+Medium exceeds 2.5 GB, so use alternative profiles instead. These
+figures exclude runtime, archives, caches and temporary disk space,
+and do not bound peak RAM. Do not require all models to be installed.
+
+No further general model search is needed before validating the
+shortlist. Next gates: held-out multiple Spanish speakers, realistic
+background interference, accents and quiet speech, explicit business
+field accuracy (including task association/negation, not merely WER),
+independent model errors and selective contrast, CPU timing/memory
+on target Windows hardware, and native runtime/weight license review.
+Cohere is the strongest candidate on this small corpus, not yet a
+certified default. Keep the existing application behavior, raw default,
+MIT project code, optional CPU path and mandatory manual review.

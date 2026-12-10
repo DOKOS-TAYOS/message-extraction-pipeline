@@ -673,3 +673,55 @@ HF metadata and downloaded file sizes enforce the weight cap for CT2;
 Vosk has a 2.5 GB compressed and 4 GB expanded safety bound. Peak RAM
 may be higher than 2.5 GB; do not treat the download cap as a memory
 guarantee. No new production dependencies or default changes.
+
+### Measured larger-model results
+
+[Run 48492204209](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48492204209),
+commit `5c1a36c`, completed all four matrix jobs. All 80 decodings
+(40 candidate, 40 paired Parakeet) succeeded. Five consented notes,
+130 reference words per condition, one speaker, clean and deterministic
+10 dB white noise. The normalized edit counts below were recomputed
+from the actual logs using the existing bounded Spanish cardinal and
+explicit decimal equivalences of the agreement diagnostic. Neither
+metric is an end-to-end semantic score; e.g., "2,5 kg" versus "dos kilos
+y medio" is still a lexical difference.
+
+| Model | Download bytes | Lexical edits clean/noisy | Number-normalized edits clean/noisy | Peak RSS KiB | Loaded clean A07 seconds (paired Parakeet seconds) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Medium | 1530571713 | 9 / 14 | 5 / 10 | 2198908 | 16.032 (7.695) |
+| Turbo | 1621665983 | 8 / 13 | 5 / 10 | 1728456 | 12.780 (2.974) |
+| Large v3 INT8 | 1560274044 | 15 / 7 | 10 / 4 | 2620476 | 18.726 (2.644) |
+| Vosk full ES | 1484681703 | 30 / 37 | 13 / 18 | 4440284 | 11.872 (6.496) |
+
+Parakeet's clean lexical/normalized edits were 14/2 on all four
+runners; noisy edits 15/10 in the three Whisper jobs and 13/9 in the
+Vosk job (small variation across hosts). Peak RSS was 1348600–1374452
+KiB. Cross-job timing is not a controlled comparison because hardware
+speed varies; compare each candidate with its same-run baseline.
+Vosk full expands to 2406707287 bytes, so it fits the 2.5 GB model-only
+disk cap after extraction but not including runtime/archive; its peak
+RSS is about 4.23 GiB. The observed archive SHA-256 is now pinned
+in the research workflow, not an upstream signature.
+
+Manual inspection of the transcripts:
+- Medium preserved all tested quantities, units, durations and explicit
+  corrections in both conditions; project names remained incorrect.
+  Its noisy A03 used "2,5 kg" and correctly retained both products and
+  quantities while Parakeet corrupted the half-unit phrase and product.
+- Turbo preserved the clean long-note correction but lost it at 10 dB
+  (kept 45 minutes). Large v3 INT8 instead preserved the noisy correction
+  but changed the clean note to 35 minutes. Both misspelled names.
+- Vosk full improved on Small (different runner, same corpus/conditions),
+  but omitted the decimal separator on clean A04, lost the negation on
+  A07, and missed the initial two-hour quantity in noisy A05. Much
+  higher RAM than Parakeet despite the compressed archive size.
+
+Keep Parakeet as fast accuracy-oriented candidate and Base as lightweight.
+Medium is the most promising larger contrast candidate from this limited
+experiment. Parakeet plus Medium is about 2.20 GB of weight downloads,
+or about 2.35 GB including Base, excluding dependencies and temporary
+download files. Sequential model execution avoids simultaneous weight
+residency; these are not peak-memory guarantees. Do not select defaults
+or claim commercial correctness from one speaker and five notes.
+Keep all candidate experiments out of production until representative
+evaluation, license/provenance and Windows deployment checks pass.

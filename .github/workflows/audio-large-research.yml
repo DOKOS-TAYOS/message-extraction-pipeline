@@ -57,6 +57,8 @@ jobs:
           candidate-runtime/venv/bin/python -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --no-binary=srt vosk==0.3.45 srt==3.5.3
           candidate-runtime/venv/bin/python -m pip check
           curl --fail --silent --show-error --location --max-time 300 --max-filesize 2500000000 --proto '=https' https://alphacephei.com/vosk/models/vosk-model-es-0.42.zip -o vosk-large-es.zip
+          # Observed in the first successful experiment; not an upstream signature.
+          echo 'bbbfaf9239bed5dcb0d140886b5834fcc13c13c7fb2f2799ae790f03ff20bfce  vosk-large-es.zip' | sha256sum --check
           candidate-runtime/venv/bin/python -m scripts.audio_vosk_comparison --archive vosk-large-es.zip --model-dir vosk-weights --large
       - name: Evaluate baseline and candidate sequentially on the same runner
         env:

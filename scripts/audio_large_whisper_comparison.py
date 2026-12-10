@@ -78,9 +78,7 @@ def prepare(name: str, root: Path) -> None:
             endpoint="https://huggingface.co",
         )
         shutil.copyfile(config, directory / "preprocessor_config.json")
-    total = sum(
-        file.stat().st_size for file in directory.iterdir() if file.is_file()
-    )
+    total = sum(file.stat().st_size for file in directory.iterdir() if file.is_file())
     if total > MAX_WEIGHT_BYTES:
         raise ValueError("Model exceeds requested download budget")
     print(json.dumps({"model": name, "asset_bytes": total}), flush=True)

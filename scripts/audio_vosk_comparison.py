@@ -18,9 +18,7 @@ MODEL_NAME = "vosk-model-small-es-0.42"
 LARGE_MODEL_NAME = "vosk-model-es-0.42"
 
 
-def unpack_model(
-    archive: Path, destination: Path, *, large: bool = False
-) -> None:
+def unpack_model(archive: Path, destination: Path, *, large: bool = False) -> None:
     """Bound and validate an official versioned archive before extracting data."""
     model_name = LARGE_MODEL_NAME if large else MODEL_NAME
     compressed_limit = 2_500_000_000 if large else 100_000_000
@@ -92,7 +90,9 @@ def main() -> None:
     args = parser.parse_args()
     if args.archive is not None:
         unpack_model(
-            args.archive.resolve(strict=True), args.model_dir.resolve(), large=args.large
+            args.archive.resolve(strict=True),
+            args.model_dir.resolve(),
+            large=args.large,
         )
         return
     if args.manifest is None:

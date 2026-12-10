@@ -217,7 +217,10 @@ class Store:
                         raise ValueError("Invalid alternate transcription")
                     alternate.encode("utf-8")
                 if status not in {
-                    "skipped", "unavailable", "lexical_agreement", "disagreement",
+                    "skipped",
+                    "unavailable",
+                    "lexical_agreement",
+                    "disagreement",
                     "critical_disagreement",
                 }:
                     raise ValueError("Invalid contrast status")

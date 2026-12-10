@@ -414,7 +414,7 @@ def transcribe_azure_speech(
         not isinstance(phrases, list)
         or len(phrases) != 1
         or not isinstance(phrases[0], dict)
-        or phrases[0].get("channel") != 0
+        or phrases[0].get("channel", 0) != 0
     ):
         raise ValueError("Invalid mono Azure Speech result")
     text = phrases[0].get("text")
@@ -463,7 +463,9 @@ def transcribe_whatsapp_api(
 
 def remote_usage_label(settings: "Settings") -> str:
     return "audio:" + (
-        settings.audio_api_model if settings.audio_engine == "gemini" else "azure-speech"
+        settings.audio_api_model
+        if settings.audio_engine == "gemini"
+        else "azure-speech"
     )
 
 
@@ -484,26 +486,33 @@ def transcribe_with_contrast(
     record_usage: Callable[[str, dict[str, int]], None],
 ) -> AudioContrast:
     """Keep the original primary; never choose a majority or silently upload."""
-    if settings.audio_engine not in {"whisper", "parakeet"}:
-        raise ValueError("Contrast requires a local primary")
+    if (
+        settings.audio_engine not in {"whisper", "parakeet"}
+        or settings.audio_secondary_policy not in {"always", "risk"}
+        or settings.audio_language != "es"
+    ):
+        raise ValueError("Invalid local-primary contrast configuration")
     secondary = settings.secondary_audio_settings()
     primary = transcribe_local(settings, data, deadline)
     status = "skipped"
     alternate = None
     if settings.audio_secondary_policy == "always" or needs_contrast(primary):
+        remote = secondary.audio_engine in {"gemini", "azure_speech"}
         try:
-            if secondary.audio_engine in {"gemini", "azure_speech"}:
+            if remote:
                 if not secondary.audio_allow_cloud:
                     raise ValueError("Cloud audio not authorized")
                 reserve()
                 alternate, usage = transcribe_remote(secondary, data, deadline)
-                record_usage(remote_usage_label(secondary), usage)
             else:
                 alternate = transcribe_local(secondary, data, deadline)
         except Exception:
             # Secondary failure is visible during review; do not log its body.
             status = "unavailable"
         else:
+            # A persistence failure is not an optional model failure.
+            if remote:
+                record_usage(remote_usage_label(secondary), usage)
             result = compare(
                 {"hypothesis": primary, "status": "ok"},
                 {"hypothesis": alternate, "status": "ok"},

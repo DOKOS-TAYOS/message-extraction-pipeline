@@ -301,7 +301,9 @@ class Settings:
                 or self.audio_language != "es"
                 or self.audio_secondary_policy not in {"always", "risk"}
             ):
-                raise ValueError("Contrast requires a Spanish local primary and valid policy.")
+                raise ValueError(
+                    "Contrast requires a Spanish local primary and valid policy."
+                )
             alternate = self.secondary_audio_settings()
             if (
                 alternate.audio_engine == self.audio_engine
@@ -320,7 +322,9 @@ class Settings:
             if self.audio_engine == "azure_speech" and not re.fullmatch(
                 r"[a-z0-9][a-z0-9-]{0,62}", self.audio_azure_resource
             ):
-                raise ValueError("Set AUDIO_AZURE_RESOURCE to the Azure Speech resource name.")
+                raise ValueError(
+                    "Set AUDIO_AZURE_RESOURCE to the Azure Speech resource name."
+                )
             key = self.audio_api_key
             if (
                 not key

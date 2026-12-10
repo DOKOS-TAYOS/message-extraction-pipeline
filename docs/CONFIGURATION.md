@@ -50,8 +50,9 @@ a successful download.
 Audio remains disabled by default. See [audio setup](AUDIO.md) for
 `WHATSAPP_AUDIO_SOURCES`, `AUDIO_ENGINE`, model/runtime paths and the separate
 Meta media credential. Local engines are `parakeet` and `whisper`. The
-optional `gemini` engine requires `AUDIO_ALLOW_CLOUD=1`, independent API
-credentials, explicit model and positive daily/monthly call limits.
+optional `gemini` and `azure_speech` engines require `AUDIO_ALLOW_CLOUD=1`,
+independent API credentials, explicit model/resource and positive daily/monthly
+call limits. Optional contrast is disabled unless `AUDIO_SECONDARY_ENGINE` is set.
 The original text and JSON contracts are unchanged. Keep all audio settings
 in the private dotenv configuration.
 
@@ -64,6 +65,7 @@ the same provider; it is disabled by default.
 | --- | --- |
 | `openai` | Responses API; `OPENAI_API_KEY`; approved standard/EU endpoint |
 | `chat_completions` | Explicit compatible HTTPS endpoint with strict JSON Schema; `AI_API_KEY` |
+| `azure_openai` | Azure OpenAI/Foundry v1 strict JSON Schema deployment; `AI_API_KEY` |
 | `anthropic` | Fixed Anthropic Messages API; `AI_API_KEY`; model with structured outputs |
 | `llama_cpp` | Local llama-server chat API with schema constraints; optional `AI_API_KEY` |
 

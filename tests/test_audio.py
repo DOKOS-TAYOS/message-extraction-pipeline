@@ -15,7 +15,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.audio import download_audio, transcribe_gemini, transcribe_local
+from app.audio import (
+    download_audio,
+    transcribe_azure_speech,
+    transcribe_gemini,
+    transcribe_local,
+    transcribe_with_contrast,
+)
 from app.domain import Order
 from app.excel import read_catalog, read_mapping
 from app.main import create_app
@@ -645,3 +651,336 @@ def test_gemini_failure_never_falls_back_to_local_or_extracts(
     assert job["state"] == "review"
     assert store.audio_for_job(job["id"])[0]["media_id"] == "456"
     assert store.list_rows("SELECT calls FROM inference_calls")[0]["calls"] == 1
+
+
+def _contrast_settings(tmp_path: Path) -> Settings:
+    settings = _settings(tmp_path)
+    model = tmp_path / "second-model"
+    model.mkdir()
+    for name in ("config.json", "model.bin", "tokenizer.json"):
+        (model / name).touch()
+    return replace(
+        settings,
+        audio_secondary_engine="whisper",
+        audio_secondary_model_dir=str(model),
+    )
+
+
+def test_contrast_configuration_is_optional(tmp_path: Path) -> None:
+    settings = _contrast_settings(tmp_path)
+    settings.validate()
+    for changes in (
+        {"audio_secondary_model_dir": settings.audio_model_dir},
+        {"audio_secondary_engine": "unknown"},
+        {"audio_secondary_policy": "unknown"},
+        {"audio_language": "en"},
+        {"audio_secondary_engine": "gemini"},
+    ):
+        with pytest.raises(ValueError):
+            replace(settings, **changes).validate()
+    replace(settings, audio_secondary_engine="", audio_secondary_policy="bad").validate()
+    replace(
+        settings, whatsapp_audio_sources="[]", audio_secondary_engine="bad"
+    ).validate()
+
+
+@pytest.mark.parametrize(
+    ("policy", "primary", "alternate", "expected", "count"),
+    [
+        ("always", "45 no, 30 minutos", "45 minutos", "critical_disagreement", 2),
+        ("always", "Dos cajas", "2 cajas", "lexical_agreement", 2),
+        ("always", "informe Alba", "informe Alma", "disagreement", 2),
+        ("always", "dos cajas", None, "unavailable", 2),
+        ("risk", "Buenos días", "Buenos días", "skipped", 1),
+        ("risk", "2 cajas", "3 cajas", "critical_disagreement", 2),
+    ],
+)
+def test_sequential_contrast_never_rewrites_primary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    policy: str,
+    primary: str,
+    alternate: str | None,
+    expected: str,
+    count: int,
+) -> None:
+    settings = replace(_contrast_settings(tmp_path), audio_secondary_policy=policy)
+    calls = []
+
+    def recognize(config: Settings, data: bytes, deadline: float) -> str:
+        assert data == b"OggS note"
+        calls.append(config.audio_model_dir)
+        if len(calls) == 1:
+            return primary
+        if alternate is None:
+            raise TimeoutError("Synthetic failure")
+        return alternate
+
+    def unexpected_reservation() -> None:
+        pytest.fail("Local models must not consume API calls")
+
+    def unexpected_usage(model: str, usage: dict) -> None:
+        pytest.fail("Local models must not record cloud usage")
+
+    monkeypatch.setattr("app.audio.transcribe_local", recognize)
+    result = transcribe_with_contrast(
+        settings,
+        b"OggS note",
+        time.monotonic() + 10,
+        unexpected_reservation,
+        unexpected_usage,
+    )
+    assert result.primary == primary
+    assert result.status == expected
+    assert result.alternate == (alternate if count == 2 else None)
+    assert calls == [
+        settings.audio_model_dir,
+        settings.audio_secondary_model_dir,
+    ][:count]
+
+
+@pytest.mark.parametrize(
+    "allowed,budget,primary_ok",
+    [(False, True, True), (True, False, True), (True, True, False), (True, True, True)],
+)
+def test_cloud_contrast_requires_explicit_opt_in_budget_and_primary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    allowed: bool,
+    budget: bool,
+    primary_ok: bool,
+) -> None:
+    settings = replace(
+        _settings(tmp_path),
+        audio_secondary_engine="gemini",
+        audio_allow_cloud=allowed,
+        audio_api_model="gemini-test",
+        audio_api_key="synthetic-audio-api-key",
+        ai_daily_call_limit=10,
+        ai_monthly_call_limit=100,
+    )
+    calls = []
+
+    def local(config: Settings, data: bytes, deadline: float) -> str:
+        calls.append("local")
+        if not primary_ok:
+            raise ValueError("Synthetic local failure")
+        return "dos cajas"
+
+    def reserve() -> None:
+        calls.append("reserve")
+        if not budget:
+            raise ValueError("Synthetic budget exhausted")
+
+    def remote(
+        config: Settings, data: bytes, deadline: float
+    ) -> tuple[str, dict]:
+        assert config.audio_engine == "gemini"
+        assert data == b"OggS note"
+        calls.append("remote")
+        return "tres cajas", {"input_tokens": 10, "output_tokens": 1}
+
+    def usage(model: str, counts: dict) -> None:
+        assert model == "audio:gemini-test"
+        assert counts == {"input_tokens": 10, "output_tokens": 1}
+        calls.append("usage")
+
+    monkeypatch.setattr("app.audio.transcribe_local", local)
+    monkeypatch.setattr("app.audio.transcribe_remote", remote)
+    if not primary_ok:
+        with pytest.raises(ValueError):
+            transcribe_with_contrast(
+                settings, b"OggS note", time.monotonic() + 10, reserve, usage
+            )
+        assert calls == ["local"]
+        return
+    result = transcribe_with_contrast(
+        settings, b"OggS note", time.monotonic() + 10, reserve, usage
+    )
+    if allowed and budget:
+        assert calls == ["local", "reserve", "remote", "usage"]
+        assert result.status == "critical_disagreement"
+    else:
+        assert calls == (["local", "reserve"] if allowed else ["local"])
+        assert result.status == "unavailable"
+    assert result.primary == "dos cajas"
+
+
+def test_contrast_is_durable_private_and_visible_in_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.audio import AudioContrast
+
+    settings = _contrast_settings(tmp_path)
+    app = create_app(settings, start_worker=False)
+    store = app.state.store
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    store.ingest_whatsapp([AudioMessage("m", "sender", 100, "456", "123")])
+    calls = []
+
+    def transcribe(*args: object) -> AudioContrast:
+        calls.append(1)
+        return AudioContrast(
+            "Ponme 2 kg de patata",
+            "Ponme 3 kg de patata <script>alternate-only</script>",
+            "critical_disagreement",
+            "whisper",
+            "whisper",
+        )
+
+    def extract(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert "Ponme 2 kg de patata" in body["input"]
+        assert "alternate-only" not in body["input"]
+        result = {
+            "intent": "new",
+            "operations": [
+                {
+                    "action": "add",
+                    "product": "patata",
+                    "quantity": "2",
+                    "unit": "kg",
+                    "evidence": "Ponme 2 kg de patata",
+                }
+            ],
+            "delivery_date": None,
+            "ambiguities": [],
+            "evidence": "Ponme 2 kg de patata",
+        }
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": json.dumps(result)}
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 10, "output_tokens": 10},
+            },
+        )
+
+    monkeypatch.setattr("app.worker.transcribe_whatsapp_contrast", transcribe)
+    with httpx.Client(transport=httpx.MockTransport(extract)) as client:
+        assert process_one(store, settings, catalog, client)
+        job = store.list_rows("SELECT * FROM jobs")[0]
+        assert job["state"] == "review"
+        assert job["proposed"] is not None
+        assert "Transcriptores discrepantes" in job["issues"]
+        assert store.context(job)[1][0]["text"] == "Ponme 2 kg de patata"
+        assert store.audio_for_job(job["id"])[0]["media_id"] is None
+        rows = store.audio_contrasts(job["id"])
+        assert rows[0]["status"] == "critical_disagreement"
+        assert "alternate-only" in rows[0]["alternate_text"]
+        store.reprocess(job["id"], job["review_revision"], "operator")
+        assert process_one(store, settings, catalog, client)
+    assert calls == [1]
+    job = store.list_rows("SELECT * FROM jobs")[0]
+    assert "Transcriptores discrepantes" in job["issues"]
+    assert store.list_rows("SELECT id FROM orders") == []
+    with TestClient(app) as client:
+        assert client.get(f"/reviews/{job['id']}").status_code == 401
+        result = client.get(
+            f"/reviews/{job['id']}",
+            auth=(settings.admin_user, settings.admin_password),
+        )
+        assert result.status_code == 200
+        assert "Ver transcripción alternativa" in result.text
+        assert "&lt;script&gt;alternate-only&lt;/script&gt;" in result.text
+        assert "<script>alternate-only</script>" not in result.text
+    store.resolve(
+        job["id"],
+        Order.model_validate_json(job["proposed"]),
+        "operator",
+        revision=job["review_revision"],
+    )
+    with store.tx(True) as db:
+        db.execute(
+            "UPDATE jobs SET finished=? WHERE id=?",
+            (time.time() - 172800, job["id"]),
+        )
+    store.purge_processed_text(1)
+    assert store.audio_contrasts(job["id"])[0]["alternate_text"] is None
+
+
+def _azure_settings(tmp_path: Path) -> Settings:
+    return replace(
+        _gemini_settings(tmp_path),
+        audio_engine="azure_speech",
+        audio_azure_resource="synthetic-speech",
+        audio_api_model="",
+    )
+
+
+def test_azure_speech_opt_in_and_multipart_request(tmp_path: Path) -> None:
+    settings = _azure_settings(tmp_path)
+    settings.validate()
+    for changes in (
+        {"audio_allow_cloud": False},
+        {"audio_azure_resource": "evil.invalid/path"},
+        {"audio_api_key": settings.meta_media_token},
+        {"ai_daily_call_limit": 0},
+    ):
+        with pytest.raises(ValueError):
+            replace(settings, **changes).validate()
+    wav = _wav()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == (
+            "https://synthetic-speech.cognitiveservices.azure.com/"
+            "speechtotext/transcriptions:transcribe?api-version=2025-10-15"
+        )
+        assert request.headers["Ocp-Apim-Subscription-Key"] == settings.audio_api_key
+        assert "Authorization" not in request.headers
+        assert request.headers["Content-Type"].startswith("multipart/form-data;")
+        assert wav in request.content
+        assert b'"locales": ["es-ES"]' in request.content
+        assert settings.meta_media_token.encode() not in request.content
+        return httpx.Response(
+            200,
+            stream=httpx.ByteStream(
+                b'{"combinedPhrases":[{"text":"Dos cajas de leche"}]}'
+            ),
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        text, usage = transcribe_azure_speech(
+            client, settings, wav, time.monotonic() + 10
+        )
+    assert text == "Dos cajas de leche"
+    assert usage == {"input_tokens": 0, "output_tokens": 0}
+
+
+@pytest.mark.parametrize(
+    ("status", "payload"),
+    [
+        (302, {}),
+        (429, {}),
+        (200, {"combinedPhrases": []}),
+        (200, {"combinedPhrases": [{"text": ""}]}),
+        (200, {"combinedPhrases": [{"channel": 1, "text": "Other channel"}]}),
+    ],
+)
+def test_azure_speech_rejects_unusable_results(
+    tmp_path: Path, status: int, payload: dict
+) -> None:
+    settings = _azure_settings(tmp_path)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "synthetic-speech.cognitiveservices.azure.com"
+        return httpx.Response(
+            status,
+            headers={"Location": "https://untrusted.invalid/"},
+            stream=httpx.ByteStream(json.dumps(payload).encode()),
+        )
+
+    with httpx.Client(
+        transport=httpx.MockTransport(handler), follow_redirects=True
+    ) as client:
+        with pytest.raises(ValueError):
+            transcribe_azure_speech(client, settings, _wav(), time.monotonic() + 10)

@@ -119,6 +119,7 @@ def compare(primary: dict | None, alternate: dict | None) -> dict:
         "requires_review": True,
     }
 
+
 def needs_contrast(text: str) -> bool:
     """Conservative escalation heuristic, not calibrated ASR confidence."""
     try:

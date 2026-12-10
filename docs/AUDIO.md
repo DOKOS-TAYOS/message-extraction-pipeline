@@ -4,7 +4,7 @@ The default text and signed JSON ingestion paths are unchanged. Enable audio
 only for explicitly selected WhatsApp Cloud API source names. The same
 authenticated webhook receives voice notes; no new public endpoint, GPU,
 paid speech API or external transcription service is required for local mode.
-An explicitly enabled Gemini API mode is also available below. The order
+Explicit Gemini and Azure Speech API modes and sequential contrast are available below. The order
 extraction provider is still separately configured and may be cloud-based.
 
 ## Setup on a native Windows or Linux host
@@ -47,8 +47,9 @@ python -m scripts.setup_audio --model whisper-base --mit-weights-only --director
 Each command that installs requires a fresh directory; no existing runtime is
 overwritten. Named models live under `models/<id>`; legacy `--engine`
 retains `model/`. The installer records sources, pinned revisions and declared
-weight licenses in `catalog.json`. Copy only ONE printed configuration into
-the application's private dotenv. Other weights remain on disk, unloaded.
+weight licenses in `catalog.json`. Copy one printed primary configuration into
+the application's private dotenv; optionally configure a second installed
+model as described under sequential contrast. Other weights remain unloaded.
 `--mit-weights-only` rejects non-MIT model weights before creating a directory.
 It is not a license certification of all third-party libraries. The final research shortlist is Cohere Nano, Parakeet, Whisper Medium,
 Whisper Base and TranscribePsy; see [results](AUDIO_MODELS.md). Only
@@ -128,8 +129,9 @@ verification remain required. Restart the service normally.
   attempt; existing retries apply. Long queues may delay text processing
   because the app deliberately retains one worker.
 - Raw audio is not written to the application database, logs or files and
-  is not sent to a speech API in local mode. In explicitly enabled Gemini mode
-  only the validated decoded audio is sent to Google. The successful transcript replaces the
+  is not sent to a speech API in local-only mode. With explicitly enabled
+  remote recognition or remote contrast, validated decoded audio is sent
+  only to the selected speech provider. The primary transcript replaces the
   placeholder atomically; the media reference is cleared, so a later
   extraction retry need not download again. The transcript follows the
   normal local privacy pipeline and text-retention policy; pseudonymization

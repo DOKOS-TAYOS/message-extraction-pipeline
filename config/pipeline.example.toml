@@ -14,9 +14,9 @@ json = {}
 format = "xlsx"  # xlsx or json; these are reviewed snapshots, not dispatches.
 
 [ai]
-provider = "openai"  # openai, chat_completions, anthropic, llama_cpp
+provider = "openai"  # openai, chat_completions, anthropic, llama_cpp, azure_openai
 model = "gpt-6-luna"  # Use an enabled API model ID or local server model alias.
-base_url = ""  # chat_completions: HTTPS /v1; llama_cpp: http://127.0.0.1:8080/v1
+base_url = ""  # chat_completions/azure_openai: HTTPS v1 endpoint; llama_cpp: loopback /v1
 fallback_model = ""  # Same provider; only enable after evaluation.
 timeout_seconds = 35  # Increase for slow local models after benchmarking.
 

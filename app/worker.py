@@ -300,7 +300,9 @@ def process_one(
             if statuses & {"disagreement", "critical_disagreement"}:
                 issues.append("Transcriptores discrepantes: comparar ambas versiones")
             if "unavailable" in statuses:
-                issues.append("Contraste de audio no disponible: revisar la versión principal")
+                issues.append(
+                    "Contraste de audio no disponible: revisar la versión principal"
+                )
         audit_mask = Masking()
         record = json.dumps(
             audit_mask.mask_tree(

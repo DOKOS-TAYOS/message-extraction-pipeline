@@ -27,6 +27,50 @@
           "sha256": "9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5"
         }
       }
+    },
+    {
+      "id": "A03",
+      "duration_seconds": 8.853,
+      "reference": "2 kilos y medio de aguacates y 1,25 litros de zumo.",
+      "expected_records": [
+        {
+          "quantity": 2.5,
+          "unit": "kg",
+          "product": "aguacates"
+        },
+        {
+          "quantity": 1.25,
+          "unit": "l",
+          "product": "zumo"
+        }
+      ],
+      "variants": {
+        "original": {
+          "path": "A03.ogg",
+          "sha256": "29eda3ac260d95ecd1cb69ff0fe44cefc3cec7473bd820812c4284077d6005e6"
+        }
+      }
+    },
+    {
+      "id": "A04",
+      "duration_seconds": 4.8,
+      "reference": "Perdón, 1,75 litros de zumo.",
+      "expected_records": [
+        {
+          "operation": "correct",
+          "previous_quantity": 1.25,
+          "quantity": 1.75,
+          "unit": "l",
+          "product": "zumo",
+          "reference": "A03"
+        }
+      ],
+      "variants": {
+        "original": {
+          "path": "A04.ogg",
+          "sha256": "c707bf06775beac76c66da57ca439f5b0a9815791a25bc5fecaeb9c9dcde9580"
+        }
+      }
     }
   ]
 }

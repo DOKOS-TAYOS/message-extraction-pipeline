@@ -5,6 +5,7 @@ on:
       - 'app/audio_worker.py'
       - 'scripts/setup_audio.py'
       - 'scripts/evaluate_audio_corpus.py'
+      - 'scripts/audio_segmentation_comparison.py'
       - 'scripts/prepare_audio_enhancement.py'
       - '.github/workflows/audio-human-demo.yml'
   workflow_dispatch:
@@ -59,6 +60,15 @@ jobs:
           python -m scripts.evaluate_audio_corpus --manifest consented-voice/manifest.json --runtime human-runtime --profile raw --out human-results
           cat human-results/detail.csv
           cat human-results/summary.json
+      - name: Compare pause-preserving Whisper decoding on the long work log
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          human-runtime/venv/bin/python -m scripts.audio_segmentation_comparison --manifest consented-voice/manifest.json --runtime human-runtime --id A07
       - name: Prepare the external evaluation-only enhancement tool
         if: github.event_name == 'workflow_dispatch' && inputs.run_enhancement
         shell: bash

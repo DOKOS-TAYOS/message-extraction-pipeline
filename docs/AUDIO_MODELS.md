@@ -390,3 +390,38 @@ compares the three shortlisted models on all five notes, retaining
 reference records for manual inspection of durations, task associations,
 project names and discarded amounts. Keep the 65-second note's actual
 recognition and correction results pending until that run completes.
+
+### Long work-log result
+
+[Run 48481402550](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48481402550)
+on `0ec38f2`: all fifteen clean note/model combinations executed. The
+short two-task log preserved both 120- and 60-minute durations for all
+three models. The 65.024-second note exposed a critical difference:
+
+| Model | Cold seconds | Lexical WER (85 words) | 45-to-30-minute correction |
+| --- | ---: | ---: | --- |
+| Base | 5.034 | 16/85 = 18.82% | Ambiguous: both values present, negation omitted |
+| HiTZ Small ES | 11.084 | 12/85 = 14.12% | Wrong: omitted correction and kept 45 minutes |
+| Parakeet v3 | 10.939 | 3/85 = 3.53% | Preserved explicit negation and corrected 30 minutes |
+
+All three also misspelled at least one project name. Parakeet preserved
+the five task durations and explicit negation in the transcript, not
+necessarily the final structured extraction. The correct total is 405
+minutes (6 h 45 min), not 420. A project catalogue and manual review
+remain necessary; no automatic spelling/amount correction is added.
+
+This supports Parakeet as the current accuracy-oriented candidate and
+Base as the lightweight alternative, but neither a representative accuracy
+claim nor a default switch. HiTZ remains an experimental Spanish model;
+its omitted correction is especially important. To diagnose whether
+Whisper's silence trimming/concatenation contributes to this failure,
+the same clean long note is compared with the current default decoding,
+the complete waveform without trimming, and pause-based bounded chunks
+without trimming. The experiment reuses the loaded model and reports
+chunk counts, empty chunks, lexical WER, timing and actual text. No
+production setting or dependency changes; a single note cannot select a
+universal segmentation policy. Reproduce in the optional runtime:
+
+~~~bash
+python -m scripts.audio_segmentation_comparison --manifest /private/corpus/manifest.json --runtime /private/audio-runtime --id A07
+~~~

@@ -52,14 +52,18 @@ def decode_ogg(data: bytes) -> np.ndarray:
     return np.concatenate(chunks).astype(np.float32, copy=False)
 
 
-def encode_wav(audio: np.ndarray) -> bytes:
-    """Canonical bounded 16 kHz mono PCM for an explicitly enabled API."""
+def validate_waveform(audio: np.ndarray) -> None:
     if (
         audio.ndim != 1
         or not 0 < len(audio) <= MAX_SAMPLES
         or not np.isfinite(audio).all()
     ):
         raise ValueError("Invalid decoded audio")
+
+
+def encode_wav(audio: np.ndarray) -> bytes:
+    """Canonical bounded 16 kHz mono PCM for an explicitly enabled API."""
+    validate_waveform(audio)
     pcm = np.rint(np.clip(audio, -1.0, 32767 / 32768) * 32768).astype("<i2")
     output = io.BytesIO()
     with wave.open(output, "wb") as file:
@@ -72,12 +76,7 @@ def encode_wav(audio: np.ndarray) -> bytes:
 
 def standard_waveform(audio: np.ndarray) -> np.ndarray:
     """Remove DC and apply limited gain, without changing duration or clipping."""
-    if (
-        audio.ndim != 1
-        or not 0 < len(audio) <= MAX_SAMPLES
-        or not np.isfinite(audio).all()
-    ):
-        raise ValueError("Invalid decoded audio")
+    validate_waveform(audio)
     cleaned = audio.astype(np.float32, copy=True)
     cleaned -= float(np.mean(cleaned, dtype=np.float64))
     peak = float(np.max(np.abs(cleaned)))
@@ -147,12 +146,7 @@ def preprocess_waveform(audio: np.ndarray, profile: str) -> np.ndarray:
     if profile not in AUDIO_PROFILES:
         raise ValueError("Unsupported audio preprocessing profile")
     if profile == "raw":
-        if (
-            audio.ndim != 1
-            or not 0 < len(audio) <= MAX_SAMPLES
-            or not np.isfinite(audio).all()
-        ):
-            raise ValueError("Invalid decoded audio")
+        validate_waveform(audio)
         return audio
     if profile == "dehum":
         return suppress_mains_hum(audio)
@@ -252,19 +246,25 @@ def segment_bounds(
     return result
 
 
-def parakeet_chunks(audio: np.ndarray) -> list[np.ndarray]:
+def speech_chunks(
+    audio: np.ndarray, *, target_samples: int = PARAKEET_MAX_SAMPLES
+) -> list[np.ndarray]:
     from faster_whisper.vad import get_speech_timestamps
 
     speech = get_speech_timestamps(
         audio, min_silence_duration_ms=400, speech_pad_ms=100
     )
-    bounds = segment_bounds(len(audio), speech)
+    bounds = segment_bounds(len(audio), speech, target_samples=target_samples)
     return [
         np.pad(audio[start:end], (SHORT_NOTE_PADDING, SHORT_NOTE_PADDING))
         if end - start <= SHORT_NOTE_SAMPLES
         else audio[start:end]
         for start, end in bounds
     ]
+
+
+def parakeet_chunks(audio: np.ndarray) -> list[np.ndarray]:
+    return speech_chunks(audio)
 
 
 def load_transcriber(
@@ -289,20 +289,9 @@ def load_transcriber(
         )
 
         def recognize(audio: np.ndarray) -> str:
-            from faster_whisper.vad import get_speech_timestamps
-
-            speech = get_speech_timestamps(
-                audio, min_silence_duration_ms=400, speech_pad_ms=100
-            )
-            bounds = segment_bounds(
-                len(audio), speech, target_samples=SHORT_NOTE_SAMPLES
-            )
             parts = []
             length = 0
-            for start, end in bounds:
-                chunk = audio[start:end]
-                if len(chunk) <= SHORT_NOTE_SAMPLES:
-                    chunk = np.pad(chunk, (SHORT_NOTE_PADDING, SHORT_NOTE_PADDING))
+            for chunk in speech_chunks(audio, target_samples=SHORT_NOTE_SAMPLES):
                 segments = session.transcribe(chunk, sample_rate=16000, language="es")
                 text = " ".join(segment.text.strip() for segment in segments).strip()
                 if not any(char.isalnum() for char in text):

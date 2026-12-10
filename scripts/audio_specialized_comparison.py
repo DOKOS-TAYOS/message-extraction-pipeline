@@ -9,10 +9,10 @@ from pathlib import Path
 import numpy as np
 import sherpa_onnx
 
-from app.audio_worker import decode_ogg, load_transcriber, parakeet_chunks
-from scripts.audio_candidate_comparison import noisy
+from app.audio_worker import load_transcriber, parakeet_chunks
 from scripts.audio_model_agreement import agreement_tokens
-from scripts.evaluate_audio_corpus import audio_path, distance, load_corpus, tokens
+from scripts.audio_research_inputs import condition_inputs
+from scripts.evaluate_audio_corpus import distance, load_corpus, tokens
 
 WHISPER_FILES = (
     "config.json",
@@ -154,51 +154,44 @@ def main() -> None:
         ),
         flush=True,
     )
-    for index, record in enumerate(records):
-        waveform = decode_ogg(
-            audio_path(manifest.parent, record["variants"]["original"]).read_bytes()
+    for record, condition, audio in condition_inputs(manifest.parent, records):
+        start = time.monotonic()
+        text = ""
+        status = "ok"
+        try:
+            text = recognize(audio).strip()
+            if not text:
+                status = "empty"
+        except ValueError:
+            status = "rejected"
+        elapsed = time.monotonic() - start
+        reference = tokens(record["reference"])
+        edits = distance(reference, tokens(text))
+        normalized_ref = agreement_tokens(record["reference"])
+        try:
+            normalized_hypothesis = agreement_tokens(text) if text else []
+            normalized_edits = distance(normalized_ref, normalized_hypothesis)
+        except ValueError:
+            normalized_edits = None
+        print(
+            json.dumps(
+                {
+                    "model": args.model,
+                    "id": record["id"],
+                    "condition": condition,
+                    "status": status,
+                    "transcript": text,
+                    "reference_words": len(reference),
+                    "edits_failed_as_empty": edits,
+                    "wer_lexical": round(edits / len(reference), 4),
+                    "normalized_words": len(normalized_ref),
+                    "normalized_edits": normalized_edits,
+                    "seconds_loaded": round(elapsed, 3),
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
         )
-        for condition, audio in (
-            ("clean", waveform),
-            ("white_10dB", noisy(waveform, 20261210 + index)),
-        ):
-            start = time.monotonic()
-            text = ""
-            status = "ok"
-            try:
-                text = recognize(audio).strip()
-                if not text:
-                    status = "empty"
-            except ValueError:
-                status = "rejected"
-            elapsed = time.monotonic() - start
-            reference = tokens(record["reference"])
-            edits = distance(reference, tokens(text))
-            normalized_ref = agreement_tokens(record["reference"])
-            try:
-                normalized_hypothesis = agreement_tokens(text) if text else []
-                normalized_edits = distance(normalized_ref, normalized_hypothesis)
-            except ValueError:
-                normalized_edits = None
-            print(
-                json.dumps(
-                    {
-                        "model": args.model,
-                        "id": record["id"],
-                        "condition": condition,
-                        "status": status,
-                        "transcript": text,
-                        "reference_words": len(reference),
-                        "edits_failed_as_empty": edits,
-                        "wer_lexical": round(edits / len(reference), 4),
-                        "normalized_words": len(normalized_ref),
-                        "normalized_edits": normalized_edits,
-                        "seconds_loaded": round(elapsed, 3),
-                    },
-                    ensure_ascii=False,
-                ),
-                flush=True,
-            )
 
 
 if __name__ == "__main__":

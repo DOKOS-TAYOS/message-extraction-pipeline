@@ -7,11 +7,12 @@ import os
 import time
 from pathlib import Path
 
-import numpy as np
 import sherpa_onnx
 
-from app.audio_worker import decode_ogg, parakeet_chunks
-from scripts.evaluate_audio_corpus import audio_path, distance, load_corpus, tokens
+from app.audio_worker import parakeet_chunks
+from scripts.audio_research_inputs import condition_inputs
+from scripts.audio_research_inputs import noisy as noisy
+from scripts.evaluate_audio_corpus import distance, load_corpus, tokens
 
 CANDIDATES = {
     "qwen3-asr-06b": (
@@ -82,16 +83,6 @@ def recognizer(runtime: Path, name: str) -> sherpa_onnx.OfflineRecognizer:
     )
 
 
-def noisy(audio: np.ndarray, seed: int) -> np.ndarray:
-    """Fixed 10 dB whole-waveform SNR, with no second lossy codec pass."""
-    noise = np.random.default_rng(seed).standard_normal(len(audio)).astype(np.float32)
-    signal_energy = float(np.mean(audio.astype(np.float64) ** 2))
-    noise_energy = float(np.mean(noise.astype(np.float64) ** 2))
-    mixed = audio + noise * np.sqrt(signal_energy / (10 * noise_energy))
-    mixed *= min(1.0, 0.95 / max(float(np.max(np.abs(mixed))), 1e-8))
-    return mixed.astype(np.float32)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", required=True, type=Path)
@@ -118,50 +109,43 @@ def main() -> None:
         ),
         flush=True,
     )
-    for index, record in enumerate(records):
-        waveform = decode_ogg(
-            audio_path(manifest.parent, record["variants"]["original"]).read_bytes()
+    for record, condition, audio in condition_inputs(manifest.parent, records):
+        start = time.monotonic()
+        text = ""
+        status = "ok"
+        try:
+            chunks = parakeet_chunks(audio)
+            parts = []
+            for chunk in chunks:
+                stream = model.create_stream()
+                stream.accept_waveform(16000, chunk)
+                model.decode_stream(stream)
+                part = stream.result.text.strip()
+                if not part:
+                    raise ValueError("Empty segment")
+                parts.append(part)
+            text = " ".join(parts)
+        except ValueError:
+            status = "rejected"
+        ref = tokens(record["reference"])
+        edits = distance(ref, tokens(text))
+        print(
+            json.dumps(
+                {
+                    "model": args.model,
+                    "id": record["id"],
+                    "condition": condition,
+                    "status": status,
+                    "transcript": text,
+                    "reference_words": len(ref),
+                    "edits_failed_as_empty": edits,
+                    "wer_lexical": round(edits / len(ref), 4),
+                    "seconds_loaded": round(time.monotonic() - start, 3),
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
         )
-        for condition, audio in (
-            ("clean", waveform),
-            ("white_10dB", noisy(waveform, 20261210 + index)),
-        ):
-            start = time.monotonic()
-            text = ""
-            status = "ok"
-            try:
-                chunks = parakeet_chunks(audio)
-                parts = []
-                for chunk in chunks:
-                    stream = model.create_stream()
-                    stream.accept_waveform(16000, chunk)
-                    model.decode_stream(stream)
-                    part = stream.result.text.strip()
-                    if not part:
-                        raise ValueError("Empty segment")
-                    parts.append(part)
-                text = " ".join(parts)
-            except ValueError:
-                status = "rejected"
-            ref = tokens(record["reference"])
-            edits = distance(ref, tokens(text))
-            print(
-                json.dumps(
-                    {
-                        "model": args.model,
-                        "id": record["id"],
-                        "condition": condition,
-                        "status": status,
-                        "transcript": text,
-                        "reference_words": len(ref),
-                        "edits_failed_as_empty": edits,
-                        "wer_lexical": round(edits / len(ref), 4),
-                        "seconds_loaded": round(time.monotonic() - start, 3),
-                    },
-                    ensure_ascii=False,
-                ),
-                flush=True,
-            )
 
 
 if __name__ == "__main__":

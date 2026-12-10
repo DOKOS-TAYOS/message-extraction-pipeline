@@ -4,6 +4,8 @@ on:
     paths:
       - 'app/audio_worker.py'
       - 'scripts/compare_audio_models.py'
+      - 'scripts/evaluate_audio_corpus.py'
+      - 'scripts/audio_research_inputs.py'
       - 'scripts/setup_audio.py'
       - '.github/workflows/audio-model-comparison.yml'
   workflow_dispatch:

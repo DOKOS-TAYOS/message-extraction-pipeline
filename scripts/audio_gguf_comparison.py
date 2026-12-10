@@ -12,10 +12,10 @@ from pathlib import Path
 
 import numpy as np
 
-from app.audio_worker import decode_ogg, load_transcriber
-from scripts.audio_candidate_comparison import noisy
+from app.audio_worker import load_transcriber
 from scripts.audio_model_agreement import agreement_tokens
-from scripts.evaluate_audio_corpus import audio_path, distance, load_corpus, tokens
+from scripts.audio_research_inputs import condition_inputs
+from scripts.evaluate_audio_corpus import distance, load_corpus, tokens
 
 MODELS = {
     "transcribepsy": (
@@ -173,44 +173,37 @@ def main() -> None:
             parser.error("Provide --binary")
         binary = args.binary.resolve(strict=True)
         model = (root / MODELS[args.model][1]).resolve(strict=True)
-    for index, record in enumerate(records):
-        waveform = decode_ogg(
-            audio_path(manifest.parent, record["variants"]["original"]).read_bytes()
+    for record, condition, audio in condition_inputs(manifest.parent, records):
+        rss = None
+        if args.model == "parakeet-v3":
+            start = time.monotonic()
+            text = recognize(audio).strip()
+            elapsed = time.monotonic() - start
+        else:
+            text, rss, elapsed = external(args.model, binary, model, audio)
+        reference = tokens(record["reference"])
+        norm = agreement_tokens(record["reference"])
+        hypothesis = agreement_tokens(text) if text else []
+        print(
+            json.dumps(
+                {
+                    "model": args.model,
+                    "id": record["id"],
+                    "condition": condition,
+                    "transcript": text,
+                    "status": "ok" if text else "empty",
+                    "lexical_edits": distance(reference, tokens(text)),
+                    "reference_words": len(reference),
+                    "normalized_edits": distance(norm, hypothesis),
+                    "normalized_words": len(norm),
+                    "seconds": round(elapsed, 3),
+                    "timing": "loaded" if rss is None else "cold-native-process",
+                    "peak_native_rss_kib": rss,
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
         )
-        for condition, audio in (
-            ("clean", waveform),
-            ("white_10dB", noisy(waveform, 20261210 + index)),
-        ):
-            rss = None
-            if args.model == "parakeet-v3":
-                start = time.monotonic()
-                text = recognize(audio).strip()
-                elapsed = time.monotonic() - start
-            else:
-                text, rss, elapsed = external(args.model, binary, model, audio)
-            reference = tokens(record["reference"])
-            norm = agreement_tokens(record["reference"])
-            hypothesis = agreement_tokens(text) if text else []
-            print(
-                json.dumps(
-                    {
-                        "model": args.model,
-                        "id": record["id"],
-                        "condition": condition,
-                        "transcript": text,
-                        "status": "ok" if text else "empty",
-                        "lexical_edits": distance(reference, tokens(text)),
-                        "reference_words": len(reference),
-                        "normalized_edits": distance(norm, hypothesis),
-                        "normalized_words": len(norm),
-                        "seconds": round(elapsed, 3),
-                        "timing": "loaded" if rss is None else "cold-native-process",
-                        "peak_native_rss_kib": rss,
-                    },
-                    ensure_ascii=False,
-                ),
-                flush=True,
-            )
 
 
 if __name__ == "__main__":

@@ -69,6 +69,28 @@ class OpenAIProvider:
         return request.schema.model_validate_json(text), payload.get("usage") or {}
 
 
+def _chat_messages(request: StructuredRequest) -> list[dict[str, str]]:
+    return [
+        {"role": "system", "content": request.instructions},
+        {"role": "user", "content": json.dumps(request.data, ensure_ascii=False)},
+    ]
+
+
+def _parse_chat_response(
+    response: httpx.Response, request: StructuredRequest
+) -> tuple[BaseModel, dict]:
+    response.raise_for_status()
+    payload = response.json()
+    choice = payload["choices"][0]
+    if choice.get("finish_reason") != "stop" or choice["message"].get("refusal"):
+        raise ValueError("Incomplete or refused model response")
+    usage = payload.get("usage") or {}
+    return request.schema.model_validate_json(choice["message"]["content"]), {
+        "input_tokens": usage.get("prompt_tokens", 0),
+        "output_tokens": usage.get("completion_tokens", 0),
+    }
+
+
 @dataclass
 class ChatCompletionsProvider:
     """Adapter for endpoints explicitly supporting strict JSON Schema outputs."""
@@ -92,13 +114,7 @@ class ChatCompletionsProvider:
             follow_redirects=False,
             json={
                 "model": model,
-                "messages": [
-                    {"role": "system", "content": request.instructions},
-                    {
-                        "role": "user",
-                        "content": json.dumps(request.data, ensure_ascii=False),
-                    },
-                ],
+                "messages": _chat_messages(request),
                 "max_completion_tokens": self.max_output_tokens,
                 "response_format": {
                     "type": "json_schema",
@@ -110,16 +126,7 @@ class ChatCompletionsProvider:
                 },
             },
         )
-        response.raise_for_status()
-        payload = response.json()
-        choice = payload["choices"][0]
-        if choice.get("finish_reason") != "stop" or choice["message"].get("refusal"):
-            raise ValueError("Incomplete or refused model response")
-        usage = payload.get("usage") or {}
-        return request.schema.model_validate_json(choice["message"]["content"]), {
-            "input_tokens": usage.get("prompt_tokens", 0),
-            "output_tokens": usage.get("completion_tokens", 0),
-        }
+        return _parse_chat_response(response, request)
 
 
 @dataclass
@@ -195,13 +202,7 @@ class LlamaCppProvider:
             follow_redirects=False,
             json={
                 "model": model,
-                "messages": [
-                    {"role": "system", "content": request.instructions},
-                    {
-                        "role": "user",
-                        "content": json.dumps(request.data, ensure_ascii=False),
-                    },
-                ],
+                "messages": _chat_messages(request),
                 "max_tokens": self.max_output_tokens,
                 "stream": False,
                 "response_format": {
@@ -210,16 +211,7 @@ class LlamaCppProvider:
                 },
             },
         )
-        response.raise_for_status()
-        payload = response.json()
-        choice = payload["choices"][0]
-        if choice.get("finish_reason") != "stop" or choice["message"].get("refusal"):
-            raise ValueError("Incomplete or refused model response")
-        usage = payload.get("usage") or {}
-        return request.schema.model_validate_json(choice["message"]["content"]), {
-            "input_tokens": usage.get("prompt_tokens", 0),
-            "output_tokens": usage.get("completion_tokens", 0),
-        }
+        return _parse_chat_response(response, request)
 
 
 def make_provider(client: httpx.Client, settings: "Settings") -> Provider:

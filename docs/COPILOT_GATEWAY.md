@@ -110,7 +110,11 @@ public access to the loopback listener. Protect the certificate with
 service-only filesystem permissions. No actual certificate is bundled.
 The backend accepts only the stock `order_extraction` schema, rejects
 concurrent requests, creates a new SDK client and conversation per call,
-and rejects interactive/attachment/multiple message responses. SDK trace
+and rejects interactive/attachment/multiple message responses. A single
+message must be followed by the protocol `turn.complete` activity; a clean
+stream EOF alone is not treated as completion. This fail-closed requirement
+is tested with synthetic SSE through the pinned SDK parser; live agent
+compatibility still requires tenant qualification. SDK trace
 hooks refuse redirects and restrict request destinations to the configured
 public-cloud host; the SDK itself handles the D2E protocol. The
 certificate identity requests the public Power Platform application scope.

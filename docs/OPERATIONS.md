@@ -113,6 +113,8 @@ and a monthly limit appropriate to the budget. AI_DAILY_TOKEN_LIMIT and
 AI_MONTHLY_TOKEN_LIMIT are soft thresholds based on recorded usage, not
 hard spending caps. Counters survive restart. Limits default to 0 (disabled).
 Exhausted jobs are available for manual review and explicit reprocessing.
+Explicit reprocessing renews the retry allowance without resetting the
+monotonic attempt identifiers used by stale-attempt guards and traces.
 
 TEXT_RETENTION_DAYS defaults to 0. After agreeing a retention policy,
 a positive value runs the existing resolved-text purge at worker startup

@@ -146,10 +146,15 @@ class Masking:
         for kind, pattern in _PATTERNS:
             spans.extend((m.start(), m.end(), kind) for m in pattern.finditer(text))
         for value in identifiers:
-            if len(value) >= 5:
+            if value:
+                # Short account codes must not be leaked, but do not match them
+                # inside unrelated words. Retain the existing long-ID behavior.
+                pattern = re.escape(value)
+                if len(value) < 5:
+                    pattern = r"(?<!\w)" + pattern + r"(?!\w)"
                 spans.extend(
                     (m.start(), m.end(), "SENDER")
-                    for m in re.finditer(re.escape(value), text)
+                    for m in re.finditer(pattern, text)
                 )
         # Prefer the longest span at a given position; merge overlapping matches
         # so fragments of identifiers are not disclosed.

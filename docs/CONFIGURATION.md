@@ -49,7 +49,8 @@ a successful download.
 
 Audio remains disabled by default. See [audio setup](AUDIO.md) for
 `WHATSAPP_AUDIO_SOURCES`, `AUDIO_ENGINE`, model/runtime paths and the separate
-Meta media credential. Local engines are `parakeet` and `whisper`. The
+Meta media credential. Local engines are `parakeet`, `whisper` and
+experimental Spanish-only `cohere`. The
 optional `gemini` and `azure_speech` engines require `AUDIO_ALLOW_CLOUD=1`,
 independent API credentials, explicit model/resource and positive daily/monthly
 call limits. Optional contrast is disabled unless `AUDIO_SECONDARY_ENGINE` is set.

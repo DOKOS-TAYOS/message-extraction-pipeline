@@ -47,6 +47,11 @@ def main() -> None:
     else:
         raise AssertionError("Unsplit long speech was accepted")
     recognize = load_transcriber(args.model.resolve(), "parakeet", "es")
+    padded_note = np.concatenate((voice, np.zeros(24 * 16_000, dtype=np.float32)))
+    padded_text = recognize(padded_note)
+    assert re.search(r"\b(dos|2)\b", padded_text.lower()), repr(padded_text)
+    assert re.search(r"\bcajas\b", padded_text.lower()), repr(padded_text)
+    assert re.search(r"\bleche\b", padded_text.lower()), repr(padded_text)
     text = recognize(voice)
     assert re.search(r"\b(dos|2)\b", text.lower()), repr(text)
     assert re.search(r"\bcajas\b", text.lower()), repr(text)

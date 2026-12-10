@@ -135,10 +135,11 @@ async def invoke_sdk(url: str, token: str, prompt: str) -> str:
     )
     client = CopilotClient(config, token)
     reply: str | None = None
+    completed = False
     count = 0
 
     def inspect(activity: Any) -> None:
-        nonlocal reply, count
+        nonlocal reply, completed, count
         count += 1
         if count > MAX_ACTIVITIES:
             raise ValueError("Too many SDK activities")
@@ -150,9 +151,15 @@ async def invoke_sdk(url: str, token: str, prompt: str) -> str:
             or activity.input_hint == "expectingInput"
         ):
             raise ValueError("Interactive agent output refused")
+        if completed:
+            raise ValueError("Unexpected activity after completed turn")
         if activity.type == "typing":
             return
         if activity.type == "event" and activity.name == "turn.complete":
+            if not starting:
+                if reply is None:
+                    raise ValueError("Turn completed without a message")
+                completed = True
             return
         if starting and activity.type == "conversationUpdate":
             return
@@ -173,7 +180,7 @@ async def invoke_sdk(url: str, token: str, prompt: str) -> str:
     starting = False
     async for activity in client.ask_question(prompt, conversation_id=conversation):
         inspect(activity)
-    if reply is None or requests != 2:
+    if reply is None or not completed or requests != 2:
         raise ValueError("Incomplete SDK turn")
     return reply
 

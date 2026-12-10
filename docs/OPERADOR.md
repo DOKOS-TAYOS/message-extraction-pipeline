@@ -73,3 +73,7 @@ Para generar el archivo, selecciona opcionalmente una fecha de entrega y pulsa *
 | Se cae el servicio | Continúa gestionando los pedidos manualmente y avisa al responsable técnico. |
 
 No compartas credenciales, archivos Excel ni datos de clientes con personas no autorizadas. La decisión comercial final sigue siendo del negocio, incluso cuando el sistema propone una interpretación válida.
+
+Con JavaScript habilitado, el editor de revisión permite añadir líneas hasta
+240 filas en total (incluidas las filas existentes), dentro del límite de
+campos del formulario. Si se alcanza el límite, revisa el alcance del pedido.

@@ -170,3 +170,37 @@ def test_validation_failure_is_not_counted_as_success(
         row = evaluate.evaluate_case(case, c, settings, "mock", catalog)
     assert row["error"] == "validation" and row["review"] and not row["exact"]
     assert summarize([row])["intent_confusion"] == {"non_order": {"error": 1}}
+
+
+def test_copilot_evaluation_requires_review_even_for_exact_non_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    create_examples(tmp_path)
+    settings = Settings(data=tmp_path, ai_provider="copilot_studio_gateway")
+    catalog = read_catalog(tmp_path / "catalog.xlsx", read_mapping(settings.config))
+    case = {
+        "case_id": "copilot-review",
+        "category": "non_order",
+        "line": 1,
+        "messages": [{"text": "Gracias", "date": "2026-12-10T12:00:00+01:00"}],
+        "source": "Gracias",
+        "current": None,
+        "expected_intent": "non_order",
+        "expected_order": None,
+        "expected_review": True,
+    }
+    result = Extraction(
+        intent="non_order",
+        operations=[],
+        delivery_date=None,
+        ambiguities=[],
+        evidence="Gracias",
+    )
+    monkeypatch.setattr(evaluate, "extract", lambda *args: (result, {}))
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda r: pytest.fail("paid"))
+    ) as client:
+        row = evaluate.evaluate_case(case, client, settings, "copilot-studio", catalog)
+    assert row["exact"] and row["review"]
+    assert row["issue_codes"] == ["mandatory_provider_review"]
+    assert summarize([row])["missed_required_reviews"] == 0

@@ -51,10 +51,12 @@
     const previous = new Map([...document.querySelectorAll("#previous-values [data-sku]")]
       .map(el => [el.dataset.sku, el.dataset.quantity]));
     if (add && !add.disabled && !add.closest("fieldset").disabled) {
+      // Keep within the server's 500-field URL-encoded form limit.
+      const maxRows = 240;
       function syncAdd() {
-        add.hidden = !rows.some(row => row.hidden);
+        add.hidden = rows.length >= maxRows && !rows.some(row => row.hidden);
       }
-      rows.forEach(row => {
+      function bindRow(row) {
         row.hidden = row.dataset.empty === "true";
         const sku = row.querySelector("select");
         const qty = row.querySelector("input");
@@ -72,9 +74,30 @@
           syncAdd();
           add.focus();
         });
-      });
+      }
+      rows.forEach(bindRow);
       add.addEventListener("click", () => {
-        const row = rows.find(candidate => candidate.hidden);
+        let row = rows.find(candidate => candidate.hidden);
+        if (!row && rows.length < maxRows) {
+          row = rows[rows.length - 1].cloneNode(true);
+          row.dataset.empty = "true";
+          const sku = row.querySelector("select");
+          const qty = row.querySelector("input");
+          const remove = row.querySelector(".remove-line");
+          sku.value = "";
+          // Clear copied default selections as well as current input values.
+          [...sku.options].forEach(option => { option.defaultSelected = false; });
+          sku.value = "";
+          qty.value = "";
+          qty.defaultValue = "";
+          row.querySelector("[data-previous]").textContent = "—";
+          sku.setAttribute("aria-label", "Producto " + (rows.length + 1));
+          qty.setAttribute("aria-label", "Cantidad " + (rows.length + 1));
+          remove.setAttribute("aria-label", "Quitar línea " + (rows.length + 1));
+          rows[0].parentElement.appendChild(row);
+          rows.push(row);
+          bindRow(row);
+        }
         if (!row) return;
         row.hidden = false;
         row.querySelector("select").focus();

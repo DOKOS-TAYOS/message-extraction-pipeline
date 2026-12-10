@@ -997,3 +997,17 @@ the quantity. These results validate the mechanism, not the accuracy of
 all long speech or a deployment default. The optional setup accepts
 `--max-model-bytes 2500000000` for pre-download aggregate asset checking
 and records actual asset sizes. The model budget excludes runtime and RAM.
+
+### Risk-policy replay without additional inference
+
+The agreement report now includes the actual `needs_contrast` decision for
+each successful primary, estimated secondary runtime saved, missed
+disagreements, missed critical hints, and skipped unavailable comparisons.
+Run it on existing paired CSV hypotheses with either model as primary.
+The aggregate output does not print private excerpts. Agreement and critical
+hints are lexical proxies, not ground truth or semantic accuracy. A skipped
+unavailable comparison is unknown, not safe. The estimated saving is a sum
+of recorded alternate inference times, not an end-to-end latency benchmark.
+The synthetic regression deliberately retains a missed critical case
+("leche" versus "dos cajas de leche") to document the limitation.
+Keep `always` as default, and use `risk` only with measured tradeoffs.

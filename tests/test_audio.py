@@ -697,6 +697,13 @@ def test_contrast_configuration_is_optional(tmp_path: Path) -> None:
         ("always", "dos cajas", None, "unavailable", 2),
         ("risk", "Buenos días", "Buenos días", "skipped", 1),
         ("risk", "2 cajas", "3 cajas", "critical_disagreement", 2),
+        (
+            "risk",
+            "entrega leche",
+            "entrega dos cajas de leche",
+            "critical_disagreement",
+            2,
+        ),
     ],
 )
 def test_sequential_contrast_never_rewrites_primary(

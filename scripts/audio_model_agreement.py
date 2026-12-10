@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from app.audio_agreement import agreement_tokens as agreement_tokens
-from app.audio_agreement import compare
+from app.audio_agreement import compare, needs_contrast
 
 
 def report(detail: Path, primary_model: str, alternate_model: str) -> list[dict]:
@@ -36,12 +36,48 @@ def report(detail: Path, primary_model: str, alternate_model: str) -> list[dict]
                 "primary_model": primary_model,
                 "alternate_model": alternate_model,
                 **result,
+                "risk_selected": (
+                    needs_contrast(primary["hypothesis"])
+                    if primary is not None and primary["status"] == "ok"
+                    else None
+                ),
+                "alternate_elapsed_seconds": (
+                    float(alternate["elapsed_seconds"])
+                    if alternate is not None
+                    else None
+                ),
                 "sum_elapsed_seconds": round(
                     sum(float(row["elapsed_seconds"]) for row in rows.values()), 3
                 ),
             }
         )
     return output
+
+
+def policy_summary(results: list[dict]) -> dict:
+    """Replay the actual risk gate; unavailable comparisons are not agreements."""
+    eligible = [row for row in results if row["risk_selected"] is not None]
+    skipped = [row for row in eligible if not row["risk_selected"]]
+    critical = [row for row in eligible if row.get("critical_hint")]
+    disagreements = [row for row in eligible if row["status"] == "disagreement"]
+    return {
+        "eligible_primaries": len(eligible),
+        "risk_selected": len(eligible) - len(skipped),
+        "risk_skipped": len(skipped),
+        "critical_disagreements": len(critical),
+        "critical_disagreements_missed": sum(
+            not row["risk_selected"] for row in critical
+        ),
+        "all_disagreements_missed": sum(
+            not row["risk_selected"] for row in disagreements
+        ),
+        "skipped_unavailable_comparisons": sum(
+            row["status"] == "unavailable" for row in skipped
+        ),
+        "estimated_alternate_seconds_saved": round(
+            sum(row["alternate_elapsed_seconds"] or 0 for row in skipped), 3
+        ),
+    }
 
 
 def main() -> None:
@@ -67,6 +103,7 @@ def main() -> None:
                 "disagreement": sum(row["status"] == "disagreement" for row in results),
                 "unavailable": sum(row["status"] == "unavailable" for row in results),
                 "critical_hint": sum(bool(row.get("critical_hint")) for row in results),
+                "risk_policy_replay": policy_summary(results),
             }
         )
     )

@@ -33,6 +33,19 @@ CRITICAL = UNITS | set(
     "mil millón millones corrige corrijo corrección anula cancelar cancela "
     "sustituye cambia".split()
 )
+# These cues trigger a second hypothesis even if the primary lost all numbers.
+# They are not themselves a claim of critical semantic disagreement.
+RISK_CONTEXT = set(
+    "pedido pedidos pedir pido quiero queremos necesito necesitamos dame "
+    "darnos trae tráeme traer traerme envia envía enviame envíame mandar "
+    "manda entrega entregar entregas compra comprar añade anade agregar "
+    "apunta apuntar anota anotar registra registrar registro registra "
+    "trabajo trabajos tarea tareas jornada turno turnos reunión reunion "
+    "reuniones desarrollo factura facturas importe precio precios "
+    "cantidad cantidades total totales fecha fechas hoy mañana ayer "
+    "lunes martes miércoles miercoles jueves viernes sábado sabado domingo "
+    "dieciseis veintidos veintitres veintiseis".split()
+)
 MAX_TOKENS = 2000
 
 
@@ -141,5 +154,8 @@ def needs_contrast(text: str) -> bool:
     return (
         len(words) >= 30
         or "[inaudible]" in text.casefold()
-        or any(word.startswith("#") or word in CRITICAL for word in words)
+        or any(
+            word.startswith("#") or word in CRITICAL or word in RISK_CONTEXT
+            for word in words
+        )
     )

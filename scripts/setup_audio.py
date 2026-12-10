@@ -99,8 +99,7 @@ def selected_models(
 def model_asset_sizes(python: Path, selected: list[str]) -> dict[str, int]:
     """Resolve all pinned model assets before downloading any weights."""
     specs = {
-        name: [MODELS[name][2], MODELS[name][3], MODELS[name][4]]
-        for name in selected
+        name: [MODELS[name][2], MODELS[name][3], MODELS[name][4]] for name in selected
     }
     result = subprocess.run(
         [
@@ -318,7 +317,9 @@ def main() -> None:
         json.dumps(installed, indent=2) + "\n", encoding="utf-8"
     )
     print("Audio runtime installed. It is not enabled yet.")
-    print("Installed model asset bytes:", sum(item["asset_bytes"] for item in installed))
+    print(
+        "Installed model asset bytes:", sum(item["asset_bytes"] for item in installed)
+    )
     print("Select one primary configuration; optionally configure a secondary model.")
     for item in installed:
         print(f"# {item['id']} ({item['license']})")

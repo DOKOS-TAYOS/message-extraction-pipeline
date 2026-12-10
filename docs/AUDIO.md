@@ -354,9 +354,14 @@ sequence and share one downloaded recording and one 240-second batch
 deadline; this does not guarantee peak RAM or latency on target PCs.
 The two policies are `always` (every successful primary) and `risk`
 (Spanish lexical indicators of quantities, units, negations, corrections,
-inaudible text, or at least 30 normalized tokens). Common abbreviations
-and hundreds/thousands also trigger contrast. Risk is an uncalibrated
-heuristic, not a confidence score; it can miss wrong or omitted content.
+inaudible text, or at least 30 normalized tokens). Common abbreviations,
+hundreds/thousands, business/order verbs, time-log vocabulary and date
+cues also trigger contrast even without a recognized quantity. Risk is
+an uncalibrated heuristic, not a confidence score; a primary that loses
+all cues (for example just "leche" instead of "dos cajas de leche") can
+still skip a critical error. Prefer the unchanged `always` default for
+orders and time logs until the policy has been evaluated on representative
+speech.
 Primary failure retains the existing retry/review behavior, with no silent
 cloud fallback.
 

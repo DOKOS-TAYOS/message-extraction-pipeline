@@ -88,7 +88,7 @@ The design uses FastAPI and SQLite for the backend, with openpyxl for Excel supp
 | Install on an always-on Windows PC | [Native Windows installer](docs/WINDOWS_LOCAL.md) |
 | Choose sources, providers, output and task instructions | [Runtime configuration](docs/CONFIGURATION.md) |
 | Connect WhatsApp Business from scratch | [WhatsApp setup](docs/WHATSAPP.md) |
-| Enable optional CPU-only voice transcription | [WhatsApp audio](docs/AUDIO.md) |
+| Enable optional local CPU or explicitly authorized API voice transcription | [WhatsApp audio](docs/AUDIO.md) |
 | Review orders and download the Excel | [Operator manual (Spanish)](docs/OPERADOR.md) |
 | Use my own catalog and template | [Excel configuration](docs/EXCEL.md) |
 | Compare AI models and measure errors/cost | [Evaluation](docs/EVALUATION.md) |
@@ -126,7 +126,7 @@ The generic inference pipeline is reusable for other tasks. The order database, 
 ## Important operating limits
 
 - One open order per source/customer pair. Close it at handoff. References to closed orders, simultaneous deliveries and missing conversational context need human handling.
-- Incoming text by default; optional [local WhatsApp voice notes](docs/AUDIO.md) are a development feature. Native Gmail and Microsoft Graph connectors, historical chats, other attachments and outgoing messages are not implemented. Multiple WhatsApp numbers under one Meta app and signed JSON bridges are supported.
+- Incoming text by default; optional [local or explicitly authorized API WhatsApp voice notes](docs/AUDIO.md) are a development feature. Native Gmail and Microsoft Graph connectors, historical chats, other attachments and outgoing messages are not implemented. Multiple WhatsApp numbers under one Meta app and signed JSON bridges are supported.
 - The model proposes changes; it can still miss orders or misunderstand meaning. Approximate matches, unsupported quantities/dates, repeated evidence, recognized instruction-injection patterns and configured SKU quantity anomalies require review. These heuristics are not complete semantic or attack detection. Keep `AUTO_ACCEPT=0` until a representative pilot passes the agreed quality gate.
 - Excel/JSON downloads are **snapshots**, not exactly-once dispatch records. Exports include noncancelled orders and block while messages remain unresolved. Avoid importing the same snapshot twice. The template must have an empty mapped input area; complex Excel features need separate compatibility tests.
 - One business, one operator credential, one worker. No built-in MFA, roles, high availability, automated ERP dispatch or complete data-erasure workflow.

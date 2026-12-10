@@ -5,12 +5,11 @@ import io
 import json
 import os
 import sys
+import wave
 from pathlib import Path
 
 import av
 import numpy as np
-from faster_whisper import WhisperModel
-from faster_whisper.vad import get_speech_timestamps
 
 MAX_BYTES = 4 * 1024 * 1024
 MAX_SAMPLES = 120 * 16_000
@@ -49,6 +48,24 @@ def decode_ogg(data: bytes) -> np.ndarray:
     if not chunks or samples == 0:
         raise ValueError("Empty audio")
     return np.concatenate(chunks).astype(np.float32, copy=False)
+
+
+def encode_wav(audio: np.ndarray) -> bytes:
+    """Canonical bounded 16 kHz mono PCM for an explicitly enabled API."""
+    if (
+        audio.ndim != 1
+        or not 0 < len(audio) <= MAX_SAMPLES
+        or not np.isfinite(audio).all()
+    ):
+        raise ValueError("Invalid decoded audio")
+    pcm = np.rint(np.clip(audio, -1.0, 32767 / 32768) * 32768).astype("<i2")
+    output = io.BytesIO()
+    with wave.open(output, "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(16_000)
+        file.writeframes(pcm.tobytes())
+    return output.getvalue()
 
 
 def standard_waveform(audio: np.ndarray) -> np.ndarray:
@@ -139,6 +156,8 @@ def preprocess_waveform(audio: np.ndarray, profile: str) -> np.ndarray:
         return suppress_mains_hum(audio)
     cleaned = standard_waveform(audio)
     if profile == "denoise":
+        from faster_whisper.vad import get_speech_timestamps
+
         speech = get_speech_timestamps(
             cleaned, min_silence_duration_ms=400, speech_pad_ms=100
         )
@@ -150,6 +169,8 @@ def prepare_waveform(audio: np.ndarray) -> tuple[np.ndarray, bool]:
     """Preserve boundary phonemes in short notes while rejecting absent speech."""
     if len(audio) > SHORT_NOTE_SAMPLES:
         return audio, True
+    from faster_whisper.vad import get_speech_timestamps
+
     if not get_speech_timestamps(audio):
         raise ValueError("No speech detected")
     # Keep the original samples intact. VAD is a gate, not a crop, for short
@@ -184,6 +205,8 @@ def segment_bounds(samples: int, speech: list[dict]) -> list[tuple[int, int]]:
 
 
 def parakeet_chunks(audio: np.ndarray) -> list[np.ndarray]:
+    from faster_whisper.vad import get_speech_timestamps
+
     speech = get_speech_timestamps(
         audio, min_silence_duration_ms=400, speech_pad_ms=100
     )
@@ -243,6 +266,8 @@ def load_transcriber(model_dir: Path, engine: str, language: str):
         for name in ("config.json", "model.bin", "tokenizer.json")
     ):
         raise ValueError("A complete local Whisper model is required")
+    from faster_whisper import WhisperModel
+
     model = WhisperModel(
         str(model_dir),
         device="cpu",
@@ -275,6 +300,13 @@ def load_transcriber(model_dir: Path, engine: str, language: str):
 
 
 def main() -> None:
+    # Decoder-only mode needs PyAV and NumPy, not an ASR engine or model.
+    if sys.argv[1:] == ["--check-decoder"]:
+        return
+    if sys.argv[1:] == ["--decode-wav"]:
+        audio = decode_ogg(sys.stdin.buffer.read(MAX_BYTES + 1))
+        sys.stdout.buffer.write(encode_wav(audio))
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model_dir", type=Path)
     parser.add_argument("language", choices=["es", "en", "auto"])

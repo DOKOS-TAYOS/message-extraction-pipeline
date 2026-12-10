@@ -9,7 +9,11 @@ from typing import Callable
 
 import httpx
 
-from app.audio import AUDIO_BATCH_TIMEOUT, transcribe_whatsapp
+from app.audio import (
+    AUDIO_BATCH_TIMEOUT,
+    transcribe_whatsapp,
+    transcribe_whatsapp_api,
+)
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
 from app.llm import extract, prepare, prompt_version
@@ -81,9 +85,17 @@ def process_one(
             for row in pending:
                 if phones.get(name) != row["phone_id"]:
                     raise ValueError("Pending audio phone configuration changed")
-                text = transcribe_whatsapp(
-                    settings, row["media_id"], row["phone_id"], deadline
-                )
+                if settings.audio_engine == "gemini":
+                    # Count every attempted remote call, including failures.
+                    reserve()
+                    text, usage = transcribe_whatsapp_api(
+                        settings, row["media_id"], row["phone_id"], deadline
+                    )
+                    store.usage(job["id"], "audio:" + settings.audio_api_model, usage)
+                else:
+                    text = transcribe_whatsapp(
+                        settings, row["media_id"], row["phone_id"], deadline
+                    )
                 store.complete_audio(job, row["message_id"], row["media_id"], text)
             stage = "storage"
         current, raw = store.context(job)

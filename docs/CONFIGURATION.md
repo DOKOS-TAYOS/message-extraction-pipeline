@@ -47,11 +47,13 @@ a successful download.
 
 ## Optional voice notes
 
-Audio remains disabled by default. See [local audio setup](AUDIO.md) for
+Audio remains disabled by default. See [audio setup](AUDIO.md) for
 `WHATSAPP_AUDIO_SOURCES`, `AUDIO_ENGINE`, model/runtime paths and the separate
-Meta media credential. Use `parakeet` or `whisper`; the original text
-and JSON contracts are unchanged. Keep those audio settings in the private
-dotenv configuration.
+Meta media credential. Local engines are `parakeet` and `whisper`. The
+optional `gemini` engine requires `AUDIO_ALLOW_CLOUD=1`, independent API
+credentials, explicit model and positive daily/monthly call limits.
+The original text and JSON contracts are unchanged. Keep all audio settings
+in the private dotenv configuration.
 
 ## AI provider
 

@@ -1,9 +1,10 @@
-# Optional local WhatsApp audio (development preview)
+# Optional WhatsApp audio (development preview)
 
 The default text and signed JSON ingestion paths are unchanged. Enable audio
 only for explicitly selected WhatsApp Cloud API source names. The same
 authenticated webhook receives voice notes; no new public endpoint, GPU,
-paid speech API or external transcription service is required. The order
+paid speech API or external transcription service is required for local mode.
+An explicitly enabled Gemini API mode is also available below. The order
 extraction provider is still separately configured and may be cloud-based.
 
 ## Setup on a native Windows or Linux host
@@ -49,8 +50,10 @@ retains `model/`. The installer records sources, pinned revisions and declared
 weight licenses in `catalog.json`. Copy only ONE printed configuration into
 the application's private dotenv. Other weights remain on disk, unloaded.
 `--mit-weights-only` rejects non-MIT model weights before creating a directory.
-It is not a license certification of all third-party libraries. HiTZ Small ES
-and Whisper Base are shortlisted alongside Parakeet. Distil ES was removed
+It is not a license certification of all third-party libraries. The final research shortlist is Cohere Nano, Parakeet, Whisper Medium,
+Whisper Base and TranscribePsy; see [results](AUDIO_MODELS.md). Only
+already-supported local engines are deployable here; the other candidates
+remain subject to integration and Windows/license checks. Distil ES was removed
 from new setup choices because of decimal errors and substantially higher
 latency. Existing local Whisper-format installations are not deleted or
 disabled. None of the shortlisted models is certified on representative
@@ -125,7 +128,8 @@ verification remain required. Restart the service normally.
   attempt; existing retries apply. Long queues may delay text processing
   because the app deliberately retains one worker.
 - Raw audio is not written to the application database, logs or files and
-  is not sent to an AI API. The successful transcript replaces the
+  is not sent to a speech API in local mode. In explicitly enabled Gemini mode
+  only the validated decoded audio is sent to Google. The successful transcript replaces the
   placeholder atomically; the media reference is cleared, so a later
   extraction retry need not download again. The transcript follows the
   normal local privacy pipeline and text-retention policy; pseudonymization
@@ -141,6 +145,74 @@ verification remain required. Restart the service normally.
   transitive packages retain their own licenses. No runtime or weights are
   bundled or redistributed here. Model source:
   <https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120>.
+
+## Optional Gemini API transcription
+
+Choose the speech engine independently of the order extraction provider.
+Local transcription remains the default; no cloud fallback occurs after a
+local error. The Gemini option is intended for a separately authorized,
+business-use deployment, not a way to send real recordings to free-tier
+AI services. It is not benchmarked against the local models yet.
+
+Use an existing trusted audio Python runtime, or provision only the decoder
+(without any ASR weights, faster-whisper or sherpa-onnx):
+
+~~~powershell
+python -m scripts.setup_audio --decoder-only --directory data/audio-decoder-runtime
+~~~
+
+Copy the printed absolute `AUDIO_PYTHON` path to the application's private
+dotenv and configure the normal WhatsApp/Meta media settings above, plus:
+
+~~~dotenv
+AUDIO_ENGINE=gemini
+AUDIO_ALLOW_CLOUD=1
+AUDIO_API_MODEL=gemini-4-hydrogen
+AUDIO_API_KEY=
+AUDIO_LANGUAGE=es
+AUDIO_PREPROCESS=raw
+AI_DAILY_CALL_LIMIT=100
+AI_MONTHLY_CALL_LIMIT=2000
+~~~
+
+Use a supported audio-input/text-output Gemini model ID actually available
+to your project; the example is from Google's
+[audio understanding documentation](https://ai.google.dev/gemini-api/docs/generate-content/audio).
+Enter the independent key in the private environment file, not in Git or
+the operator UI. No model directory is required. The example call limits
+are illustrative, not recommendations for a specific budget; set positive
+daily and monthly limits suited to the deployment. These limits are shared
+with order extraction and its fallback: each attempted cloud audio operation
+reserves one call before retrieval, conservatively even if decoding fails.
+Token counters from successful Gemini responses include reported thinking
+tokens and are recorded as `audio:<model>`. Existing token limits are
+observed-usage thresholds, not pre-reserved cost ceilings; failures and
+missing provider usage may not be reflected in token totals. Use provider
+quotas, billing alerts and budget controls as well.
+
+The isolated decoder validates Ogg/Opus and the 120-second limit and produces
+16 kHz mono PCM WAV in memory (at most about 3.84 MB); the API receives
+only that audio and a fixed verbatim transcription instruction, in one
+inline HTTPS request to Google's fixed endpoint. No Files API, conversation
+history, business catalog, sender ID, Meta token, tool calls or automatic
+cloud fallback. Cloud decoding uses raw samples without local denoising
+or VAD. An empty, blocked, incomplete, oversized or malformed result
+fails to the existing retry/review path. No new public webhook or app
+dependency; the same mandatory review and transcript privacy processing
+apply. Do not equate prompt instructions with reliable verbatim recognition.
+
+**Privacy:** the original speech (including names and other personal data
+spoken aloud) is not pseudonymized before this API call. Review the
+[Gemini API terms](https://ai.google.dev/gemini-api/terms), the provider's
+data processing agreement, retention, transfers, lawful basis and customer
+notice/authorization before enabling. For business API clients offered in
+the EEA, Switzerland or the UK, the current Google terms require Paid
+Services; Gemini API access qualifies through a Cloud project with active
+billing. The service may retain limited logs even on paid access; this
+is not an offline or EU-residency guarantee. Keep `AUDIO_ALLOW_CLOUD=0`
+and a local engine if external speech processing is not permitted.
+Live service compatibility and actual billing/accuracy remain unverified;
+CI only uses mocked Gemini requests and synthetic offline decoder tests.
 
 ## Pilot acceptance and disable
 

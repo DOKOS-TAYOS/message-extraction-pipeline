@@ -1,4 +1,4 @@
-"""Provision one or more pinned CPU speech models in an independent runtime."""
+"""Provision pinned CPU speech models or a decoder-only independent runtime."""
 
 import argparse
 import json
@@ -77,6 +77,7 @@ def main() -> None:
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--engine", choices=LEGACY_MODELS)
     selection.add_argument("--model", choices=MODELS, action="append")
+    selection.add_argument("--decoder-only", action="store_true")
     parser.add_argument("--list-models", action="store_true")
     parser.add_argument("--mit-weights-only", action="store_true")
     args = parser.parse_args()
@@ -84,7 +85,9 @@ def main() -> None:
         for name, (engine, license_id, _, _, _, note) in MODELS.items():
             print(f"{name}: {engine}, {license_id}; {note}")
         return
-    selected = selected_models(args, parser)
+    if args.decoder_only and args.mit_weights_only:
+        parser.error("--mit-weights-only requires a model selection.")
+    selected = [] if args.decoder_only else selected_models(args, parser)
     if sys.version_info[:2] not in {(3, 12), (3, 13), (3, 14)} or sys.maxsize <= 2**32:
         parser.error("Use a supported 64-bit Python 3.12, 3.13 or 3.14.")
     root = args.directory.resolve()
@@ -97,6 +100,8 @@ def main() -> None:
         "av==18.1.1",
         "ctranslate2==4.9.2",
     ]
+    if args.decoder_only:
+        packages = ["av==18.1.1", "numpy==2.5.5"]
     if any(MODELS[name][0] == "parakeet" for name in selected):
         packages.append("sherpa-onnx==2.0.3")
     subprocess.run(
@@ -130,6 +135,18 @@ def main() -> None:
             "OMP_NUM_THREADS": "4",
         }
     )
+    if args.decoder_only:
+        subprocess.run(
+            [str(python), "-I", str(worker), "--check-decoder"],
+            env=env,
+            timeout=30,
+            check=True,
+        )
+        print("Decoder runtime installed; no recognition weights downloaded.")
+        print("AUDIO_PYTHON=" + json.dumps(python.as_posix(), ensure_ascii=False))
+        print("AUDIO_ENGINE=gemini")
+        print("Cloud audio remains disabled; see docs/AUDIO.md before enabling.")
+        return
     installed = []
     for name in selected:
         engine, license_id, repo, revision, patterns, note = MODELS[name]

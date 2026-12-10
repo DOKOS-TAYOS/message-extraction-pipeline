@@ -1,10 +1,13 @@
 """Offline regression tests for optional WhatsApp audio boundaries."""
 
+import base64
 import hashlib
 import hmac
+import io
 import json
 import subprocess
 import time
+import wave
 from dataclasses import replace
 from pathlib import Path
 
@@ -12,7 +15,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.audio import download_audio, transcribe_local
+from app.audio import download_audio, transcribe_gemini, transcribe_local
 from app.domain import Order
 from app.excel import read_catalog, read_mapping
 from app.main import create_app
@@ -423,3 +426,192 @@ def test_audio_preprocess_opt_in_and_validation(tmp_path: Path) -> None:
     replace(
         settings, whatsapp_audio_sources="[]", audio_preprocess="unknown"
     ).validate()
+
+
+def _gemini_settings(tmp_path: Path) -> Settings:
+    return replace(
+        _settings(tmp_path),
+        audio_engine="gemini",
+        audio_allow_cloud=True,
+        audio_api_model="gemini-test",
+        audio_api_key="synthetic-audio-api-key",
+        audio_model_dir="",
+        ai_daily_call_limit=10,
+        ai_monthly_call_limit=100,
+    )
+
+
+def _wav() -> bytes:
+    output = io.BytesIO()
+    with wave.open(output, "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(16_000)
+        file.writeframes(b"\x00\x01" * 160)
+    return output.getvalue()
+
+
+def _gemini_payload(text: str = "Dos cajas de leche") -> dict:
+    return {
+        "candidates": [
+            {
+                "finishReason": "STOP",
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "Not part of the transcript"},
+                        {"text": json.dumps({"transcript": text})},
+                    ]
+                },
+            }
+        ],
+        "usageMetadata": {
+            "promptTokenCount": 123,
+            "candidatesTokenCount": 9,
+            "thoughtsTokenCount": 5,
+            "totalTokenCount": 137,
+        },
+    }
+
+
+def test_gemini_audio_configuration_is_independent_and_opt_in(tmp_path: Path) -> None:
+    settings = _gemini_settings(tmp_path)
+    settings.validate()
+    assert settings.audio_api_key not in repr(settings)
+    for changes in (
+        {"audio_allow_cloud": False},
+        {"audio_api_key": ""},
+        {"audio_api_key": settings.meta_media_token},
+        {"audio_api_key": settings.api_key},
+        {"audio_api_model": "gemini-test/../../unsafe"},
+        {"audio_preprocess": "denoise"},
+        {"ai_daily_call_limit": 0},
+        {"ai_monthly_call_limit": 0},
+        {"audio_python": ""},
+    ):
+        with pytest.raises(ValueError):
+            replace(settings, **changes).validate()
+    replace(
+        settings, whatsapp_audio_sources="[]", audio_allow_cloud=False
+    ).validate()
+
+
+def test_gemini_audio_request_and_usage(tmp_path: Path) -> None:
+    settings = _gemini_settings(tmp_path)
+    wav = _wav()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            "gemini-test:generateContent"
+        )
+        assert request.headers["x-goog-api-key"] == settings.audio_api_key
+        assert "Authorization" not in request.headers
+        body = json.loads(request.content)
+        assert base64.b64decode(
+            body["contents"][0]["parts"][1]["inlineData"]["data"]
+        ) == wav
+        assert body["contents"][0]["parts"][1]["inlineData"]["mimeType"] == "audio/wav"
+        assert body["generationConfig"]["maxOutputTokens"] == 4096
+        assert "tools" not in body
+        assert settings.meta_media_token.encode() not in request.content
+        return httpx.Response(
+            200, stream=httpx.ByteStream(json.dumps(_gemini_payload()).encode())
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        text, usage = transcribe_gemini(
+            client, settings, wav, time.monotonic() + 10
+        )
+    assert text == "Dos cajas de leche"
+    assert usage == {"input_tokens": 123, "output_tokens": 14}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"promptFeedback": {"blockReason": "SAFETY"}},
+        {"candidates": [{"finishReason": "MAX_TOKENS"}]},
+        _gemini_payload(""),
+        _gemini_payload("[inaudible]"),
+    ],
+)
+def test_gemini_rejects_unusable_response(tmp_path: Path, payload: dict) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, stream=httpx.ByteStream(json.dumps(payload).encode())
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ValueError):
+            transcribe_gemini(
+                client, _gemini_settings(tmp_path), _wav(), time.monotonic() + 10
+            )
+
+
+def test_gemini_rejects_invalid_wav_disabled_and_redirect(tmp_path: Path) -> None:
+    settings = _gemini_settings(tmp_path)
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.host)
+        return httpx.Response(
+            302, headers={"Location": "https://untrusted.invalid/"}
+        )
+
+    with httpx.Client(
+        transport=httpx.MockTransport(handler), follow_redirects=True
+    ) as client:
+        for config, data in (
+            (replace(settings, audio_allow_cloud=False), _wav()),
+            (settings, b"not a wav"),
+            (replace(settings, audio_api_model="gemini-evil/unsafe"), _wav()),
+        ):
+            with pytest.raises(ValueError):
+                transcribe_gemini(client, config, data, time.monotonic() + 10)
+        assert not calls
+        with pytest.raises(ValueError):
+            transcribe_gemini(client, settings, _wav(), time.monotonic() + 10)
+    assert calls == ["generativelanguage.googleapis.com"]
+
+
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_gemini_audio_reserves_shared_budget_and_retains_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exhausted: bool
+) -> None:
+    settings = replace(
+        _gemini_settings(tmp_path), ai_daily_call_limit=1, ai_monthly_call_limit=1
+    )
+    store = Store(tmp_path / "orders.sqlite3")
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    store.ingest_whatsapp([AudioMessage("m", "sender", 100, "456", "123")])
+    calls = []
+    if exhausted:
+        assert store.reserve_inference(1, 1, 0, 0)
+
+    def transcribe(
+        config: Settings, media_id: str, phone_id: str, deadline: float
+    ) -> tuple[str, dict]:
+        calls.append(media_id)
+        return "Dos cajas", {"input_tokens": 123, "output_tokens": 14}
+
+    def unexpected_provider(request: httpx.Request) -> httpx.Response:
+        pytest.fail("No extraction call remains in the configured budget")
+
+    monkeypatch.setattr("app.worker.transcribe_whatsapp_api", transcribe)
+    with httpx.Client(transport=httpx.MockTransport(unexpected_provider)) as client:
+        assert process_one(store, settings, catalog, client)
+    job = store.list_rows("SELECT * FROM jobs")[0]
+    assert job["state"] == "review"
+    assert calls == ([] if exhausted else ["456"])
+    assert store.audio_for_job(job["id"])[0]["media_id"] == (
+        "456" if exhausted else None
+    )
+    usage = store.list_rows("SELECT model,input_tokens,output_tokens FROM usage")
+    assert len(usage) == (0 if exhausted else 1)
+    if usage:
+        assert usage[0]["model"] == "audio:gemini-test"
+        assert usage[0]["input_tokens"] == 123
+        assert usage[0]["output_tokens"] == 14

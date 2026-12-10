@@ -7,6 +7,7 @@ on:
       - 'app/settings.py'
       - 'scripts/setup_audio.py'
       - 'scripts/audio_smoke.py'
+      - 'scripts/audio_decoder_checks.py'
       - 'scripts/audio_parakeet_checks.py'
       - 'scripts/audio_preprocess_checks.py'
       - 'tests/fixtures/synthetic-voice.ogg'
@@ -41,6 +42,13 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -m scripts.setup_audio --engine parakeet --directory audio-smoke-runtime
+      - name: Provision and test model-free decoder
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m scripts.setup_audio --decoder-only --directory audio-decoder-runtime
+          $decoder = if ($IsWindows) { './audio-decoder-runtime/venv/Scripts/python.exe' } else { './audio-decoder-runtime/venv/bin/python' }
+          & $decoder -m scripts.audio_decoder_checks
       - name: Validate Parakeet segmentation and silence rejection
         shell: pwsh
         run: |
@@ -68,4 +76,7 @@ jobs:
           python -m venv audio-audit-runtime
           $audit = if ($IsWindows) { './audio-audit-runtime/Scripts/python.exe' } else { './audio-audit-runtime/bin/python' }
           & $audit -m pip --isolated install --index-url https://pypi.org/simple pip-audit==2.10.1
+          & $audit -m pip_audit --no-deps --disable-pip --strict -r $resolved
+          $decoder = if ($IsWindows) { './audio-decoder-runtime/venv/Scripts/python.exe' } else { './audio-decoder-runtime/venv/bin/python' }
+          & $decoder -m pip freeze | Set-Content -Encoding utf8 $resolved
           & $audit -m pip_audit --no-deps --disable-pip --strict -r $resolved

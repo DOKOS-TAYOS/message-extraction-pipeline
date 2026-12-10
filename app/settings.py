@@ -32,6 +32,9 @@ class Settings:
     audio_python: str = ""
     audio_model_dir: str = ""
     audio_engine: str = "whisper"
+    audio_allow_cloud: bool = False
+    audio_api_model: str = ""
+    audio_api_key: str = field(default="", repr=False)
     audio_language: str = "es"
     audio_preprocess: str = "raw"
     json_sources: str = "{}"
@@ -83,7 +86,12 @@ class Settings:
         e = dict(os.environ)
         if pipeline_file.is_file():
             e.update(load_pipeline_config(pipeline_file))
-        for flag in ("DEMO_MODE", "AUTO_ACCEPT", "SITE_API_ALLOW_ORDERS"):
+        for flag in (
+            "DEMO_MODE",
+            "AUTO_ACCEPT",
+            "SITE_API_ALLOW_ORDERS",
+            "AUDIO_ALLOW_CLOUD",
+        ):
             if flag in e and e[flag] not in {"0", "1"}:
                 raise ValueError(f"{flag} must be 0 or 1.")
         return cls(
@@ -104,6 +112,9 @@ class Settings:
             audio_python=e.get("AUDIO_PYTHON", ""),
             audio_model_dir=e.get("AUDIO_MODEL_DIR", ""),
             audio_engine=e.get("AUDIO_ENGINE", "whisper"),
+            audio_allow_cloud=e.get("AUDIO_ALLOW_CLOUD", "0") == "1",
+            audio_api_model=e.get("AUDIO_API_MODEL", ""),
+            audio_api_key=e.get("AUDIO_API_KEY", ""),
             audio_language=e.get("AUDIO_LANGUAGE", "es"),
             audio_preprocess=e.get("AUDIO_PREPROCESS", "raw"),
             json_sources=e.get("JSON_SOURCES", "{}"),
@@ -274,6 +285,43 @@ class Settings:
             raise ValueError(
                 "Set META_GRAPH_VERSION to the supported Meta API version."
             )
+        if self.audio_language not in {"es", "en", "auto"}:
+            raise ValueError("AUDIO_LANGUAGE must be es, en or auto.")
+        if self.audio_engine == "gemini":
+            if not self.audio_allow_cloud:
+                raise ValueError("Gemini audio requires AUDIO_ALLOW_CLOUD=1.")
+            if not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]{0,100}", self.audio_api_model):
+                raise ValueError("Set AUDIO_API_MODEL to a supported Gemini model ID.")
+            key = self.audio_api_key
+            if (
+                not key
+                or not key.isascii()
+                or any(not 33 <= ord(c) <= 126 for c in key)
+                or key
+                in {
+                    token,
+                    self.admin_password,
+                    self.csrf_secret,
+                    self.meta_secret,
+                    self.meta_verify,
+                    self.site_api_token,
+                    self.api_key,
+                    self.ai_api_key,
+                    *(
+                        os.environ[name]
+                        for name in source_configs(self.json_sources).values()
+                    ),
+                }
+            ):
+                raise ValueError("Set an independent AUDIO_API_KEY.")
+            if not self.ai_daily_call_limit or not self.ai_monthly_call_limit:
+                raise ValueError("Gemini audio requires daily and monthly call limits.")
+            if self.audio_preprocess != "raw":
+                raise ValueError("Gemini audio requires AUDIO_PREPROCESS=raw.")
+            python = Path(self.audio_python)
+            if not python.is_absolute() or not python.is_file():
+                raise ValueError("Run optional decoder setup and configure AUDIO_PYTHON.")
+            return
         if self.audio_engine == "whisper":
             model_files = ("config.json", "model.bin", "tokenizer.json")
         elif self.audio_engine == "parakeet":
@@ -284,7 +332,7 @@ class Settings:
                 "tokens.txt",
             )
         else:
-            raise ValueError("AUDIO_ENGINE must be whisper or parakeet.")
+            raise ValueError("AUDIO_ENGINE must be whisper, parakeet or gemini.")
         python = Path(self.audio_python)
         model = Path(self.audio_model_dir)
         if (
@@ -294,8 +342,6 @@ class Settings:
             or not all((model / name).is_file() for name in model_files)
         ):
             raise ValueError("Run optional audio setup and configure absolute paths.")
-        if self.audio_language not in {"es", "en", "auto"}:
-            raise ValueError("AUDIO_LANGUAGE must be es, en or auto.")
         if self.audio_preprocess not in {"raw", "standard", "denoise", "dehum"}:
             raise ValueError(
                 "AUDIO_PREPROCESS must be raw, standard, denoise or dehum."

@@ -25,7 +25,7 @@ UNITS = set(
 )
 CRITICAL = UNITS | set(
     "no ni nunca sin tampoco perdón rectifico rectificación digo excepto salvo "
-    "menos más coma medio media mitad cuarto - + % "
+    "menos más coma medio media mitad cuarto - + % / : "
     "kg kgs g gr l ml cl h min s ud uds "
     "cien ciento doscientos doscientas trescientos trescientas "
     "cuatrocientos cuatrocientas quinientos quinientas seiscientos seiscientas "
@@ -60,7 +60,13 @@ def cardinal(words: list[str], start: int) -> tuple[str, int] | None:
 
 def agreement_tokens(text: str) -> list[str]:
     """Diagnostic lexical equivalence only; original text remains untouched."""
-    words = re.findall(r"[0-9]+(?:[,.][0-9]+)*|[^\W\d_]+|[-+%]", text.casefold())
+    text = text.casefold().replace("−", "-").replace("⁄", "/")
+    # Preserve fraction and clock-time separators without interpreting them.
+    text = re.sub(r"(?<=[0-9])\s*([/:])\s*(?=[0-9])", r"\1", text)
+    words = re.findall(
+        r"[0-9]+(?:[,.][0-9]+)*|(?<=[0-9])[/:](?=[0-9])|[^\W\d_]+|[-+%]",
+        text,
+    )
     if not words or len(words) > MAX_TOKENS:
         raise ValueError("Invalid or oversized transcript for agreement analysis")
     output = []

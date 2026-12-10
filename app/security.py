@@ -16,16 +16,16 @@ class WindowLimit:
         self.capacity = capacity
         self.entries: OrderedDict[str, tuple[float, int]] = OrderedDict()
 
-    def remaining_wait(self, key: str) -> int:
+    def remaining_wait(self, key: str, *, pending: int = 0) -> int:
         if not self.limit:
             return 0
         now = time.monotonic()
         entry = self.entries.get(key)
         if entry is None or now >= entry[0]:
-            return 0
+            return 1 if pending >= self.limit else 0
         if entry[1] >= self.limit:
             return max(1, int(entry[0] - now) + 1)
-        return 0
+        return 1 if entry[1] + pending >= self.limit else 0
 
     def record(self, key: str) -> None:
         if not self.limit:

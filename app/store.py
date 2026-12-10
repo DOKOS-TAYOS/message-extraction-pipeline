@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     attempts INTEGER NOT NULL DEFAULT 0,
     audio_deferrals INTEGER NOT NULL DEFAULT 0,
     retry_baseline INTEGER NOT NULL DEFAULT 0,
+    audio_claim_attempt INTEGER NOT NULL DEFAULT 0,
     next_attempt REAL NOT NULL DEFAULT 0,
     base_order INTEGER,
     base_version INTEGER,
@@ -121,9 +122,29 @@ class Store:
                 ("review_options", "TEXT"),
                 ("audio_deferrals", "INTEGER NOT NULL DEFAULT 0"),
                 ("retry_baseline", "INTEGER NOT NULL DEFAULT 0"),
+                ("audio_claim_attempt", "INTEGER NOT NULL DEFAULT 0"),
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
+            # Older workers do not update audio_claim_attempt. Fail closed on
+            # downgrade before they can send a placeholder to extraction.
+            db.execute("""
+                CREATE TRIGGER IF NOT EXISTS audio_aware_claim
+                BEFORE UPDATE OF state ON jobs
+                WHEN NEW.state='processing' AND NEW.audio_claim_attempt<>NEW.attempts
+                AND EXISTS (SELECT 1 FROM audio_messages a JOIN messages m
+                    ON a.message_id=m.id WHERE m.job_id=NEW.id)
+                BEGIN SELECT RAISE(ABORT,'Audio-aware worker required'); END
+                """)
+            db.execute("""
+                CREATE TRIGGER IF NOT EXISTS audio_resolve_requires_cleared_media
+                BEFORE UPDATE OF state ON jobs
+                WHEN NEW.state IN ('applied','ignored')
+                AND EXISTS (SELECT 1 FROM audio_messages a JOIN messages m
+                    ON a.message_id=m.id WHERE m.job_id=NEW.id
+                    AND a.media_id IS NOT NULL)
+                BEGIN SELECT RAISE(ABORT,'Resolve pending audio with audio-aware worker'); END
+                """)
             db.commit()
         finally:
             db.close()
@@ -358,7 +379,8 @@ class Store:
                     ((jid, mid) for mid in ids),
                 )
             db.execute(
-                "UPDATE jobs SET state='processing', attempts=attempts+1 WHERE id=?",
+                "UPDATE jobs SET state='processing', attempts=attempts+1, "
+                "audio_claim_attempt=attempts+1 WHERE id=?",
                 (jid,),
             )
             return dict(db.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())
@@ -629,13 +651,13 @@ class Store:
         self, db: sqlite3.Connection, jid: int, actor: str, detail: str
     ) -> None:
         db.execute(
-            "UPDATE jobs SET state='ignored', review_options=NULL, finished=? WHERE id=?",
-            (time.time(), jid),
-        )
-        db.execute(
             "UPDATE audio_messages SET media_id=NULL WHERE message_id IN "
             "(SELECT id FROM messages WHERE job_id=?)",
             (jid,),
+        )
+        db.execute(
+            "UPDATE jobs SET state='ignored', review_options=NULL, finished=? WHERE id=?",
+            (time.time(), jid),
         )
         self._audit(db, jid, None, "ignore", actor, detail)
 

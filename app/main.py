@@ -157,6 +157,7 @@ def create_app(
     auth = HTTPBasic()
     failures = WindowLimit(s.auth_failures_per_minute)
     requests = WindowLimit(s.operator_requests_per_minute)
+    pending_auth: dict[str, int] = {}
 
     def operator(credentials: Annotated[HTTPBasicCredentials, Depends(auth)]) -> str:
         ok_user = hmac.compare_digest(
@@ -220,10 +221,19 @@ def create_app(
         peer = request.client.host if request.client else "unknown"
         key = f"{scope}:{peer}"
         wait = 0
+        reserved_auth = False
+        has_credentials = protected and bool(request.headers.get("authorization"))
         if protected:
-            wait = max(failures.remaining_wait(key), requests.remaining_wait(key))
+            wait = max(
+                failures.remaining_wait(key, pending=pending_auth.get(key, 0)),
+                requests.remaining_wait(key),
+            )
             if not wait:
                 requests.record(key)
+                if has_credentials and failures.limit:
+                    # Reserve before yielding to the authentication dependency.
+                    pending_auth[key] = pending_auth.get(key, 0) + 1
+                    reserved_auth = True
         try:
             if wait:
                 response = JSONResponse(
@@ -243,11 +253,15 @@ def create_app(
             response = JSONResponse(
                 {"detail": "Internal service error"}, status_code=500
             )
-        if protected and response.status_code == 401:
-            # An ordinary Basic challenge without credentials is not a failed guess.
-            if request.headers.get("authorization"):
-                failures.record(key)
-                telemetry.event("authentication_failed", channel=scope)
+        finally:
+            if reserved_auth:
+                pending_auth[key] -= 1
+                if not pending_auth[key]:
+                    del pending_auth[key]
+        if has_credentials and response.status_code == 401:
+            # No await between releasing the reservation and recording failure.
+            failures.record(key)
+            telemetry.event("authentication_failed", channel=scope)
         route = request.scope.get("route")
         path = getattr(route, "path", "unmatched")
         if (

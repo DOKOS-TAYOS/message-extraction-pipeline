@@ -186,7 +186,7 @@ def segment_bounds(
     *,
     target_samples: int = PARAKEET_MAX_SAMPLES,
 ) -> list[tuple[int, int]]:
-    """Prefer shorter pause-bounded chunks, preserving every input sample."""
+    """Prefer full coverage, trimming long VAD silence only when necessary."""
     if not 0 < target_samples <= PARAKEET_MAX_SAMPLES:
         raise ValueError("Invalid segmentation target")
     if not speech:
@@ -198,26 +198,57 @@ def segment_bounds(
         for left, right in zip(speech, speech[1:])
         if right["start"] - left["end"] >= 1600
     ]
-    cuts.append(samples)
-    bounds = []
-    start = 0
-    while start < samples:
-        end = max(
-            (cut for cut in cuts if start < cut <= start + target_samples),
-            default=start,
-        )
-        if end == start:
-            # Preserve continuous speech; use the first later natural boundary
-            # within the hard limit rather than cutting a word at the target.
-            end = min(
-                (cut for cut in cuts if start < cut <= start + PARAKEET_MAX_SAMPLES),
+    def split_region(start: int, stop: int) -> list[tuple[int, int]] | None:
+        boundaries = [cut for cut in cuts if start < cut < stop] + [stop]
+        bounds = []
+        while start < stop:
+            end = max(
+                (cut for cut in boundaries if start < cut <= start + target_samples),
                 default=start,
             )
-        if end == start:
+            if end == start:
+                # The target is soft; only a natural boundary can end a chunk.
+                end = min(
+                    (
+                        cut
+                        for cut in boundaries
+                        if start < cut <= start + PARAKEET_MAX_SAMPLES
+                    ),
+                    default=start,
+                )
+            if end == start:
+                return None
+            bounds.append((start, end))
+            start = end
+        return bounds
+
+    complete = split_region(0, samples)
+    if complete is not None:
+        return complete
+
+    # An otherwise valid utterance may be surrounded by many seconds of
+    # silence. Only use VAD-based trimming when the full waveform cannot be
+    # partitioned; retain all detected speech and a context margin if possible.
+    regions = []
+    first, last = speech[0]["start"], speech[0]["end"]
+    for span in speech[1:]:
+        if span["start"] - last >= PARAKEET_MAX_SAMPLES // 2:
+            regions.append((first, last))
+            first = span["start"]
+        last = span["end"]
+    regions.append((first, last))
+    result = []
+    for first, last in regions:
+        region = split_region(
+            max(0, first - SHORT_NOTE_PADDING),
+            min(samples, last + SHORT_NOTE_PADDING),
+        )
+        if region is None:
+            region = split_region(first, last)
+        if region is None:
             raise ValueError("Long continuous audio: send shorter notes with pauses")
-        bounds.append((start, end))
-        start = end
-    return bounds
+        result.extend(region)
+    return result
 
 
 def parakeet_chunks(audio: np.ndarray) -> list[np.ndarray]:

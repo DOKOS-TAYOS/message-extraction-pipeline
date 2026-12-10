@@ -168,9 +168,11 @@ server. Mandatory human review remains.
   product on both platforms with this preprocessing, but still confused
   the unit. Parakeet recognized the entire short test sentence on both
   systems in the separate comparison. Parakeet notes longer than 20 seconds
-  are partitioned at detected pauses into bounded chunks, preserving all
-  samples; if no suitable pause exists the note fails for review instead
-  of being cut mid-speech. All local engines have the same 120-second input
+  are partitioned at detected pauses into bounded chunks, preserving the
+  full waveform whenever possible. If long VAD-classified silence prevents
+  partitioning, trim the excess silence while retaining all detected speech
+  and a margin where possible. If no suitable speech boundary exists the
+  note fails for review instead of being cut mid-speech. All local engines have the same 120-second input
   ceiling. None guarantees correct transcription. The child process is not
   a hardened OS sandbox. Each audio processing slice has a 240-second
   budget. If that deadline expires after durable progress and notes remain,
@@ -303,6 +305,10 @@ CI only uses mocked Gemini requests and synthetic offline decoder tests.
    unassigned inbox messages). The old release cannot recognize pending
    audio placeholders or enforce audio-specific human review. Never use an
    older executable with a database containing unresolved audio work.
+   The database also rejects legacy claims of audio-derived jobs and
+   resolution of pending audio without clearing the media reference.
+   These guards may block processing in an older release; they do not
+   make a downgrade safe or supported with unresolved audio.
 
 This is an experimental increment, not a production certification.
 

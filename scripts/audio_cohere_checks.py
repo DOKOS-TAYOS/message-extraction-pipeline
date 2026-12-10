@@ -50,6 +50,20 @@ def main() -> None:
     else:
         raise AssertionError("Over-limit continuous speech was accepted")
     expected = agreement_tokens("Dos cajas de leche")
+    # Long silence is not long continuous speech; never lose detected speech.
+    for spans in (
+        [{"start": 0, "end": 5 * rate}],
+        [{"start": 25 * rate, "end": 30 * rate}],
+        [{"start": 0, "end": 3 * rate}, {"start": 57 * rate, "end": 60 * rate}],
+    ):
+        bounds = segment_bounds(60 * rate, spans, target_samples=SHORT_NOTE_SAMPLES)
+        assert all(end - start <= PARAKEET_MAX_SAMPLES for start, end in bounds)
+        assert all(
+            any(start <= span["start"] and span["end"] <= end for start, end in bounds)
+            for span in spans
+        )
+    long_silence = np.concatenate((np.zeros(24 * rate, dtype=np.float32), voice))
+    assert agreement_tokens(recognize(long_silence)) == expected
     failed = []
     for count in (9, 25):
         # Repeated known speech tests coverage, not representative ASR accuracy.

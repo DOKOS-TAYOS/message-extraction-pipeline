@@ -16,6 +16,10 @@ def row(text: str, status: str = "ok") -> dict:
 @pytest.mark.parametrize(
     ("left", "right"),
     [
+        ("1 / 2 litros", "1⁄2 litros"),
+        ("1: 30 horas", "1:30 horas"),
+        ("−2 unidades", "-2 unidades"),
+        ("Pedido: 2 cajas", "Pedido 2 cajas"),
         ("2 botellas y 1 caja", "dos botellas y una caja"),
         ("1,25 litros", "uno coma veinticinco litros"),
         ("1,75 litros", "uno coma setenta y cinco litros"),
@@ -32,6 +36,11 @@ def test_explicit_number_equivalence(left: str, right: str) -> None:
 @pytest.mark.parametrize(
     ("left", "right"),
     [
+        ("1/2 litros", "1 2 litros"),
+        ("1:30 horas", "1 30 horas"),
+        ("−2 unidades", "2 unidades"),
+        ("1 / 2 litros", "1 2 litros"),
+        ("1⁄2 litros", "1 2 litros"),
         ("1,25 litros", "1,75 litros"),
         ("uno coma veinticinco litros", "uno veinticinco litros"),
         ("45 no, 30 minutos", "45 minutos"),

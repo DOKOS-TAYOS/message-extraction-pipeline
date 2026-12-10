@@ -1055,3 +1055,13 @@ with `generate_extra_speech=true`; it requires espeak-ng and ffmpeg on
 Linux. The separate automatic long-note, correction, consented human
 voice, contrast and functional regression tests are unchanged. Do not
 interpret a fixed short-note comparison as a full speech accuracy test.
+
+### Research scripts and deployment packages
+
+The historical candidate, GGUF, large-Whisper, specialized, Vosk and
+synthetic model-comparison scripts run from a source checkout, not from
+the Windows installer or service container. The experimental entry
+points, pinned weights and manual workflows remain in the repository.
+Operational setup, smoke-test helpers, backups and supported corpus
+evaluation utilities remain packaged; actual model availability depends
+on the selected independent runtime and supported platform.

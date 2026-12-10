@@ -9,7 +9,7 @@ from types import ModuleType
 import pytest
 
 from app.audio_environment import local_environment
-from scripts import evaluate_audio_corpus, setup_audio
+from scripts import audio_smoke, evaluate_audio_corpus, setup_audio
 
 
 def test_audio_subprocess_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -41,7 +41,7 @@ def test_audio_subprocess_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     assert evaluate_audio_corpus.local_environment() == expected
 
 
-@pytest.mark.parametrize("module", [setup_audio, evaluate_audio_corpus])
+@pytest.mark.parametrize("module", [setup_audio, evaluate_audio_corpus, audio_smoke])
 def test_audio_cli_preserves_direct_isolated_execution(
     module: ModuleType, tmp_path: Path
 ) -> None:

@@ -254,14 +254,18 @@ class Store:
                     (message_id, alternate, status, primary_engine, secondary_engine),
                 )
 
+    @staticmethod
+    def _audio_contrasts(db: sqlite3.Connection, jid: int) -> list[dict]:
+        rows = db.execute(
+            """SELECT a.* FROM audio_contrasts a JOIN messages m
+            ON a.message_id=m.id WHERE m.job_id=? ORDER BY m.ts,m.received,m.id""",
+            (jid,),
+        )
+        return [dict(row) for row in rows]
+
     def audio_contrasts(self, jid: int) -> list[dict]:
         with self.tx() as db:
-            rows = db.execute(
-                """SELECT a.* FROM audio_contrasts a JOIN messages m
-                ON a.message_id=m.id WHERE m.job_id=? ORDER BY m.ts,m.received,m.id""",
-                (jid,),
-            )
-            return [dict(row) for row in rows]
+            return self._audio_contrasts(db, jid)
 
     def recover(self) -> None:
         with self.tx(True) as db:
@@ -385,22 +389,24 @@ class Store:
             )
             return dict(db.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())
 
+    @staticmethod
+    def _context(db: sqlite3.Connection, job: dict) -> tuple[Order | None, list[dict]]:
+        snapshot = job.get("base_snapshot")
+        if snapshot is None:
+            record = db.execute(
+                "SELECT snapshot FROM orders WHERE id=?", (job["base_order"],)
+            ).fetchone()
+            snapshot = record["snapshot"] if record else "null"
+        rows = db.execute(
+            "SELECT id, text, ts FROM messages WHERE job_id=? ORDER BY ts, received, id",
+            (job["id"],),
+        ).fetchall()
+        current = Order.model_validate_json(snapshot) if snapshot != "null" else None
+        return current, [dict(row) for row in rows]
+
     def context(self, job: dict) -> tuple[Order | None, list[dict]]:
         with self.tx() as db:
-            snapshot = job.get("base_snapshot")
-            if snapshot is None:
-                record = db.execute(
-                    "SELECT snapshot FROM orders WHERE id=?", (job["base_order"],)
-                ).fetchone()
-                snapshot = record["snapshot"] if record else "null"
-            rows = db.execute(
-                "SELECT id, text, ts FROM messages WHERE job_id=? ORDER BY ts, received, id",
-                (job["id"],),
-            ).fetchall()
-            current = (
-                Order.model_validate_json(snapshot) if snapshot != "null" else None
-            )
-            return current, [dict(row) for row in rows]
+            return self._context(db, job)
 
     @classmethod
     def _review_gate(cls, db: sqlite3.Connection, job: dict) -> dict:
@@ -431,6 +437,46 @@ class Store:
     def review_gate(self, job: dict) -> dict:
         with self.tx() as db:
             return self._review_gate(db, job)
+
+    def review_rows(self) -> list[dict]:
+        """Return the pending review list and gates from one read snapshot."""
+        with self.tx() as db:
+            rows = [
+                dict(row)
+                for row in db.execute(
+                    "SELECT * FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
+                )
+            ]
+            for row in rows:
+                row["gate"] = self._review_gate(db, row)
+            return rows
+
+    def review_detail(self, jid: int) -> dict | None:
+        """Shared consistent review data; callers select their public fields."""
+        with self.tx() as db:
+            row = db.execute(
+                "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
+            ).fetchone()
+            if row is None:
+                return None
+            job = dict(row)
+            current, messages = self._context(db, job)
+            contrasts = {
+                item["message_id"]: item for item in self._audio_contrasts(db, jid)
+            }
+            for message in messages:
+                message["contrast"] = contrasts.get(message["id"])
+            return {
+                "job": job,
+                "current": current,
+                "messages": messages,
+                "gate": self._review_gate(db, job),
+                "issues": json.loads(job["issues"] or "[]"),
+                "proposed": json.loads(job["proposed"]) if job["proposed"] else None,
+                "review_options": (
+                    json.loads(job["review_options"]) if job["review_options"] else None
+                ),
+            }
 
     def reprocess(self, jid: int, revision: int | None, actor: str) -> None:
         with self.tx(True) as db:

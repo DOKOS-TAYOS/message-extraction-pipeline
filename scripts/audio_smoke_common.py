@@ -11,7 +11,9 @@ from app.audio_environment import local_environment
 
 
 def runtime_python(runtime: Path) -> Path:
-    return runtime / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    return (
+        runtime / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    )
 
 
 def synthetic_fixture() -> bytes:

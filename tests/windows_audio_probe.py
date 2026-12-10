@@ -2,23 +2,24 @@
 
 import argparse
 import hashlib
+import os
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
+from typing import TextIO
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", required=True, type=Path)
-    parser.add_argument("--qualification", required=True, type=Path)
-    args = parser.parse_args()
-    release = args.release.resolve(strict=True)
-    root = args.qualification.resolve(strict=True)
+def qualify(release: Path, root: Path, diagnostics: TextIO) -> None:
+    def stage(message: str) -> None:
+        print(message, file=diagnostics, flush=True)
+
     runtime = root / "runtime"
     python = runtime / "venv" / "Scripts" / "python.exe"
 
     # The optional runtime must not depend on either replaceable release slot.
+    stage("checking independent base Python")
     result = subprocess.run(
         [str(python), "-I", "-c", "import sys; print(sys.base_prefix)"],
         capture_output=True,
@@ -26,7 +27,9 @@ def main() -> None:
         check=True,
         timeout=30,
     )
-    assert Path(result.stdout.strip()).resolve() == (root / "python/tools").resolve()
+    if not Path(result.stdout.strip()).samefile(root / "python" / "tools"):
+        raise AssertionError("Optional base Python is not independent")
+    stage("checking runtime permissions")
     for directory in (root, runtime, runtime / "models" / "cohere-nano"):
         try:
             with (directory / "unexpected-write").open("x", encoding="ascii"):
@@ -35,11 +38,13 @@ def main() -> None:
             continue
         raise AssertionError("LocalService can modify the optional runtime")
 
+    stage("importing installed application")
     sys.path.insert(0, str(release))
     from app.audio import AUDIO_BATCH_TIMEOUT, transcribe_with_contrast
     from app.audio_agreement import agreement_tokens
     from app.settings import Settings
 
+    stage("verifying synthetic fixture")
     data = (root / "synthetic-voice.ogg").read_bytes()
     assert hashlib.sha256(data).hexdigest() == (
         "f83ba4a587f9b4d783931e70c080cfde02733d49368757c8b82e13e0457aa07b"
@@ -60,18 +65,80 @@ def main() -> None:
         audio_language="es",
         audio_secondary_policy="always",
     )
-    result = transcribe_with_contrast(
-        settings,
-        data,
-        time.monotonic() + AUDIO_BATCH_TIMEOUT,
-        no_reservation,
-        no_usage,
-    )
-    expected = agreement_tokens("Dos cajas de leche")
-    assert result.alternate is not None
-    assert agreement_tokens(result.primary) == expected
-    assert agreement_tokens(result.alternate) == expected
-    assert result.status == "lexical_agreement"
+    stage("running installed application contrast")
+    try:
+        result = transcribe_with_contrast(
+            settings,
+            data,
+            time.monotonic() + AUDIO_BATCH_TIMEOUT,
+            no_reservation,
+            no_usage,
+        )
+        expected = agreement_tokens("Dos cajas de leche")
+        assert result.alternate is not None
+        assert agreement_tokens(result.primary) == expected
+        assert agreement_tokens(result.alternate) == expected
+        assert result.status == "lexical_agreement"
+    except Exception:
+        # Only the public synthetic fixture enters these diagnostic children.
+        # Production still suppresses worker stderr and never logs transcripts.
+        env = {
+            key: os.environ[key]
+            for key in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR")
+            if key in os.environ
+        }
+        env.update(
+            HF_HUB_OFFLINE="1",
+            HF_HUB_DISABLE_TELEMETRY="1",
+            TRANSFORMERS_OFFLINE="1",
+            CUDA_VISIBLE_DEVICES="",
+            OMP_NUM_THREADS="4",
+        )
+        for engine, name in (("cohere", "cohere-nano"), ("parakeet", "parakeet-v3")):
+            stage(f"diagnostic isolated {engine}")
+            try:
+                child = subprocess.run(
+                    [
+                        str(python),
+                        "-I",
+                        str(release / "app" / "audio_worker.py"),
+                        str(runtime / "models" / name),
+                        "es",
+                        engine,
+                        "--profile",
+                        "raw",
+                    ],
+                    input=data,
+                    capture_output=True,
+                    env=env,
+                    timeout=45,
+                    check=False,
+                )
+                stage(f"exit={child.returncode}")
+                stage(child.stderr[-4096:].decode("utf-8", errors="replace"))
+                stage(child.stdout[:1024].decode("utf-8", errors="replace"))
+            except Exception:
+                traceback.print_exc(file=diagnostics)
+        raise
+    stage("qualification passed")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release", required=True, type=Path)
+    parser.add_argument("--qualification", required=True, type=Path)
+    parser.add_argument("--diagnostics", required=True, type=Path)
+    args = parser.parse_args()
+    with args.diagnostics.open("x", encoding="utf-8") as diagnostics:
+        try:
+            qualify(
+                args.release.resolve(strict=True),
+                args.qualification.resolve(strict=True),
+                diagnostics,
+            )
+        except Exception:
+            traceback.print_exc(file=diagnostics)
+            raise
 
 
 if __name__ == "__main__":

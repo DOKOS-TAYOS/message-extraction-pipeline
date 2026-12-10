@@ -7,6 +7,11 @@ on:
       - 'scripts/setup_audio.py'
       - '.github/workflows/audio-model-comparison.yml'
   workflow_dispatch:
+    inputs:
+      generate_extra_speech:
+        description: Generate additional Spanish synthetic correction and time-log recordings (Linux)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -32,7 +37,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install synthetic speech tools (Linux only)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch' && inputs.generate_extra_speech
         run: |
           if command -v espeak-ng && command -v ffmpeg; then
             exit 0
@@ -50,6 +55,8 @@ jobs:
           command -v espeak-ng
           command -v ffmpeg
       - name: Provision isolated comparison runtime
+        env:
+          GENERATE_EXTRA: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_extra_speech }}
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -58,7 +65,7 @@ jobs:
           & $python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple sherpa-onnx==2.0.3 psutil==7.2.2
           & $python -m pip check
           & $python -m scripts.compare_audio_models --models audio-comparison-runtime --prepare
-          if (-not $IsWindows) {
+          if (-not $IsWindows -and $env:GENERATE_EXTRA -eq 'true') {
             & $python -m scripts.compare_audio_models --models audio-comparison-runtime --generate synthetic-comparison
           }
       - name: Compare offline models with four CPU threads
@@ -72,7 +79,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $python = if ($IsWindows) { './audio-comparison-runtime/venv/Scripts/python.exe' } else { './audio-comparison-runtime/venv/bin/python' }
-          $fixtures = if ($IsWindows) { @() } else { @('--fixtures', 'synthetic-comparison') }
+          $fixtures = if (Test-Path -LiteralPath 'synthetic-comparison' -PathType Container) { @('--fixtures', 'synthetic-comparison') } else { @() }
           foreach ($backend in @('whisper-base', 'model', 'parakeet')) {
             & $python -m scripts.compare_audio_models --models audio-comparison-runtime --backend $backend @fixtures
           }

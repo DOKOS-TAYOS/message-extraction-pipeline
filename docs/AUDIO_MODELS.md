@@ -1044,3 +1044,14 @@ Prefer Cohere+Parakeet as an experimental balanced pair; keep Medium
 selectable, unchanged defaults and mandatory review. Do not equate the
 lexical detector with field-level ground truth or assume the ranking
 generalizes beyond the five-note, single-speaker sample.
+
+### Stable synthetic comparison inputs
+
+Routine CPU model comparison uses the same fixed short synthetic Ogg on
+Windows and Linux, avoiding dependence on runner APT mirrors and making
+the inputs identical. The metrics-only additional synthetic correction
+and time-log generation remains available via manual workflow dispatch
+with `generate_extra_speech=true`; it requires espeak-ng and ffmpeg on
+Linux. The separate automatic long-note, correction, consented human
+voice, contrast and functional regression tests are unchanged. Do not
+interpret a fixed short-note comparison as a full speech accuracy test.

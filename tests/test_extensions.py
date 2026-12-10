@@ -80,10 +80,18 @@ def test_reversible_patterns(kind, value):
 
 def test_placeholder_injection_and_overlapping_ids():
     fake = "[PII_DNI_" + "a" * 32 + "]"
+    iban = "ES12 1234 5678 9012 3456 7890"
     masking = Masking()
-    text = f"ES12 1234 5678 9012 3456 7890, {fake}"
+    text = f"{iban}, {fake}"
     protected = masking.mask(text)
-    assert fake not in protected and "1234" not in protected
+    # UUID hex may coincidentally contain a short digit substring. Verify
+    # complete coverage of the original spans, not random token contents.
+    iban_token, literal_token = masking.values
+    assert iban_token.startswith("[PII_IBAN_")
+    assert literal_token.startswith("[PII_LITERAL_")
+    assert masking.values == {iban_token: iban, literal_token: fake}
+    assert protected == f"{iban_token}, {literal_token}"
+    assert fake not in protected and iban not in protected
     assert masking.restore(protected) == text
     with pytest.raises(ValueError):
         masking.restore(fake)

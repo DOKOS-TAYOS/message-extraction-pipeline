@@ -66,6 +66,9 @@ New-Item -ItemType Directory -Path $audioQualification | Out-Null
 Set-InstallAcl $audioQualification 'RX'
 Copy-Item -LiteralPath (Join-Path $release 'python') -Destination $audioQualification -Recurse
 $audioBase = Join-Path $audioQualification 'python\tools\python.exe'
+$audioDiagnostics = Join-Path $audioQualification 'diagnostics'
+New-Item -ItemType Directory -Path $audioDiagnostics | Out-Null
+Set-InstallAcl $audioDiagnostics 'M'
 Assert-OfficialPython $audioBase
 $sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'tests\windows_audio_probe.py') -Destination $audioQualification
@@ -79,13 +82,14 @@ function Test-InstalledAudioAsService {
     $name = 'MEP-TestAudio-' + [guid]::NewGuid().ToString('N')
     $workerPython = Join-Path $Release '.venv\Scripts\python.exe'
     $probe = Join-Path $audioQualification 'windows_audio_probe.py'
+    $diagnostics = Join-Path $audioDiagnostics ($name + '.log')
     Register-LocalApplicationTask $name $workerPython `
-        ('-I "{0}" --release "{1}" --qualification "{2}"' -f $probe, $Release, $audioQualification) `
+        ('-I "{0}" --release "{1}" --qualification "{2}" --diagnostics "{3}"' -f $probe, $Release, $audioQualification, $diagnostics) `
         $Release 'S-1-5-19' -RestartCount 0
     try {
         $before = (Get-ScheduledTaskInfo -TaskPath '\' -TaskName $name).LastRunTime
         Start-ScheduledTask -TaskPath '\' -TaskName $name
-        $deadline = (Get-Date).AddSeconds(270)
+        $deadline = (Get-Date).AddSeconds(360)
         do {
             Start-Sleep -Milliseconds 500
             $info = Get-ScheduledTaskInfo -TaskPath '\' -TaskName $name
@@ -102,6 +106,11 @@ function Test-InstalledAudioAsService {
     } finally {
         Stop-ScheduledTask -TaskPath '\' -TaskName $name -ErrorAction SilentlyContinue
         Wait-LocalTaskExit $name 15
+        if (Test-Path -LiteralPath $diagnostics) {
+            Get-Content -LiteralPath $diagnostics -Tail 100 | Write-Host
+        } else {
+            Write-Host 'No synthetic diagnostic log: check task launch and read/execute permissions.'
+        }
         Unregister-ScheduledTask -TaskPath '\' -TaskName $name -Confirm:$false
     }
 }

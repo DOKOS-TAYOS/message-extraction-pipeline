@@ -150,3 +150,12 @@ the same input/response/deadline limits, separate credentials, fixed
 approved destinations, budget reservation, and mandatory review. Do not
 reuse text-provider credentials or imply that raw audio is pseudonymized.
 See [audio setup](AUDIO.md).
+
+The optional contrast layer (`app/audio_agreement.py`, `app/audio.py`)
+uses sequential primary/secondary recognition and an additive
+`audio_contrasts` table. It retains the original primary for extraction
+and the alternate for review only. The Microsoft Speech adapter implements
+the same opt-in, deadline and usage reservation boundary. Azure OpenAI
+reuses the existing strict-schema Chat Completions adapter with explicitly
+validated Azure endpoints and API-key authentication; no Graph scopes
+or new runtime dependency are introduced.

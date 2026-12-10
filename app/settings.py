@@ -3,7 +3,7 @@
 import os
 import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -37,6 +37,10 @@ class Settings:
     audio_api_key: str = field(default="", repr=False)
     audio_language: str = "es"
     audio_preprocess: str = "raw"
+    audio_secondary_engine: str = ""
+    audio_secondary_model_dir: str = ""
+    audio_secondary_policy: str = "always"
+    audio_azure_resource: str = ""
     json_sources: str = "{}"
     output_format: str = "xlsx"
     ai_provider: str = "openai"
@@ -117,6 +121,10 @@ class Settings:
             audio_api_key=e.get("AUDIO_API_KEY", ""),
             audio_language=e.get("AUDIO_LANGUAGE", "es"),
             audio_preprocess=e.get("AUDIO_PREPROCESS", "raw"),
+            audio_secondary_engine=e.get("AUDIO_SECONDARY_ENGINE", ""),
+            audio_secondary_model_dir=e.get("AUDIO_SECONDARY_MODEL_DIR", ""),
+            audio_secondary_policy=e.get("AUDIO_SECONDARY_POLICY", "always"),
+            audio_azure_resource=e.get("AUDIO_AZURE_RESOURCE", ""),
             json_sources=e.get("JSON_SOURCES", "{}"),
             output_format=e.get("OUTPUT_FORMAT", "xlsx"),
             ai_provider=e.get("AI_PROVIDER", "openai"),
@@ -287,13 +295,32 @@ class Settings:
             )
         if self.audio_language not in {"es", "en", "auto"}:
             raise ValueError("AUDIO_LANGUAGE must be es, en or auto.")
-        if self.audio_engine == "gemini":
+        if self.audio_secondary_engine:
+            if (
+                self.audio_engine not in {"whisper", "parakeet"}
+                or self.audio_language != "es"
+                or self.audio_secondary_policy not in {"always", "risk"}
+            ):
+                raise ValueError("Contrast requires a Spanish local primary and valid policy.")
+            alternate = self.secondary_audio_settings()
+            if (
+                alternate.audio_engine == self.audio_engine
+                and Path(alternate.audio_model_dir).resolve()
+                == Path(self.audio_model_dir).resolve()
+            ):
+                raise ValueError("Select distinct local speech models for contrast.")
+            alternate.validate_audio()
+        if self.audio_engine in {"gemini", "azure_speech"}:
             if not self.audio_allow_cloud:
-                raise ValueError("Gemini audio requires AUDIO_ALLOW_CLOUD=1.")
-            if not re.fullmatch(
+                raise ValueError("Remote audio requires AUDIO_ALLOW_CLOUD=1.")
+            if self.audio_engine == "gemini" and not re.fullmatch(
                 r"gemini-[a-z0-9][a-z0-9.-]{0,100}", self.audio_api_model
             ):
                 raise ValueError("Set AUDIO_API_MODEL to a supported Gemini model ID.")
+            if self.audio_engine == "azure_speech" and not re.fullmatch(
+                r"[a-z0-9][a-z0-9-]{0,62}", self.audio_azure_resource
+            ):
+                raise ValueError("Set AUDIO_AZURE_RESOURCE to the Azure Speech resource name.")
             key = self.audio_api_key
             if (
                 not key
@@ -317,9 +344,9 @@ class Settings:
             ):
                 raise ValueError("Set an independent AUDIO_API_KEY.")
             if not self.ai_daily_call_limit or not self.ai_monthly_call_limit:
-                raise ValueError("Gemini audio requires daily and monthly call limits.")
+                raise ValueError("Remote audio requires daily and monthly call limits.")
             if self.audio_preprocess != "raw":
-                raise ValueError("Gemini audio requires AUDIO_PREPROCESS=raw.")
+                raise ValueError("Remote audio requires AUDIO_PREPROCESS=raw.")
             python = Path(self.audio_python)
             if not python.is_absolute() or not python.is_file():
                 raise ValueError(
@@ -336,7 +363,7 @@ class Settings:
                 "tokens.txt",
             )
         else:
-            raise ValueError("AUDIO_ENGINE must be whisper, parakeet or gemini.")
+            raise ValueError("Unsupported AUDIO_ENGINE.")
         python = Path(self.audio_python)
         model = Path(self.audio_model_dir)
         if (
@@ -350,6 +377,21 @@ class Settings:
             raise ValueError(
                 "AUDIO_PREPROCESS must be raw, standard, denoise or dehum."
             )
+
+    def secondary_audio_settings(self) -> "Settings":
+        """Use the trusted existing interpreter; prevent recursive contrast."""
+        engine = self.audio_secondary_engine
+        if engine not in {"whisper", "parakeet", "gemini", "azure_speech"}:
+            raise ValueError("Unsupported AUDIO_SECONDARY_ENGINE.")
+        return replace(
+            self,
+            audio_engine=engine,
+            audio_model_dir=self.audio_secondary_model_dir,
+            audio_preprocess=(
+                "raw" if engine in {"gemini", "azure_speech"} else self.audio_preprocess
+            ),
+            audio_secondary_engine="",
+        )
 
     def validate_provider(self, *, require_key: bool = True) -> None:
         if (
@@ -383,6 +425,15 @@ class Settings:
                 or not url.port
             ):
                 raise ValueError("Use a loopback llama-server HTTP URL ending in /v1.")
+        elif self.ai_provider == "azure_openai":
+            if not re.fullmatch(
+                r"https://[a-z0-9][a-z0-9-]{0,62}\.(?:openai|services\.ai)"
+                r"\.azure\.com/openai/v1/?",
+                self.ai_base_url,
+            ):
+                raise ValueError("Use an explicit Azure OpenAI or Foundry v1 endpoint.")
+            if require_key and not self.ai_api_key:
+                raise ValueError("Azure OpenAI credentials required.")
         elif self.ai_provider == "chat_completions":
             url = urlsplit(self.ai_base_url)
             if (

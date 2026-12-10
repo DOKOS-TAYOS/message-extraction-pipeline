@@ -10,11 +10,15 @@ import re
 import subprocess
 import time
 import wave
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import httpx
+
+from app.audio_agreement import compare, needs_contrast
 
 if TYPE_CHECKING:
     from app.settings import Settings
@@ -284,6 +288,29 @@ def _gemini_response(payload: dict) -> tuple[str, dict[str, int]]:
     }
 
 
+def _read_api_json(response: httpx.Response, deadline: float) -> dict:
+    if response.status_code != 200 or response.headers.get(
+        "Content-Encoding", "identity"
+    ).lower() not in {"", "identity"}:
+        raise ValueError("Audio API response rejected")
+    size = response.headers.get("Content-Length")
+    if size is not None and (
+        not size.isdecimal() or int(size) > MAX_API_RESPONSE_BYTES
+    ):
+        raise ValueError("Audio API response too large")
+    output = bytearray()
+    for chunk in response.iter_raw():
+        _remaining(deadline)
+        output.extend(chunk)
+        if len(output) > MAX_API_RESPONSE_BYTES:
+            raise ValueError("Audio API response too large")
+    _remaining(deadline)
+    payload = json.loads(output)
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid audio API response")
+    return payload
+
+
 def transcribe_gemini(
     client: httpx.Client, settings: "Settings", data: bytes, deadline: float
 ) -> tuple[str, dict[str, int]]:
@@ -347,32 +374,79 @@ def transcribe_gemini(
         timeout=min(60.0, _remaining(deadline)),
         follow_redirects=False,
     ) as response:
-        if response.status_code != 200 or response.headers.get(
-            "Content-Encoding", "identity"
-        ).lower() not in {"", "identity"}:
-            raise ValueError("Audio API response rejected")
-        size = response.headers.get("Content-Length")
-        if size is not None and (
-            not size.isdecimal() or int(size) > MAX_API_RESPONSE_BYTES
-        ):
-            raise ValueError("Audio API response too large")
-        output = bytearray()
-        for chunk in response.iter_raw():
-            _remaining(deadline)
-            output.extend(chunk)
-            if len(output) > MAX_API_RESPONSE_BYTES:
-                raise ValueError("Audio API response too large")
-    _remaining(deadline)
-    payload = json.loads(output)
-    if not isinstance(payload, dict):
-        raise ValueError("Invalid audio API response")
+        payload = _read_api_json(response, deadline)
     return _gemini_response(payload)
+
+
+def transcribe_azure_speech(
+    client: httpx.Client, settings: "Settings", data: bytes, deadline: float
+) -> tuple[str, dict[str, int]]:
+    """One synchronous Azure Speech request, without storing audio in Blob."""
+    if (
+        settings.audio_engine != "azure_speech"
+        or not settings.audio_allow_cloud
+        or not settings.audio_api_key
+        or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", settings.audio_azure_resource)
+    ):
+        raise ValueError("Azure Speech is not explicitly configured")
+    _validate_wav(data)
+    locales = {"es": ["es-ES"], "en": ["en-US"], "auto": []}
+    endpoint = (
+        f"https://{settings.audio_azure_resource}.cognitiveservices.azure.com"
+        "/speechtotext/transcriptions:transcribe"
+    )
+    with client.stream(
+        "POST",
+        endpoint,
+        params={"api-version": "2025-10-15"},
+        headers={
+            "Ocp-Apim-Subscription-Key": settings.audio_api_key,
+            "Accept-Encoding": "identity",
+        },
+        data={"definition": json.dumps({"locales": locales[settings.audio_language]})},
+        files={"audio": ("note.wav", data, "audio/wav")},
+        timeout=min(60.0, _remaining(deadline)),
+        follow_redirects=False,
+    ) as response:
+        payload = _read_api_json(response, deadline)
+    phrases = payload.get("combinedPhrases")
+    if (
+        not isinstance(phrases, list)
+        or len(phrases) != 1
+        or not isinstance(phrases[0], dict)
+        or phrases[0].get("channel") != 0
+    ):
+        raise ValueError("Invalid mono Azure Speech result")
+    text = phrases[0].get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > 100_000:
+        raise ValueError("Empty or invalid Azure Speech transcription")
+    text.encode("utf-8")
+    # Speech is metered by audio duration, not LLM token usage.
+    return text.strip(), {"input_tokens": 0, "output_tokens": 0}
+
+
+def transcribe_remote(
+    settings: "Settings", data: bytes, deadline: float
+) -> tuple[str, dict[str, int]]:
+    if (
+        settings.audio_engine not in {"gemini", "azure_speech"}
+        or not settings.audio_allow_cloud
+    ):
+        raise ValueError("Cloud audio not authorized")
+    wav = _run_worker(settings, data, deadline, ["--decode-wav"])
+    with httpx.Client(trust_env=False, follow_redirects=False) as client:
+        if settings.audio_engine == "azure_speech":
+            return transcribe_azure_speech(client, settings, wav, deadline)
+        return transcribe_gemini(client, settings, wav, deadline)
 
 
 def transcribe_whatsapp_api(
     settings: "Settings", media_id: str, phone_id: str, deadline: float
 ) -> tuple[str, dict[str, int]]:
-    if settings.audio_engine != "gemini" or not settings.audio_allow_cloud:
+    if (
+        settings.audio_engine not in {"gemini", "azure_speech"}
+        or not settings.audio_allow_cloud
+    ):
         raise ValueError("Cloud audio not authorized")
     # Keep Meta, decoder and speech-provider credentials in separate contexts.
     with httpx.Client(trust_env=False, follow_redirects=False) as client:
@@ -384,6 +458,81 @@ def transcribe_whatsapp_api(
             settings.meta_media_token,
             deadline,
         )
-    wav = _run_worker(settings, data, deadline, ["--decode-wav"])
+    return transcribe_remote(settings, data, deadline)
+
+
+def remote_usage_label(settings: "Settings") -> str:
+    return "audio:" + (
+        settings.audio_api_model if settings.audio_engine == "gemini" else "azure-speech"
+    )
+
+
+@dataclass(frozen=True)
+class AudioContrast:
+    primary: str
+    alternate: str | None
+    status: str
+    primary_engine: str
+    secondary_engine: str
+
+
+def transcribe_with_contrast(
+    settings: "Settings",
+    data: bytes,
+    deadline: float,
+    reserve: Callable[[], None],
+    record_usage: Callable[[str, dict[str, int]], None],
+) -> AudioContrast:
+    """Keep the original primary; never choose a majority or silently upload."""
+    if settings.audio_engine not in {"whisper", "parakeet"}:
+        raise ValueError("Contrast requires a local primary")
+    secondary = settings.secondary_audio_settings()
+    primary = transcribe_local(settings, data, deadline)
+    status = "skipped"
+    alternate = None
+    if settings.audio_secondary_policy == "always" or needs_contrast(primary):
+        try:
+            if secondary.audio_engine in {"gemini", "azure_speech"}:
+                if not secondary.audio_allow_cloud:
+                    raise ValueError("Cloud audio not authorized")
+                reserve()
+                alternate, usage = transcribe_remote(secondary, data, deadline)
+                record_usage(remote_usage_label(secondary), usage)
+            else:
+                alternate = transcribe_local(secondary, data, deadline)
+        except Exception:
+            # Secondary failure is visible during review; do not log its body.
+            status = "unavailable"
+        else:
+            result = compare(
+                {"hypothesis": primary, "status": "ok"},
+                {"hypothesis": alternate, "status": "ok"},
+            )
+            status = (
+                "critical_disagreement"
+                if result.get("critical_hint")
+                else result["status"]
+            )
+    return AudioContrast(
+        primary, alternate, status, settings.audio_engine, secondary.audio_engine
+    )
+
+
+def transcribe_whatsapp_contrast(
+    settings: "Settings",
+    media_id: str,
+    phone_id: str,
+    deadline: float,
+    reserve: Callable[[], None],
+    record_usage: Callable[[str, dict[str, int]], None],
+) -> AudioContrast:
     with httpx.Client(trust_env=False, follow_redirects=False) as client:
-        return transcribe_gemini(client, settings, wav, deadline)
+        data = download_audio(
+            client,
+            media_id,
+            phone_id,
+            settings.meta_graph_version,
+            settings.meta_media_token,
+            deadline,
+        )
+    return transcribe_with_contrast(settings, data, deadline, reserve, record_usage)

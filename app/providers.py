@@ -77,13 +77,18 @@ class ChatCompletionsProvider:
     base_url: str
     api_key: str = field(repr=False)
     max_output_tokens: int
+    azure_key: bool = False
 
     def generate(
         self, model: str, request: StructuredRequest
     ) -> tuple[BaseModel, dict]:
         response = self.client.post(
             f"{self.base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
+            headers=(
+                {"api-key": self.api_key}
+                if self.azure_key
+                else {"Authorization": f"Bearer {self.api_key}"}
+            ),
             follow_redirects=False,
             json={
                 "model": model,
@@ -229,12 +234,13 @@ def make_provider(client: httpx.Client, settings: "Settings") -> Provider:
             settings.ai_api_key,
             settings.max_output_tokens,
         )
-    if settings.ai_provider == "chat_completions":
+    if settings.ai_provider in {"chat_completions", "azure_openai"}:
         return ChatCompletionsProvider(
             client,
             settings.ai_base_url.rstrip("/"),
             settings.ai_api_key,
             settings.max_output_tokens,
+            azure_key=settings.ai_provider == "azure_openai",
         )
     if settings.ai_provider == "openai":
         return OpenAIProvider(

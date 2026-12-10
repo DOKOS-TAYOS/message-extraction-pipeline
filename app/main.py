@@ -504,7 +504,9 @@ def create_app(
             proposal = current
         else:
             proposal = Order(lines=[], delivery_date=None)
+        contrasts = {row["message_id"]: row for row in store.audio_contrasts(jid)}
         for m in messages:
+            m["contrast"] = contrasts.get(m["id"])
             m["date"] = datetime.fromtimestamp(m["ts"], ZoneInfo(s.timezone)).strftime(
                 "%d/%m/%Y %H:%M:%S"
             )

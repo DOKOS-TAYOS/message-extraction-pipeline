@@ -44,6 +44,13 @@ CREATE TABLE IF NOT EXISTS audio_messages (
     media_id TEXT,
     phone_id TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS audio_contrasts (
+    message_id TEXT PRIMARY KEY REFERENCES audio_messages(message_id),
+    alternate_text TEXT,
+    status TEXT NOT NULL,
+    primary_engine TEXT NOT NULL,
+    secondary_engine TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS orders (
     id INTEGER PRIMARY KEY,
     customer TEXT NOT NULL,
@@ -181,7 +188,13 @@ class Store:
             return [dict(row) for row in rows]
 
     def complete_audio(
-        self, job: dict, message_id: str, media_id: str, text: str
+        self,
+        job: dict,
+        message_id: str,
+        media_id: str,
+        text: str,
+        *,
+        contrast: tuple[str | None, str, str, str] | None = None,
     ) -> None:
         if not text.strip() or len(text) > 100_000:
             raise ValueError("Invalid transcription")
@@ -197,6 +210,30 @@ class Store:
             if cursor.rowcount != 1:
                 raise ValueError("Audio job changed before transcription commit")
             db.execute("UPDATE messages SET text=? WHERE id=?", (text, message_id))
+            if contrast is not None:
+                alternate, status, primary_engine, secondary_engine = contrast
+                if alternate is not None:
+                    if not alternate.strip() or len(alternate) > 100_000:
+                        raise ValueError("Invalid alternate transcription")
+                    alternate.encode("utf-8")
+                if status not in {
+                    "skipped", "unavailable", "lexical_agreement", "disagreement",
+                    "critical_disagreement",
+                }:
+                    raise ValueError("Invalid contrast status")
+                db.execute(
+                    "INSERT INTO audio_contrasts VALUES(?,?,?,?,?)",
+                    (message_id, alternate, status, primary_engine, secondary_engine),
+                )
+
+    def audio_contrasts(self, jid: int) -> list[dict]:
+        with self.tx() as db:
+            rows = db.execute(
+                """SELECT a.* FROM audio_contrasts a JOIN messages m
+                ON a.message_id=m.id WHERE m.job_id=? ORDER BY m.ts,m.received,m.id""",
+                (jid,),
+            )
+            return [dict(row) for row in rows]
 
     def recover(self) -> None:
         with self.tx(True) as db:
@@ -461,6 +498,12 @@ class Store:
                 """UPDATE messages SET text='' WHERE text<>'' AND job_id IN
                 (SELECT id FROM jobs WHERE state IN ('applied','ignored')
                 AND finished < ?)""",
+                (cutoff,),
+            )
+            db.execute(
+                """UPDATE audio_contrasts SET alternate_text=NULL WHERE message_id IN
+                (SELECT m.id FROM messages m JOIN jobs j ON m.job_id=j.id
+                WHERE j.state IN ('applied','ignored') AND j.finished < ?)""",
                 (cutoff,),
             )
             db.execute(

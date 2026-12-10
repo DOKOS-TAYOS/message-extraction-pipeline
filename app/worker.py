@@ -11,8 +11,10 @@ import httpx
 
 from app.audio import (
     AUDIO_BATCH_TIMEOUT,
+    remote_usage_label,
     transcribe_whatsapp,
     transcribe_whatsapp_api,
+    transcribe_whatsapp_contrast,
 )
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
@@ -85,13 +87,35 @@ def process_one(
             for row in pending:
                 if phones.get(name) != row["phone_id"]:
                     raise ValueError("Pending audio phone configuration changed")
-                if settings.audio_engine == "gemini":
+                if settings.audio_secondary_engine:
+                    contrast = transcribe_whatsapp_contrast(
+                        settings,
+                        row["media_id"],
+                        row["phone_id"],
+                        deadline,
+                        reserve,
+                        lambda model, usage: store.usage(job["id"], model, usage),
+                    )
+                    store.complete_audio(
+                        job,
+                        row["message_id"],
+                        row["media_id"],
+                        contrast.primary,
+                        contrast=(
+                            contrast.alternate,
+                            contrast.status,
+                            contrast.primary_engine,
+                            contrast.secondary_engine,
+                        ),
+                    )
+                    continue
+                if settings.audio_engine in {"gemini", "azure_speech"}:
                     # Count every attempted remote call, including failures.
                     reserve()
                     text, usage = transcribe_whatsapp_api(
                         settings, row["media_id"], row["phone_id"], deadline
                     )
-                    store.usage(job["id"], "audio:" + settings.audio_api_model, usage)
+                    store.usage(job["id"], remote_usage_label(settings), usage)
                 else:
                     text = transcribe_whatsapp(
                         settings, row["media_id"], row["phone_id"], deadline
@@ -272,6 +296,11 @@ def process_one(
             issues.append("Mensaje recibido fuera de orden; comprobar cronología")
         if audio:
             issues.append("Mensaje de audio: comprobar la transcripción y la propuesta")
+            statuses = {row["status"] for row in store.audio_contrasts(job["id"])}
+            if statuses & {"disagreement", "critical_disagreement"}:
+                issues.append("Transcriptores discrepantes: comparar ambas versiones")
+            if "unavailable" in statuses:
+                issues.append("Contraste de audio no disponible: revisar la versión principal")
         audit_mask = Masking()
         record = json.dumps(
             audit_mask.mask_tree(

@@ -288,3 +288,96 @@ duration and does not normalize amplitude. It is not a broadband denoiser.
 The default remains raw. The private-corpus evaluator described in
 [AUDIO_MODELS.md](AUDIO_MODELS.md) can test all four profiles without changing
 production settings or submitting recordings to inference APIs.
+
+## Optional sequential contrast
+
+Keep the primary local engine configuration unchanged. A blank
+`AUDIO_SECONDARY_ENGINE` disables the new capability. For example, install
+both existing supported models with a fresh optional runtime:
+
+~~~powershell
+python -m scripts.setup_audio --model parakeet-v3 --model whisper-medium --directory data/audio-contrast-runtime
+~~~
+
+Configure the printed absolute interpreter and primary Parakeet model
+directory, then set the secondary engine and its absolute model directory:
+
+~~~dotenv
+AUDIO_ENGINE=parakeet
+AUDIO_SECONDARY_ENGINE=whisper
+AUDIO_SECONDARY_MODEL_DIR=C:/trusted/audio-contrast-runtime/models/whisper-medium
+AUDIO_SECONDARY_POLICY=always
+AUDIO_LANGUAGE=es
+~~~
+
+Alternatively use `whisper-base` as the second model. Do not select the
+same engine and resolved model directory twice. The models execute in
+sequence and share one downloaded recording and one 240-second batch
+deadline; this does not guarantee peak RAM or latency on target PCs.
+The two policies are `always` (every successful primary) and `risk`
+(Spanish lexical indicators of quantities, units, negations, corrections,
+inaudible text, or at least 30 normalized tokens). Risk is an uncalibrated
+heuristic, not a confidence score; it can miss wrong or omitted content.
+Primary failure retains the existing retry/review behavior, with no silent
+cloud fallback.
+
+For local/cloud contrast set `AUDIO_SECONDARY_ENGINE=gemini` or
+`azure_speech` with the corresponding explicit cloud credentials, opt-in,
+and call limits. The primary remains local; the remote secondary receives
+the raw canonical decoded speech, not the primary transcript. No remote
+request is made when the secondary is blank or a risk check skips it.
+Only one remote speech service can be configured at a time in this version.
+
+The original primary transcript is the only one supplied to structured
+extraction. The alternate text and comparison status are committed with
+the primary, remain separate in the authorized operator review panel, and
+are cleared by the same resolved-text retention policy. The comparison
+normalizes only bounded Spanish lexical/number equivalents. It never
+rewrites the primary or chooses a winner. Disagreements and unavailable
+contrast are flagged; all audio-derived proposals still require review.
+A secondary failure retains the primary; it is not retried automatically
+after the primary has been committed. No false claim of verified agreement
+or production accuracy. Cohere Nano and TranscribePsy still need native
+integration; existing experimental candidates and default paths are kept.
+
+## Microsoft enterprise speech option
+
+Use the model-free decoder or the existing local runtime. Configure
+the regular Meta media settings and, for standalone Azure Speech:
+
+~~~dotenv
+AUDIO_ENGINE=azure_speech
+AUDIO_ALLOW_CLOUD=1
+AUDIO_AZURE_RESOURCE=
+AUDIO_API_KEY=
+AUDIO_LANGUAGE=es
+AUDIO_PREPROCESS=raw
+AI_DAILY_CALL_LIMIT=100
+AI_MONTHLY_CALL_LIMIT=2000
+~~~
+
+Enter the resource name (not a URL) of a customer-approved Azure Speech
+resource, and its independent subscription key in the private dotenv.
+Choose a region and resource that support the
+[fast transcription API](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/fast-transcription-create).
+The fixed HTTPS endpoint uses REST version 2025-10-15, sends only validated
+mono WAV and locale definition (es-ES by default) in a synchronous multipart
+request, without Blob storage. No redirects, SDK, tools or application
+context. Azure Speech is billed by audio usage; the existing shared
+call limit applies but LLM token counters are zero, not a price estimate.
+Review the organization's service terms, region, retention, privacy,
+network policy and budget before enabling. Key-based authentication is
+supported in this preview; Entra managed identity is a separate future
+enterprise option. No live service or tenant acceptance is claimed.
+
+Microsoft 365 Copilot is distinct from Azure Speech and Azure OpenAI.
+The [Copilot Chat API](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/api/ai-services/chat/copilotconversation-chat)
+is a beta delegated-user interface with broad Graph permissions and
+does not support application permissions. Do not automate its consumer
+web UI, capture session cookies, or require those scopes for a WhatsApp
+worker. A later direct Copilot Studio/Teams integration can use a
+tenant-approved authenticated operator or agent interface to the existing
+application; it is not implemented here. Microsoft Foundry extraction
+is independently configurable (see [configuration](CONFIGURATION.md)).
+An existing Microsoft 365 Copilot seat does not automatically grant Azure
+API credits, permissions or approval to send raw speech.

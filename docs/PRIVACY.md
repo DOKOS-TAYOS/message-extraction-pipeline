@@ -26,3 +26,11 @@ Start with manual approval (`AUTO_ACCEPT=0`). Build a labeled, representative se
 Track order detection recall, false order creation, exact full-order match (SKU, quantities, units, date), incorrectly auto-accepted cases, manual review rate, latency, tokens and cost per correct order. Review failure examples manually. Set acceptable thresholds with the business before enabling automatic acceptance; no target accuracy was verified here. No software validation can prove that a language model understood every message. Numeric quantity/unit evidence and new ISO dates are checked conservatively; written quantities, ambiguous decimal/thousands separators, and non-ISO dates are reviewed. A verbatim quote does not establish semantic correctness. If business rules require delivery dates or other mandatory fields, implement those deterministic requirements first. Keep a human review path and repeat the benchmark after model/prompt/catalog changes.
 
 Official legal texts: [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj), [LOPDGDD](https://www.boe.es/buscar/act.php?id=BOE-A-2018-16673), [AI Act](https://eur-lex.europa.eu/eli/reg/2024/1689/oj). For applicability and legal advice, consult a qualified professional.
+
+Optional Azure Speech and local/cloud contrast require the same explicit
+cloud opt-in and customer authorization as Gemini: raw spoken content
+is not pseudonymized before remote recognition. Alternative transcripts
+are personal data, kept separate from extraction requests, shown only
+on the authenticated review panel and purged with resolved text. Azure
+OpenAI/Foundry extraction uses the existing pseudonymization boundary;
+it is not equivalent to Microsoft 365 Copilot data protections.

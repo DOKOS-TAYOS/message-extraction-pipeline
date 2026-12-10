@@ -25,6 +25,14 @@ MODELS = {
         WHISPER_FILES,
         "lightweight candidate; correct clean human orders, noise errors",
     ),
+    "whisper-medium": (
+        "whisper",
+        "MIT",
+        "Systran/faster-whisper-medium",
+        "4d9f76bb96174a5625e9ed85e89be563d98d528c",
+        WHISPER_FILES,
+        "higher-capacity contrast candidate; verify target CPU performance",
+    ),
     "whisper-small": (
         "whisper",
         "MIT",

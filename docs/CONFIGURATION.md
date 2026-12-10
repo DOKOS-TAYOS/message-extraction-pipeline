@@ -146,3 +146,30 @@ business rules.
 The test suite includes mocked cloud providers and the native Windows workflow exercises a real llama-server with a small synthetic fixture. Real model/account compatibility
 and latency still need a synthetic live test and an approved business
 evaluation before deployment. Keep `AUTO_ACCEPT=0` initially.
+
+### Microsoft Foundry structured extraction
+
+The additional `azure_openai` provider uses the Azure OpenAI/Foundry v1
+Chat Completions endpoint and an independent API key. Configure a
+customer-owned resource, a deployment supporting strict JSON Schema and
+the usual pseudonymized extraction pipeline:
+
+~~~dotenv
+AI_PROVIDER=azure_openai
+AI_BASE_URL=https://your-resource.openai.azure.com/openai/v1
+AI_MODEL=your-deployment-name
+AI_API_KEY=
+~~~
+
+The supported public Azure hosts are resource.openai.azure.com and
+resource.services.ai.azure.com, with the exact /openai/v1 path. The
+adapter uses the api-key header; other existing providers retain their
+authentication. The deployment name is not necessarily the public model
+name. See [Microsoft structured outputs](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/structured-outputs).
+No Microsoft 365 Copilot license or Graph access is required, and no
+Microsoft integration is activated unless selected. Use separately
+authorized Azure billing, data-processing and network settings. Entra
+ID authentication and live Azure acceptance remain pending.
+
+Optional speech contrast and Azure Speech settings are documented in
+[AUDIO.md](AUDIO.md); they are independent of this extraction provider.

@@ -71,7 +71,32 @@ def config(tmp_path: Path) -> Settings:
             "rate_limit_or_quota",
             "http_429",
         ),
-        (402, {"error": {"type": "billing_error"}}, "anthropic", "billing", "billing_error"),
+        (
+            402,
+            {"error": {"type": "billing_error"}},
+            "anthropic",
+            "billing",
+            "billing_error",
+        ),
+        (
+            429,
+            {
+                "error": {
+                    "type": "rate_limit_error",
+                    "details": {"error_code": "enforced_spend_limit_reached"},
+                }
+            },
+            "anthropic",
+            "billing",
+            "enforced_spend_limit_reached",
+        ),
+        (
+            429,
+            {"error": {"type": "rate_limit_error"}},
+            "anthropic",
+            "rate_limit_or_quota",
+            "http_429",
+        ),
         (
             400,
             {
@@ -123,9 +148,9 @@ def test_request_specific_and_malformed_errors() -> None:
     assert classify_failure(httpx.ReadTimeout("private"), "openai") == InferenceFailure(
         "unavailable", "timeout"
     )
-    assert classify_failure(httpx.ConnectError("private"), "openai") == InferenceFailure(
-        "unavailable", "network"
-    )
+    assert classify_failure(
+        httpx.ConnectError("private"), "openai"
+    ) == InferenceFailure("unavailable", "network")
     response = httpx.Response(429, content=b"private", request=request)
     with pytest.raises(httpx.HTTPStatusError) as error:
         response.raise_for_status()

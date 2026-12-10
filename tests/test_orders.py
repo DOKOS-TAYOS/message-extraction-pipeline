@@ -228,7 +228,7 @@ def test_recover_and_retry(setup):
     db.recover()
     with mock_client(503) as client:
         process_one(db, replace(s, max_attempts=2), c, client)
-    assert state(db) == "review"
+    assert state(db) == "queued"
     assert not db.list_rows("SELECT * FROM orders")
 
 

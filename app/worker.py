@@ -86,7 +86,10 @@ def process_one(
         observe("inference_deferred", {"code": failure.code, **pause})
         if telemetry:
             telemetry.event(
-                "inference_paused", code=failure.code, category=failure.category, **pause
+                "inference_paused",
+                code=failure.code,
+                category=failure.category,
+                **pause,
             )
 
     observe("claimed", {})

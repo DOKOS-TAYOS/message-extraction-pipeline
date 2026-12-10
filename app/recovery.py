@@ -17,6 +17,7 @@ BILLING_CODES = {
     "api_key_spend_limit_exceeded",
     "organization_usage_limit_exceeded",
     "billing_error",
+    "enforced_spend_limit_reached",
 }
 RATE_CODES = {"rate_limit_exceeded", "rate_limit_error", "slow_down"}
 OVERLOAD_CODES = {"server_is_overloaded", "overloaded_error", "service_unavailable"}
@@ -72,9 +73,11 @@ def classify_failure(exc: Exception, provider: str) -> InferenceFailure | None:
     response = exc.response
     status = response.status_code
     fields = _error_fields(response)
+    details = fields.get("details")
+    detail_code = details.get("error_code") if isinstance(details, dict) else None
     codes = [
         value
-        for value in (fields.get("code"), fields.get("type"))
+        for value in (fields.get("code"), detail_code, fields.get("type"))
         if isinstance(value, str)
     ]
     retry = _retry_after(response)
@@ -100,7 +103,9 @@ def classify_failure(exc: Exception, provider: str) -> InferenceFailure | None:
         return InferenceFailure("configuration", code, retry)
     if status == 429:
         for value in codes:
-            if value in RATE_CODES:
+            if value in RATE_CODES and (
+                value != "rate_limit_error" or provider == "openai"
+            ):
                 return InferenceFailure("rate_limit", value, retry)
         return InferenceFailure("rate_limit_or_quota", code, retry)
     if status == 408 or 500 <= status <= 599:

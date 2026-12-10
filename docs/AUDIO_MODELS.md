@@ -809,3 +809,26 @@ separate qvac-fabric-speech.cpp runtime) and
 including under the budget). Both require independent CPU-runtime
 verification. Avoid integrating new engines before tests and licensing
 review. Retain the current raw default and mandatory manual review.
+
+## Final GGUF comparison and candidate selection (2026-12-10)
+
+All eleven checks passed at `8891453`. Final experimental candidates:
+[TranscribePsy 250M EU-sub Q8_0](https://huggingface.co/qvac/TranscribePsy-250M-EU-sub-gguf)
+(~305 MB, Apache-2.0 with CC BY Parakeet lineage),
+[Cohere Transcribe 2 Nano Q8_0](https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF)
+(~504 MB, Apache-2.0), and an independent
+[Canary 180M Q8_0](https://huggingface.co/handy-computer/canary-180m-flash-gguf)
+(~218 MB, CC BY 4.0) conversion to diagnose the prior missing boundaries.
+Use only the five previously consented public notes and deterministic
+10 dB mixtures. Resolve model Hub revision before downloading, enforce
+2.5 GB per-file metadata and byte count, record SHA-256 and compare Hub
+LFS digest when present. First research run resolves the published main
+revision; pin the actual observed revision for subsequent reproduction.
+Native binaries are not production dependencies: QVAC engine source
+and its GGML setup pin are fixed, CrispASR v0.8.57 release bytes are
+checked against the published API digest. Cohere uses verbatim mode to
+retain corrections; no grammar or reference-driven postprocessing.
+The native engine is launched separately per note, so timings include
+cold startup/model load, unlike the loaded Parakeet baseline. Report
+native child peak RSS separately. Do not equate these measurements with
+production throughput or claim Windows/native license readiness.

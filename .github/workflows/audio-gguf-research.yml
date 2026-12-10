@@ -1,0 +1,89 @@
+name: Final GGUF Spanish speech comparison
+on:
+  pull_request:
+    paths:
+      - 'scripts/audio_gguf_comparison.py'
+      - '.github/workflows/audio-gguf-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gguf-speech-research-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [transcribepsy, cohere-nano, canary-gguf]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Fetch five previously consented public fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir consented-voice
+          base=https://raw.githubusercontent.com/DOKOS-TAYOS/message-extraction-pipeline/59de78bdbb5bed37f41d85a1a24e8102fffc355b/evaluation/voice-demo
+          for file in A02.ogg A03.ogg A04.ogg A05.ogg A07.ogg manifest.json; do
+            curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/$file" -o "consented-voice/$file"
+          done
+          sha256sum --check <<'HASHES'
+          9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5  consented-voice/A02.ogg
+          29eda3ac260d95ecd1cb69ff0fe44cefc3cec7473bd820812c4284077d6005e6  consented-voice/A03.ogg
+          c707bf06775beac76c66da57ca439f5b0a9815791a25bc5fecaeb9c9dcde9580  consented-voice/A04.ogg
+          f381d24afba7dcbd9f52c4da8e0df6cef475910fb9e46d76717163d9b3f6b732  consented-voice/A05.ogg
+          2243af14c1efd8e004460227df54a0f0e5ae5035a848bac0eab1e42cd625d31a  consented-voice/A07.ogg
+          HASHES
+      - name: Provision optional evaluation runtime
+        run: python -m scripts.setup_audio --engine parakeet --directory candidate-runtime
+      - name: Resolve and record exact GGUF revision and checksum
+        env:
+          MODEL: ${{ matrix.model }}
+        run: candidate-runtime/venv/bin/python -m scripts.audio_gguf_comparison --runtime candidate-runtime --model "$MODEL" --prepare
+      - name: Download verified research-only CrispASR CPU release
+        if: matrix.model != 'transcribepsy'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 120 --max-filesize 50000000 --proto '=https' https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.57/crispasr-linux-x86_64.tar.gz -o crispasr.tar.gz
+          echo 'fbe7f34ce647eb0c76e020bc2295c37d17ae8f166a3a9f009c16877aaec838d4  crispasr.tar.gz' | sha256sum --check
+          mkdir crispasr-runtime
+          python -c "import tarfile; t=tarfile.open('crispasr.tar.gz'); t.extractall('crispasr-runtime',filter='data'); t.close()"
+          bin="$(find "$PWD/crispasr-runtime" -type f -name crispasr -print -quit)"
+          test -x "$bin"
+          echo "ASR_BINARY=$bin" >> "$GITHUB_ENV"
+          "$bin" --version
+      - name: Build pinned QVAC Parakeet CPU engine
+        if: matrix.model == 'transcribepsy'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q qvac-engine
+          git -C qvac-engine remote add origin https://github.com/tetherto/qvac-fabric-speech.cpp.git
+          git -C qvac-engine fetch --depth 1 origin 931b63be72e825671e3adc996139dd3a755d39a6
+          git -C qvac-engine checkout --detach FETCH_HEAD
+          bash qvac-engine/engines/parakeet/scripts/setup-ggml.sh
+          cmake -S qvac-engine/engines/parakeet -B qvac-build -DCMAKE_BUILD_TYPE=Release -DPARAKEET_BUILD_TESTS=OFF -DPARAKEET_BUILD_EXAMPLES=OFF -DPARAKEET_COREML=OFF -DGGML_CUDA=OFF -DGGML_VULKAN=OFF -DGGML_OPENCL=OFF -DGGML_NATIVE=ON
+          cmake --build qvac-build -j 4 --target parakeet-cli
+          test -x qvac-build/parakeet
+          echo "ASR_BINARY=$PWD/qvac-build/parakeet" >> "$GITHUB_ENV"
+      - name: Run paired CPU comparisons
+        env:
+          MODEL: ${{ matrix.model }}
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          OPENBLAS_NUM_THREADS: '1'
+          PYTHONUTF8: '1'
+        run: |
+          set -euo pipefail
+          /usr/bin/time -v candidate-runtime/venv/bin/python -m scripts.audio_gguf_comparison --runtime candidate-runtime --model parakeet-v3 --manifest consented-voice/manifest.json
+          candidate-runtime/venv/bin/python -m scripts.audio_gguf_comparison --runtime candidate-runtime --model "$MODEL" --manifest consented-voice/manifest.json --binary "$ASR_BINARY"

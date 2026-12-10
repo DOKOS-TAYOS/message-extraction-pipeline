@@ -190,10 +190,10 @@ delegated access and broader Graph scopes; do not use it as an unattended
 production extraction engine.
 
 The optional gateway provider now implements the pipeline side of that
-integration; see [the gateway contract](COPILOT_GATEWAY.md). The tenant
-backend must still be implemented and qualified against the official SDK,
-with a certificate or workload identity. A direct SDK provider is not
-included in the core application. Do not copy interactive
+integration; see [the gateway contract](COPILOT_GATEWAY.md). An
+experimental separate certificate-authenticated backend is provided,
+using the official SDK; it still requires live tenant qualification.
+A direct SDK provider is not included in the core application. Do not copy interactive
 user tokens, automate a web session, or expose a client secret in a
 desktop/browser distribution. Follow the published agent connection URL,
 not a guessed endpoint; verify resource access, negative authorization,

@@ -294,7 +294,9 @@ class CopilotStudioGatewayProvider:
         elif (
             not isinstance(usage, dict)
             or set(usage) != {"input_tokens", "output_tokens"}
-            or any(type(n) is not int or not 0 <= n <= 2**31 - 1 for n in usage.values())
+            or any(
+                type(n) is not int or not 0 <= n <= 2**31 - 1 for n in usage.values()
+            )
         ):
             raise ValueError("Invalid Copilot gateway token usage")
         result = request.schema.model_validate_json(

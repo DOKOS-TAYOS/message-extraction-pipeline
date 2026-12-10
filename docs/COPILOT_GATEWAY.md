@@ -1,10 +1,10 @@
 # Optional Copilot Studio gateway (experimental)
 
 This is the pipeline-side adapter for a tenant-owned service, not a
-Microsoft endpoint, a bundled Copilot Studio SDK, or an implementation
-of the tenant gateway. No change to the default OpenAI, local inference,
-speech, JSON or WhatsApp contracts. The gateway must be independently
-implemented and approved before live use.
+Microsoft endpoint or a bundled Copilot Studio SDK. An experimental
+separate tenant backend is now provided in `integrations/copilot_gateway.py`.
+No change to the default OpenAI, local inference, speech, JSON or WhatsApp
+contracts. The backend must be approved and qualified before live use.
 
 ## Configuration and rollback
 
@@ -83,6 +83,40 @@ encoding, oversized body or schema error fails through the existing
 retry/review path. There is no model fallback. A successful response is
 validated again locally, and every result, including non-orders,
 requires operator review. No automatic order application or ignore.
+
+## Separate tenant backend
+
+The experimental reference backend targets the published public-cloud
+agent connection URL and certificate-based Entra authentication only.
+It uses the official Python SDK 1.10.0 and Azure Identity 1.27.1 in an
+independent virtual environment, not the desktop installation. On a
+trusted backend host, from a reviewed checkout:
+
+```sh
+python -m venv .gateway
+.gateway/bin/python -m pip install -r requirements-copilot-gateway.txt
+.gateway/bin/python -m pip check
+.gateway/bin/python -m uvicorn integrations.copilot_gateway:create_app --factory --host 127.0.0.1 --port 8081 --workers 1 --no-access-log
+```
+
+Set `COPILOT_TENANT_ID`, `COPILOT_CLIENT_ID`,
+`COPILOT_CONNECTION_URL` (copy the published App-channel connection
+string), `COPILOT_CERTIFICATE_PATH` (protected PEM certificate with
+private key), and `COPILOT_GATEWAY_SECRET` in the backend's protected
+environment. The gateway secret is the corresponding pipeline AI_API_KEY,
+not the Entra certificate or token. Use an authenticated HTTPS reverse
+proxy with request/time/rate limits, no request body logging and no
+public access to the loopback listener. Protect the certificate with
+service-only filesystem permissions. No actual certificate is bundled.
+The backend accepts only the stock `order_extraction` schema, rejects
+concurrent requests, creates a new SDK client and conversation per call,
+and rejects interactive/attachment/multiple message responses. SDK trace
+hooks refuse redirects and restrict request destinations to the configured
+public-cloud host; the SDK itself handles the D2E protocol. The
+certificate identity requests the public Power Platform application scope.
+The backend returns unknown token usage. The SDK's internal SSE parser
+and line limits are not a full total-wire-byte quota; configure tenant
+and network resource limits separately. No live tenant test has run.
 
 ## Tenant implementation and acceptance gates
 

@@ -114,9 +114,12 @@ function Test-InstalledAudioAsService {
         $deadline = (Get-Date).AddSeconds(360)
         do {
             Start-Sleep -Milliseconds 500
-            $info = Get-ScheduledTaskInfo -TaskPath '\' -TaskName $name
             $status = (Get-ScheduledTask -TaskPath '\' -TaskName $name).State
-            if ($info.LastRunTime -gt $before -and $status -eq 'Ready') {
+            $info = Get-ScheduledTaskInfo -TaskPath '\' -TaskName $name
+            # Task state and result are separate queries. 0x41301 means
+            # running, not a process exit code; allow the result to settle.
+            if ($info.LastRunTime -gt $before -and $status -eq 'Ready' -and
+                $info.LastTaskResult -ne 0x41301) {
                 if ($info.LastTaskResult -ne 0) {
                     throw "LocalService audio probe failed: $($info.LastTaskResult)."
                 }

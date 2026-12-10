@@ -27,7 +27,8 @@ try {
     # Use the Git index. Ignored config, caches, data and local binaries cannot enter the package.
     $files = @(git ls-files | Where-Object {
         $_ -cmatch '^app/(?:[^/]+\.py|templates/[^/]+\.html|static/[^/]+\.(?:css|js))$' -or
-        $_ -cmatch '^scripts/[^/]+\.py$' -or
+        ($_ -cmatch '^scripts/[^/]+\.py$' -and
+            $_ -cnotmatch '^scripts/(?:audio_(?:candidate|gguf|large_whisper|specialized|vosk)_comparison|audio_research_inputs|compare_audio_models)\.py$') -or
         $_ -in @('deployment/__init__.py', 'deployment/caddy_config.py', 'deployment/windows/install.ps1',
             'deployment/windows/launch.py', 'deployment/windows/lifecycle.ps1', 'deployment/windows/status.ps1',
             'deployment/windows/tasks.ps1', 'deployment/windows/unregister.ps1', 'deployment/windows/setup.ps1',

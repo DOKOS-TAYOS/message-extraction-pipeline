@@ -85,9 +85,7 @@ def operator_router(
 
     @router.get("/reviews", dependencies=[Depends(orders_allowed)])
     def api_reviews() -> list[dict]:
-        rows = store.list_rows(
-            "SELECT * FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
-        )
+        rows = store.review_rows()
         return [
             {
                 **{
@@ -100,25 +98,22 @@ def operator_router(
                         "review_revision",
                     )
                 },
-                "gate": store.review_gate(row),
+                "gate": row["gate"],
             }
             for row in rows
         ]
 
     @router.get("/reviews/{jid}", dependencies=[Depends(orders_allowed)])
     def api_review(jid: int) -> dict:
-        rows = store.list_rows(
-            "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
-        )
-        if not rows:
+        review = store.review_detail(jid)
+        if review is None:
             raise HTTPException(404)
-        job = rows[0]
-        current, messages = store.context(job)
-        contrasts = {row["message_id"]: row for row in store.audio_contrasts(jid)}
+        job = review["job"]
+        current, messages = review["current"], review["messages"]
         evidence = []
         for message in messages:
             item: dict[str, object] = {"text": message["text"], "ts": message["ts"]}
-            if contrast := contrasts.get(message["id"]):
+            if contrast := message["contrast"]:
                 # Same authorization as original message text. Do not expose
                 # media references, credentials or local runtime paths.
                 item["contrast"] = {
@@ -134,18 +129,16 @@ def operator_router(
         source, customer = identity(job["customer"])
         return {
             "id": jid,
-            "gate": store.review_gate(job),
+            "gate": review["gate"],
             "context_job": job["context_job"],
             "review_revision": job["review_revision"],
             "source": source,
             "customer": customer,
             "messages": evidence,
-            "issues": json.loads(job["issues"] or "[]"),
+            "issues": review["issues"],
             "current": current.model_dump() if current is not None else None,
-            "proposed": json.loads(job["proposed"]) if job["proposed"] else None,
-            "review_options": (
-                json.loads(job["review_options"]) if job["review_options"] else None
-            ),
+            "proposed": review["proposed"],
+            "review_options": review["review_options"],
         }
 
     @router.post("/reviews/{jid}/resolve", dependencies=[Depends(orders_allowed)])

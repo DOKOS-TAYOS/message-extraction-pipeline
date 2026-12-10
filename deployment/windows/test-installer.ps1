@@ -59,6 +59,17 @@ foreach ($path in @($envFile, (Join-Path $state 'data\orders.sqlite3'))) {
 Write-Host 'LocalService opened the protected database and responded to readiness.'
 
 $release = $app.Actions[0].WorkingDirectory
+$researchPattern = '^(?:audio_(?:candidate|gguf|large_whisper|specialized|vosk)_comparison|audio_research_inputs|compare_audio_models)\.py$'
+if (Get-ChildItem -LiteralPath (Join-Path $release 'scripts') -File |
+    Where-Object { $_.Name -cmatch $researchPattern }) {
+    throw 'Historical model benchmark scripts must not be in the installed payload.'
+}
+foreach ($script in @('setup_audio.py', 'audio_smoke.py', 'audio_smoke_common.py',
+    'maintenance.py', 'secure_backup.py', 'run.py', 'save_env.py', 'local_proxy.py')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $release "scripts\$script") -PathType Leaf)) {
+        throw "Required operational script missing: $script"
+    }
+}
 # Provision only synthetic CI audio, outside both replaceable release slots.
 # The independent base interpreter must also survive the application update.
 $audioQualification = Join-Path $state 'audio-qualification'

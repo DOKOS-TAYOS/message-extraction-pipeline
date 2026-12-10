@@ -2,6 +2,7 @@
 
 import json
 import re
+import sqlite3
 import threading
 import time
 from dataclasses import replace
@@ -316,3 +317,40 @@ def test_review_shortcuts_and_next(config: Settings) -> None:
             {"state": "review"},
             {"state": "review"},
         ]
+
+
+def test_review_snapshot_is_consistent_during_concurrent_reprocessing(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = Store(config.data / "orders.sqlite3")
+    store.ingest([("synthetic", "customer", "2 kg patata", 100)])
+    job = store.claim(0, 0, 30)
+    assert job is not None
+    jid = job["id"]
+    order = Order(lines=[Line(sku="P002", quantity="2", unit="kg")], delivery_date=None)
+    store.finish(job, order, ["synthetic issue"], "", False, False)
+    original_context = store._context
+
+    def change_after_read(
+        db: sqlite3.Connection, captured: dict
+    ) -> tuple[Order | None, list[dict]]:
+        result = original_context(db, captured)
+        # A separate WAL writer changes the review after the read snapshot began.
+        with store.tx(True) as writer:
+            writer.execute(
+                "UPDATE jobs SET state='queued',review_revision=1,"
+                "proposed=NULL,issues=NULL WHERE id=?",
+                (jid,),
+            )
+        return result
+
+    monkeypatch.setattr(store, "_context", change_after_read)
+    detail = store.review_detail(jid)
+    assert detail is not None
+    assert detail["job"]["review_revision"] == 0
+    assert detail["proposed"] == order.model_dump()
+    assert detail["issues"] == ["synthetic issue"]
+    assert detail["gate"]["state"] == "ready"
+    assert detail["messages"][0]["text"] == "2 kg patata"
+    assert store.review_detail(jid) is None
+    assert store.review_rows() == []

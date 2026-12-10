@@ -482,12 +482,9 @@ def create_app(
     def reviews(
         actor: Annotated[str, Depends(operator)], next_review: bool = False
     ) -> Response:
-        rows = store.list_rows(
-            "SELECT * FROM jobs WHERE state='review' ORDER BY id LIMIT 100"
-        )
+        rows = store.review_rows()
         for row in rows:
             row["issues"] = json.loads(row["issues"] or "[]")
-            row["gate"] = store.review_gate(row)
             row["source"], row["customer"] = identity(row["customer"])
         if next_review:
             candidate = next((r for r in rows if r["gate"]["state"] != "blocked"), None)
@@ -501,15 +498,13 @@ def create_app(
     ) -> HTMLResponse:
         if scope not in ("apply", "new"):
             raise HTTPException(400, "Alcance no válido")
-        rows = store.list_rows(
-            "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
-        )
-        if not rows:
+        review = store.review_detail(jid)
+        if review is None:
             raise HTTPException(404)
-        job = rows[0]
-        current, messages = store.context(job)
-        options = json.loads(job["review_options"]) if job["review_options"] else None
-        selected = json.loads(job["proposed"]) if job["proposed"] else None
+        job = review["job"]
+        current, messages = review["current"], review["messages"]
+        options = review["review_options"]
+        selected = review["proposed"]
         if options is not None:
             selected = options[scope]
         if selected is not None:
@@ -518,9 +513,7 @@ def create_app(
             proposal = current
         else:
             proposal = Order(lines=[], delivery_date=None)
-        contrasts = {row["message_id"]: row for row in store.audio_contrasts(jid)}
         for m in messages:
-            m["contrast"] = contrasts.get(m["id"])
             m["date"] = datetime.fromtimestamp(m["ts"], ZoneInfo(s.timezone)).strftime(
                 "%d/%m/%Y %H:%M:%S"
             )
@@ -528,13 +521,13 @@ def create_app(
             "detail.html",
             f"Revisión #{jid}",
             jid=jid,
-            gate=store.review_gate(job),
+            gate=review["gate"],
             revision=job["review_revision"],
             context_job=job["context_job"],
             customer=identity(job["customer"])[1],
             source=identity(job["customer"])[0],
             messages=messages,
-            issues=json.loads(job["issues"] or "[]"),
+            issues=review["issues"],
             current=current,
             proposal=proposal,
             has_proposal=selected is not None,

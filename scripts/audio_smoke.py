@@ -2,10 +2,14 @@
 
 import argparse
 import re
+import sys
 import time
 from pathlib import Path
 
-from scripts.audio_smoke_common import run_synthetic
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.audio_smoke_common import run_synthetic  # noqa: E402
 
 
 def main() -> None:

@@ -60,9 +60,7 @@ def prepare(name: str, root: Path) -> None:
         "conversion.json",
     }
     assets = {
-        item.rfilename: item.size
-        for item in info.siblings
-        if item.rfilename in names
+        item.rfilename: item.size for item in info.siblings if item.rfilename in names
     }
     if (
         not set(required) <= assets.keys()

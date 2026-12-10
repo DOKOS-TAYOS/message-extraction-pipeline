@@ -752,3 +752,60 @@ no remote model code. Preserve license files where available. Third-party
 weight conversion provenance, native licenses and Windows compatibility
 remain release gates. No production dependencies, settings or newly
 published recordings.
+
+### Measured additional-candidate results
+
+[Run 48494863122](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/actions/runs/48494863122),
+commit `c48feaa`: four matrix jobs passed, with 40 candidate and 40
+paired baseline decodings on the existing five notes. Both conditions
+have 130 reference tokens under the lexical and number-normalized
+metrics. Each process loaded its model once and used four CPU threads.
+All candidate assets fit the per-model download budget.
+
+| Model | Asset bytes | Lexical edits clean/noisy | Number-normalized edits clean/noisy | Peak RSS KiB | Loaded clean A07 seconds (paired Parakeet seconds) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Canary 180M | 207166898 | 129 / 129 (invalid word boundaries) | 129 / 129 (invalid word boundaries) | 767896 | 5.894 (5.312) |
+| Omnilingual CTC 1B v2 | 1032344578 | 26 / 23 | 16 / 13 | 2214120 | 32.009 (6.544) |
+| Whisper Turbo ES | 1622892435 | 27 / 26 | 7 / 10 | 1728596 | 33.052 (6.600) |
+| Whisper Turbo LATAM | 824098752 | 32 / 32 | 13 / 13 | 1392896 | 33.495 (6.559) |
+
+Parakeet normalized clean edits were 2/130 on every runner; noisy edits
+9/130 on three and 10/130 on the Canary runner. Peak baseline RSS was
+1340676–1360108 KiB. Compare timings only within the paired runner.
+
+Manual transcript inspection:
+- Canary emitted concatenated words across all ten decodings, e.g.
+  `Doscajasdeleche`. This is a practical output failure but makes WER
+  unsuitable for comparing acoustic recognition quality. The existing
+  sherpa-onnx export uses individual-token decoding in its token table
+  generator; the runtime concatenates token symbols. The exact cause
+  of the missing word boundaries is not established. Do not repair
+  spaces with the known references or declare acoustic failure. Diagnose
+  with original tokenizer/token IDs and an independent export if possible.
+- Omnilingual made mixed digit-letter corruptions, e.g.
+  `cuarentay5inco` and `rein0 minutos`, and corrupted a noisy decimal.
+  No resource or accuracy advantage over Parakeet in this sample.
+- Turbo ES recovered the noisy decimal order A03 (singular aguacate)
+  and retained the long-note correction in both conditions; however,
+  it changed zumo to fuego in noisy A04, and informe to uniforme in
+  noisy A07. Still misspelled names. More expensive than Parakeet.
+- Turbo LATAM recognized the three order/correction notes in both
+  conditions but omitted the 15-minute internal audit duration on
+  both long-note decodings, and appended an unsaid farewell in the
+  clean long note. Do not promote it just because it is smaller.
+
+No new candidate displaces Parakeet or the promising Medium contrast
+candidate on these tests. No production settings or dependencies changed.
+The only corpus is still five notes from one speaker and synthetic
+white noise, so these are failure-case diagnostics rather than a
+representative ranking.
+
+Further interesting but untested options are
+[TranscribePsy 250M EU-sub GGUF](https://huggingface.co/qvac/TranscribePsy-250M-EU-sub-gguf)
+(305 MB, Apache-2.0 declared with explicit CC BY 4.0 Parakeet lineage;
+separate qvac-fabric-speech.cpp runtime) and
+[Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
+(Apache-2.0, check ONNX export compatibility and actual assets before
+including under the budget). Both require independent CPU-runtime
+verification. Avoid integrating new engines before tests and licensing
+review. Retain the current raw default and mandatory manual review.

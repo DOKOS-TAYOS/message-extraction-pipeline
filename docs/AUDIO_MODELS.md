@@ -497,3 +497,54 @@ Whisper models can repeat the same error, and agreement can also be
 wrong. Do not equate agreement with calibrated confidence. Preserve
 mandatory human review for every audio-derived record. No production
 multi-model or auto-accept behavior has changed.
+
+## External model research and experimental shortlist (2026-12-10)
+
+Community discussions support using Parakeet ONNX on modest CPUs, but speed
+claims use different hardware and corpora. A [CPU runtime comparison](https://www.reddit.com/r/speechtech/comments/1txk3rm/cpu_inference_benchmarks_for_parakeet_tdt_06b/)
+reports an ONNX speed versus GGUF memory trade-off. [Local ASR discussion](https://www.reddit.com/r/LocalLLaMA/comments/1xmnepj/best_asr_tts_models_to_date_to_use_locally/)
+and [Qwen CPU ONNX discussion](https://www.reddit.com/r/LocalLLaMA/comments/1usiino/how_fast_can_i_get_a_voice_assistant_to_respond/)
+suggest Qwen as a contrasting candidate, not an established winner for our data.
+
+| Candidate | Approx. weights | Declared upstream license | Decision |
+| --- | ---: | --- | --- |
+| [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) / [ONNX INT8 export](https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/tree/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a) | 1 GB | Apache-2.0 upstream | Test independent autoregressive ASR |
+| [FastConformer ES CTC](https://huggingface.co/krut42/voice-fastconformer-es-ctc-int8/tree/d7694ab533e189621361a30deb701f189abc7568) | 174 MB | CC BY 4.0 | Test compact Spanish-only CTC |
+| [Zipformer 30M ES](https://huggingface.co/surus-ai/zipformer-30m-es-rioplatense-streaming) | 35.2 MiB INT8 | Apache-2.0 | Defer: card reports 20.10% clean general-Spanish WER and 26.43% degraded, versus 5.67% Rioplatense |
+
+The two selected exports are pinned research artifacts, not approved for
+distribution. The Spanish CTC card publishes SHA-256 digests for both data
+files, checked in the experiment. Qwen export has no explicit license in
+its own model card; upstream Qwen weights are Apache-2.0, but export
+provenance and notices must be verified before commercial recommendation.
+Project code remains MIT; these candidates are neither MIT-weight models
+nor new production dependencies. No remote model code is executed.
+
+The experimental ONNX candidate workflow reuses the already pinned
+sherpa-onnx 2.0.3 optional runtime and the five existing authorized public
+notes. It runs each candidate in a separate CPU process, with identical
+pause-based segmentation, on clean decoded waveforms and a reproducible
+10 dB whole-waveform white-noise mixture (no re-encoding). It reports
+lexical WER, transcript, rejection, model load time, loaded inference
+time and Linux process peak RSS via GNU time. The clean and noisy
+variants share speakers and content; they are not independent samples.
+The job is path-filtered to research code and manually dispatchable.
+No result-based catalog or default changes until actual measurements.
+Check decimals, correction/negation, tasks and names manually; lower
+lexical WER alone does not establish better business-field accuracy.
+
+### Ensemble design direction
+
+[NIST ROVER](https://www.nist.gov/publications/post-processing-system-yield-reduced-word-error-rates-recognizer-output-voting-error)
+and [LREC-COLING 2024](https://aclanthology.org/2024.lrec-main.547/)
+show how alignment and voting across distinct ASR systems can reduce word
+errors. Do not copy their aggregate WER objective into an order or time
+entry auto-approval policy. Prefer an explicitly optional sequential
+second pass, and preserve the original competing transcripts. A 2-of-3
+word vote is not calibrated confidence; correlated omissions and wrong
+quantities remain possible. A future cascade should measure missed
+critical errors, fraction of notes escalated, latency, peak memory and
+exact structured-field correctness on held-out speakers, not just
+normalized WER. Context biasing with a supplied project/product catalogue
+can be evaluated separately (never infer missing numbers or override
+negations). Keep all audio-derived records under manual review.

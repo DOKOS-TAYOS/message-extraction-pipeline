@@ -1,0 +1,56 @@
+name: Experimental ONNX speech candidates
+on:
+  pull_request:
+    paths:
+      - 'scripts/audio_candidate_comparison.py'
+      - '.github/workflows/audio-candidate-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: speech-candidate-research-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Fetch five previously consented public fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir consented-voice
+          base=https://raw.githubusercontent.com/DOKOS-TAYOS/message-extraction-pipeline/59de78bdbb5bed37f41d85a1a24e8102fffc355b/evaluation/voice-demo
+          for file in A02.ogg A03.ogg A04.ogg A05.ogg A07.ogg manifest.json; do
+            curl --fail --silent --show-error --location --max-time 60 --proto '=https' "$base/$file" -o "consented-voice/$file"
+          done
+          sha256sum --check <<'HASHES'
+          9e5c51811f96cf2626eedee85f664525fc17e71d85e076aa6eea61ffc24433b5  consented-voice/A02.ogg
+          29eda3ac260d95ecd1cb69ff0fe44cefc3cec7473bd820812c4284077d6005e6  consented-voice/A03.ogg
+          c707bf06775beac76c66da57ca439f5b0a9815791a25bc5fecaeb9c9dcde9580  consented-voice/A04.ogg
+          f381d24afba7dcbd9f52c4da8e0df6cef475910fb9e46d76717163d9b3f6b732  consented-voice/A05.ogg
+          2243af14c1efd8e004460227df54a0f0e5ae5035a848bac0eab1e42cd625d31a  consented-voice/A07.ogg
+          HASHES
+      - name: Provision research-only runtime and pinned weights
+        run: |
+          python -m scripts.setup_audio --engine parakeet --directory candidate-runtime
+          candidate-runtime/venv/bin/python -m scripts.audio_candidate_comparison --runtime candidate-runtime --prepare
+      - name: Evaluate each candidate sequentially using four CPU threads
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          CUDA_VISIBLE_DEVICES: ''
+          OMP_NUM_THREADS: '4'
+          PYTHONUTF8: '1'
+        run: |
+          set -euo pipefail
+          for model in parakeet-v3 fastconformer-es qwen3-asr-06b; do
+            echo "Candidate: $model"
+            /usr/bin/time -v candidate-runtime/venv/bin/python -m scripts.audio_candidate_comparison --runtime candidate-runtime --manifest consented-voice/manifest.json --model "$model"
+          done

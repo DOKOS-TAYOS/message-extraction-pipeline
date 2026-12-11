@@ -61,7 +61,7 @@ pygments==2.21.0
     # via pytest
 pytest==9.2.0
     # via -r requirements-dev.txt
-rapidfuzz==3.14.3
+rapidfuzz==3.14.7
     # via -r requirements.txt
 starlette==1.10.0
     # via fastapi

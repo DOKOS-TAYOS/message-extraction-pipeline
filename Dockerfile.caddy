@@ -9,7 +9,8 @@ RUN git init \
     && test "$(git rev-parse HEAD)" = "0d98caea58f794f88e709b1bef2880996a471bca"
 # Build the official release entry point in a separate Go module. This preserves
 # its genuine v2.11.9 module version rather than a misleading (devel) main module.
-# The dependency updates are the versions used by upstream Caddy at 23ef0d17.
+# Dependency updates follow upstream Caddy at 23ef0d17, plus the security fix
+# for CVE-2026-116591 in klauspost/compress.
 WORKDIR /src/build
 RUN cp /src/caddy/cmd/caddy/main.go main.go \
     && go mod init example.invalid/message-pipeline-caddy \
@@ -19,6 +20,7 @@ RUN cp /src/caddy/cmd/caddy/main.go main.go \
        go.step.sm/crypto@v0.92.0 \
        github.com/go-jose/go-jose/v4@v4.1.9 \
        golang.org/x/net@v0.62.0 \
+       github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
     && go mod verify \
     && mkdir -p /out \
@@ -27,6 +29,7 @@ RUN cp /src/caddy/cmd/caddy/main.go main.go \
     && awk '$1 == "dep" && $2 == "github.com/caddyserver/caddy/v2" && $3 == "v2.11.9" { found=1 } END { exit !found }' /out/build-info.txt \
     && awk '$1 == "dep" && $2 == "golang.org/x/net" && $3 == "v0.62.0" { found=1 } END { exit !found }' /out/build-info.txt \
     && awk '$1 == "dep" && $2 == "github.com/go-jose/go-jose/v4" && $3 == "v4.1.9" { found=1 } END { exit !found }' /out/build-info.txt \
+    && awk '$1 == "dep" && $2 == "github.com/klauspost/compress" && $3 == "v1.20.2" { found=1 } END { exit !found }' /out/build-info.txt \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/build-info.txt
 
 FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0

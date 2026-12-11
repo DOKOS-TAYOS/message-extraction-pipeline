@@ -17,7 +17,7 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 | [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSFL | XML |
 | [Jinja2](https://pypi.org/project/Jinja2/3.1.6/) | 3.1.6 | BSD-3-Clause | HTML |
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | BSD-3-Clause | Local configuration without shell evaluation |
-| [pytest](https://pypi.org/project/pytest/9.0.3/) | 9.0.3 | MIT | Dev only |
+| [pytest](https://pypi.org/project/pytest/9.2.0/) | 9.2.0 | MIT | Dev only |
 
 ## Optional audio environment
 

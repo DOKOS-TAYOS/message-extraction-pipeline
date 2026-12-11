@@ -4,17 +4,37 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: wednesday
+      time: "04:05"
+      timezone: Europe/Madrid
     open-pull-requests-limit: 3
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+      day: wednesday
+      time: "04:20"
+      timezone: Europe/Madrid
     open-pull-requests-limit: 2
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     ignore:
       - dependency-name: "python"
         versions: [">= 3.13", "< 3.12"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: wednesday
+      time: "04:35"
+      timezone: Europe/Madrid
     open-pull-requests-limit: 2
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

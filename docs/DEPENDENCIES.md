@@ -13,11 +13,11 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 | [Pydantic](https://pypi.org/project/pydantic/2.14.4/) | 2.14.4 | MIT | Validation |
 | [HTTPX](https://pypi.org/project/httpx/0.29.0/) | 0.29.0 | BSD-3-Clause | HTTP client |
 | [openpyxl](https://pypi.org/project/openpyxl/3.1.5/) | 3.1.5 | MIT | Excel |
-| [RapidFuzz](https://pypi.org/project/RapidFuzz/3.14.3/) | 3.14.3 | MIT | Product matching |
+| [RapidFuzz](https://pypi.org/project/RapidFuzz/3.14.7/) | 3.14.7 | MIT | Product matching |
 | [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSFL | XML |
 | [Jinja2](https://pypi.org/project/Jinja2/3.1.6/) | 3.1.6 | BSD-3-Clause | HTML |
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | BSD-3-Clause | Local configuration without shell evaluation |
-| [pytest](https://pypi.org/project/pytest/9.0.3/) | 9.0.3 | MIT | Dev only |
+| [pytest](https://pypi.org/project/pytest/9.2.0/) | 9.2.0 | MIT | Dev only |
 
 ## Optional audio environment
 

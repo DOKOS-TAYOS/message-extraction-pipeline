@@ -102,56 +102,76 @@ Other failures include contextual corrections and reviewed ambiguous requests.
 Trace data identifies actions and date presence, not the exact quantities or
 evidence. Do not equate every non-exact result with a harmful proposal.
 
-## Current increment: action-contract clarification
+## Completed increment: action-contract clarification
 
-Test only [action-clarification-v1.txt](action-clarification-v1.txt) using
-the existing trusted TASK_INSTRUCTIONS_FILE configuration. No application,
-schema, validation, catalog, fixture or provider changes. The additional
-instructions reinforce creation, modification, removal and cancellation
-semantics, without changing the existing prompt or safety rules. Do not tune
-dates or ambiguity policy in this increment. This is an experiment on the
-development sample, not a production prompt change or independent validation.
+The experiment at `f08b4cf76b163b5d4f9ea804d70e1d29c017d3c6` used only
+[action-clarification-v1.txt](action-clarification-v1.txt) through the existing
+trusted TASK_INSTRUCTIONS_FILE. Results at `3109bd9a8b98a2ed28406cbe6c9ea1f3f8df35c4`:
+[summary](results/local-clarification-v1.json),
+[cases](results/local-clarification-cases-v1.json). Ruff and fixture hashes
+passed per maintainer. The main 48 cases improved from 29 to 36 exact (eight
+repairs, one regression), with 21 reviews instead of 25; the overlapping focus
+improved from 7 to 8/9. No inference errors. The model now emits valid add
+operations for new lines and empty operation lists for complete cancellation.
+Keep the clarification as a candidate, not an accepted production default.
+
+Two exact line-removal outcomes (expanded-205 and worker-03-turn-3) missed
+mandatory review labels. Other line-removal fixtures have expected_review=false.
+This is a business-policy question, not evidence that these exact proposals
+are wrong. Do not silently relabel or impose a special rule for the two cases.
+A uniform review policy for complete line deletion would add two reviews on
+this sample; defer adoption until the policy is agreed.
+
+One wrong unreviewed result (worker-02-turn-2): "Suma 2 kg de Patata" was
+extracted as subtract. The previous gold snapshot had 3 kg; the intended total
+is 5 kg. The validator grounds quantity and unit but did not check the
+direction of explicit arithmetic. This is separate from the review-label issue.
+
+## Current increment: quantity-direction review, offline
+
+Keep all prompts, schema, snapshots, fixtures and provider behavior unchanged.
+Extend the existing semantic review helper only: if a modification with an
+open order uses add or subtract and explicit quantity wording unambiguously
+indicates the opposite direction, require review. Recognize a small set of
+direct verbs (suma, añade, agrega, resta, descuenta) followed by a numeral.
+Use operation evidence first, with source fallback only for a single operation.
+Mixed directions are not treated as a single instruction. Do not silently
+rewrite the action or claim full linguistic coverage. Use the existing
+operation_semantics code. No new dependency or service.
 
 ## Next local execution
 
-Use the original clean Windows/WSL checkout, existing environment and
-frozen synthetic catalog/model. No downloads, Cloud calls, holdout,
-source edits or fixture changes during the run.
+No new inference is needed. Use the retained private clarification run, not a
+new model run. From the clean checkout, with the existing environment:
 
-1. Check Ruff and fixture hashes (the application source is unchanged from
-   the 140-test checkpoint):
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_order_semantic_review.py tests/test_order_safety.py tests/test_orders.py tests/test_evaluation_report.py tests/test_flow.py
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe -m benchmarks.orders.replay_review
+```
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m ruff check .
-   .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
-   ```
+If any check fails, stop and report. The replay locates the private run by
+its published summary and verifies public case diagnostics and catalog hashes.
+It runs only propose() with the original captured structured extraction and
+context. The worker context is reconstructed from the frozen gold snapshots;
+its stored extraction is masked, so some cases may not replay exactly. A
+stage with an unreproduced case has no after aggregate. Replay verifies
+unchanged proposals and that no prior review codes were lost; it is not a
+new end-to-end worker or model measurement.
 
-2. Run one clarification candidate within 30 minutes:
-
-   ```powershell
-   .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --clarification-candidate --minutes 30
-   ```
-
-   The runner verifies the same source blobs, model, build, fixtures and
-   catalog as the observability run. It sets only the additional instructions,
-   checks their effective content and records the prompt version hash.
-   Same full Marketing llama.cpp profile, context 16384, temperature 0,
-   output cap 2000, timeout 120 s. Smoke, 39 direct, nine worker and nine
-   overlapping focus cases. Keep automatic acceptance disabled.
-3. Export with the existing case_diagnostics.py --run-dir command using the
-   printed private run directory. Inspect and commit only public-summary.json
-   as benchmarks/orders/results/local-clarification-v1.json and
-   public-cases.json as benchmarks/orders/results/local-clarification-cases-v1.json.
-   Keep the private reports locally. If blocked, record only a sanitized
-   blocker and completed counters. Verify shutdown and clean checkout.
-   No merge to main.
+Inspect the printed public-direction-replay.json and publish only that file
+as benchmarks/orders/results/local-direction-replay-v1.json. Do not publish
+raw extractions, message text, evidence, quantities, paths, or private logs.
+If the original run cannot be located, report the blocker rather than
+re-running inference. No holdout, Cloud calls, source edits or merge to main.
 
 ## Decision gate
 
-Compare each case against observability v1, not just totals. Assess repaired
-and regressed cases, mandatory review, wrong unreviewed outcomes, review
-burden, latency and token cost. Prefer the smaller intervention that solves
-the demonstrated defect. If the clarification fails, inspect the retained
-private extractions before adding logic. No new architecture or heuristics
-without evidence. Broader evaluation and the independent private holdout
-come after freezing the design. Paid calls require approval.
+Verify the direction regression is routed to review without changes in
+proposal exactness. Decide the uniform policy for whole-line removal before
+interpreting the two mandatory-review misses as solved. Further prompt or
+architecture changes must address observed failures, not just this small
+development sample. Once a candidate and review policy are frozen, evaluate
+broader local cases and only then the independent private holdout. New paid
+calls require approval; automatic acceptance remains disabled.

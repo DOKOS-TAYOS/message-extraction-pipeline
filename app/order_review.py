@@ -15,6 +15,14 @@ _NON_ISO_DELIVERY = re.compile(
 )
 _ISO_DELIVERY = re.compile(r"\bpara\s+(?:el\s+)?(\d{4}-\d{2}-\d{2})(?![\w/]|\.\d|-\d)")
 _TOTAL = re.compile(r"\ben\s+total\b")
+_DIRECTION = re.compile(r"\b(suma|anade|agrega|resta|descuenta)\s+[0-9]")
+
+
+def _directions(text: str) -> set[str]:
+    return {
+        "subtract" if verb in {"resta", "descuenta"} else "add"
+        for verb in _DIRECTION.findall(text)
+    }
 
 
 def _fold(text: str) -> str:
@@ -49,5 +57,18 @@ def semantic_review_issues(
             )
             if op.action != "set" and (total_in_quote or total_in_single_operation_batch):
                 issues.append("Operación contradictoria con cantidad total; revisar alcance")
+                break
+        for op in result.operations:
+            directions = _directions(_fold(op.evidence))
+            if not directions and len(result.operations) == 1:
+                directions = _directions(text)
+            if (
+                op.action in {"add", "subtract"}
+                and len(directions) == 1
+                and op.action not in directions
+            ):
+                issues.append(
+                    "Operación contradictoria con dirección de cantidad; revisar mensaje"
+                )
                 break
     return issues

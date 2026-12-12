@@ -144,3 +144,85 @@ def test_commercial_query_is_not_forced_into_order_review(catalog: Catalog) -> N
         evidence=source,
     )
     assert propose(result, None, source, catalog) == (None, [])
+
+
+@pytest.mark.parametrize(
+    ("verb", "action", "expected_review"),
+    [
+        ("Suma", "subtract", True),
+        ("Añade", "subtract", True),
+        ("Agrega", "subtract", True),
+        ("Resta", "add", True),
+        ("Descuenta", "add", True),
+        ("Suma", "add", False),
+        ("Resta", "subtract", False),
+    ],
+)
+def test_explicit_quantity_direction(
+    catalog: Catalog,
+    verb: str,
+    action: Literal["add", "subtract"],
+    expected_review: bool,
+) -> None:
+    current = Order(
+        lines=[Line(sku="P001", quantity="3", unit="kg")], delivery_date=None
+    )
+    order, issues = evaluate(
+        catalog,
+        f"{verb} 2 kg de tomate pera",
+        evidence="2 kg de tomate pera",
+        quantity="2",
+        action=action,
+        intent="modify",
+        current=current,
+    )
+    assert order is not None
+    assert order.lines[0].quantity == ("5" if action == "add" else "1")
+    assert ("operation_semantics" in issue_codes(issues, 0)) == expected_review
+    if not expected_review:
+        assert not issues
+
+
+def test_mixed_directions_do_not_trigger_single_direction_inference(
+    catalog: Catalog,
+) -> None:
+    current = Order(
+        lines=[Line(sku="P001", quantity="3", unit="kg")], delivery_date=None
+    )
+    _, issues = evaluate(
+        catalog,
+        "Suma 2 kg de tomate pera. No, resta 2 kg de tomate pera",
+        evidence="2 kg de tomate pera",
+        quantity="2",
+        action="subtract",
+        intent="modify",
+        current=current,
+    )
+    assert "operation_semantics" not in issue_codes(issues, 0)
+
+
+def test_direction_uses_operation_specific_evidence(catalog: Catalog) -> None:
+    current = Order(
+        lines=[Line(sku="P001", quantity="5", unit="kg")], delivery_date=None
+    )
+    source = "Suma 2 kg de tomate pera. Resta 1 kg de tomate pera"
+    result = Extraction(
+        intent="modify",
+        operations=[
+            Operation(
+                action="subtract", product="tomate pera", quantity="2", unit="kg",
+                evidence="Suma 2 kg de tomate pera",
+            ),
+            Operation(
+                action="subtract", product="tomate pera", quantity="1", unit="kg",
+                evidence="Resta 1 kg de tomate pera",
+            ),
+        ],
+        delivery_date=None,
+        ambiguities=[],
+        evidence=source,
+    )
+    order, issues = propose(result, current, source, catalog)
+    assert order is not None
+    assert order.lines[0].quantity == "2"
+    assert "operation_semantics" in issue_codes(issues, 0)

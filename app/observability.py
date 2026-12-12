@@ -54,6 +54,7 @@ ISSUE_PREFIXES = (
     ("Sin operaciones", "missing_operations"),
     ("Fecha de entrega ", "delivery_date_mention"),
     ("Operación contradictoria con cantidad total", "operation_semantics"),
+    ("Operación contradictoria con dirección de cantidad", "operation_semantics"),
     ("Operación ", "invalid_operation"),
     ("Eliminación total", "invalid_operation"),
 )

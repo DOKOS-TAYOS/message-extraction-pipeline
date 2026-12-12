@@ -1,103 +1,137 @@
 # Order extraction benchmark: development checkpoint
 
-## Current state (2026-12-12)
+## Frozen baseline (2026-12-12)
 
-This branch is the coordination surface for the text-only order benchmark. It adds
-evaluation fixtures and utilities only: production code, prompt 1.3, provider,
-validator, audio and other business modules remain unchanged. The source baseline
-is `3cb999071ff8dbebeb43d3e6a80719884e6eaf7a`. Future modules are separate installations with a fixed
-business task per input channel; no cross-domain intent router is planned.
+Text-only order module. The original source is
+`3cb999071ff8dbebeb43d3e6a80719884e6eaf7a` (prompt 1.3).
+Future modules are separate installations with a fixed business task per
+input channel; no cross-domain intent router. Audio and the private 75-case
+holdout are excluded.
 
-The original 720-call Cloud experiment is complete. Its estimated cost was
-USD 0.185432 (not a billing receipt). The initial local Qwen3.5-4B Q4_K_M run
-produced zero valid predictions in 16 legacy attempts, median 21.8 s, with a
-2,000-token output cap reached. This is an inference failure, not a measured
-semantic accuracy. The server was stopped. No audio or 75-case holdout was used.
+The 720-call Cloud experiment cost an estimated USD 0.185432. The 21 oracle
+corrections are in [label-changes.json](label-changes.json). The original
+datasets and results remain frozen; see [dataset-hashes.json](dataset-hashes.json).
+Cloud aggregates: [cloud-baseline-v2.json](results/cloud-baseline-v2.json).
+The first local run failed all 16 generations at the 2,000-token output cap,
+median 21.8 s. Disabling reasoning and using the Marketing Web Analytics
+llama.cpp profile recovered valid output without changing production code.
+The completed local baseline is [local-diagnostic-v2.json](results/local-diagnostic-v2.json)
+at `e49d01c030bac8931c180e878fdc8f9fe894a5a1`.
 
-The 21 oracle corrections were made offline against the source text, full
-synthetic catalog and current review contract. `label-changes.json` preserves
-before/after labels and reasons; the full v2 fixtures preserve the original
-messages, contexts, IDs and membership. All seven JSONL files match the archived
-v2 files byte-for-byte; see `dataset-hashes.json`. These are generated synthetic
-examples, including explicitly artificial privacy probes, not customer data.
-The full holdout and its generator are not published.
-
-| Dataset | Cloud original exact | Cloud rescored v2 exact |
+| Suite | Cloud exact | Qwen exact |
 | --- | ---: | ---: |
-| Legacy | 328/360 | 329/360 |
-| Expanded | 249/300 | 259/300 |
-| Paired legacy | 13/16 | 13/16 |
-| Paired expanded | — | 19/23 |
-| Paired direct total | — | 32/39 |
-| Paired worker | 9/9 | 9/9 |
+| Legacy full, Cloud only | 329/360 | Not run |
+| Expanded full, Cloud only | 259/300 | Not run |
+| Paired legacy | 13/16 | 8/16 |
+| Paired expanded | 19/23 | 15/23 |
+| Paired direct total | 32/39 | 23/39 |
+| Paired worker | 9/9 | 6/9 |
 
-The two direct suites have zero recorded wrong proposals passing validation
-and zero mandatory review misses after the oracle corrections, not a proof of
-safety. The worker applies fixed gold snapshots via simulated manual approval or
-correction; its result is not autonomous multi-turn accuracy. The template-based
-datasets are correlated, not representative independent samples of customers.
-Original raw logs, archived Cloud predictions and machine-specific configuration
-remain private and outside version control (see docs/EVALUATION.md).
+Qwen had 0 inference errors in the 48 paired evaluations, 3 missed mandatory
+reviews and 3 incorrect outcomes without review across the direct and worker
+suites (counters may overlap). Median legacy latency fell to 1.688 s.
+The reasoning-only and full-profile smoke tests both had 2/3 exact and
+3/3 valid responses. The worker uses simulated manual approval/correction
+to restore the fixed gold context after each turn, not autonomous state
+propagation. These synthetic suites are correlated; do not infer production
+safety or population accuracy. Keep automatic acceptance disabled.
 
-## Next action: run the local diagnostic
+## Current increment: explicit unit aliases
 
-From a clean checkout of this branch on the original Windows/WSL machine with
-the existing repository virtual environment:
+Production change is restricted to `app/domain.py`: recognize
+`docena/docenas` and `lata/latas` as the same units. Preserve the catalog
+unit in the final snapshot. Do not convert dozen to units, weight to
+volume, or relax numeric evidence. The prompt, model, other validation rules
+and provider stay unchanged.
 
-```powershell
-.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
-.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --minutes 30
-```
+Archived Cloud rows associated with `incompatible_unit` and a missing
+expected dozen/can line: expanded-021, 035, 052, 063, 103, 186, 262,
+283, 288. This is diagnostic evidence, not proof that all nine errors are
+fixed: the archived evaluator does not retain the raw extraction operations.
+They form a nine-case focus suite copied verbatim from the frozen expanded
+dataset. One overlaps with the existing paired set (expanded-283); do not
+pool or count the focus suite as an independent accuracy sample.
 
-The runner regenerates the 44-product demo workbook in an ignored directory
-and verifies the catalog's cell-content SHA-256, all fixture hashes, unchanged
-production code relative to the reference, the GGUF hash and llama.cpp commit.
-The workbook is regenerated rather than publishing an XLSX; its container-byte
-hash can differ because of metadata. Default paths are resolved inside WSL
-without a username; use `--distribution`, `--server` or `--gguf` only if
-necessary to find the original binary/model. Do not download or change models.
-The server must be stopped before the test; no existing listener is reused.
+The case diagnostic exporter publishes only frozen case IDs, allowlisted
+intent/review/error flags and issue codes, known synthetic SKU mismatch sets
+and a date-match flag. It verifies case order, labels and aggregate counts.
+Raw reports, quantities, dates, messages, model evidence, free-text errors,
+server logs, credentials, machine paths and temporary databases stay private.
 
-The first smoke run adds only `--reasoning-budget 0` to the original profile.
-The second smoke uses the complete Marketing Web Analytics launch profile:
-`-np 1 --jinja --no-mmproj --reasoning-budget 0 --no-webui`.
-Both retain temperature 0, 16,384 context, 99 GPU layers, four threads,
-2,000 output tokens and 120 s request timeout. The full profile must produce
-three valid predictions before the same 16 legacy + 23 expanded direct cases
-and three worker sequences (nine turns) are attempted. No fallback or automatic
-acceptance, no Cloud requests, no prompt or business logic change. The 30-minute
-limit includes supervised server startup and inference after preflight; shutdown
-can take additional seconds. The existing evaluator's `--allow-paid-api` flag is
-syntactically required even for local use; this runner explicitly pins loopback
-and empty API keys. If blocked, report the exact stage; do not silently change
-token cap, provider, or schema.
+## Next local execution
 
-The runner writes private results under ignored `data/order-benchmark/<run>/`.
-Keep server logs, raw responses, per-case reports, temporary databases, paths,
-credentials and local configuration off GitHub. Review the generated
-`public-summary.json` (aggregate counters, fixed profile, source/benchmark
-commits, status and shutdown check). Only after inspecting it for sensitive
-content, copy it to `benchmarks/orders/results/local-diagnostic-v2.json`,
-commit it to this branch, and report the commit SHA. If preflight fails before
-creating a summary, record only the sanitized blocker in the result file.
-No merge to main, no new Cloud calls. For deeper diagnostics, share only
-purpose-selected sanitized information privately as needed.
+Use the original clean Windows/WSL checkout, existing virtual environment,
+GGUF, llama.cpp build and 44-product catalog. No model downloads, no Cloud
+calls, no holdout, no changes to source or fixtures during the run.
 
-## Roadmap / decision gates
+1. Run regression checks and confirm a clean checkout before inference:
 
-1. **Current:** validate the local inference profile without changing production.
-   A smoke success is availability, not generalization. Compare only identical
-   paired cases against the Cloud v2 results.
-2. Fix deterministic unit normalization (`docena/docenas`, `lata/latas`) with
-   regression tests; inspect quantity evidence, product matching and corrections.
-   Record each intervention separately and keep the original oracle/metrics.
-3. Evaluate provider-specific limits and compact structured inference adapted
-   from Marketing Web Analytics. Do not introduce multiple calls by default:
-   justify any split with paired accuracy, review and latency evidence.
-4. Re-run both models on frozen suites; distinguish exactness, valid-response
-   coverage, required review and unsafe proposals. Only after design is frozen
-   use the independent private holdout. Keep human approval enabled.
+   ```powershell
+   .\.venv\Scripts\python.exe -m pytest -q tests/test_order_unit_aliases.py tests/test_order_case_diagnostics.py tests/test_orders.py tests/test_order_safety.py
+   .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+   ```
 
-Local runner is adapted from the archived diagnostic overlay; live Windows/WSL
-inference and shutdown are not yet verified on this branch. Do not interpret
-this checkpoint as a release or a validated production improvement.
+   Also run the project's Ruff checks without modifying the candidate.
+   If a check fails, report it; do not redesign or silently fix the code.
+2. Recover safe per-case diagnostics from the already completed local
+   baseline, without inference:
+
+   ```powershell
+   .\.venv\Scripts\python.exe benchmarks/orders/case_diagnostics.py --baseline
+   ```
+
+   The script finds the ignored run whose summary matches the committed
+   baseline. If it cannot find it, use `--run-dir` with that original run
+   directory, or report its absence; do not rerun the baseline solely to
+   recreate lost data. The output is `public-cases.json` in the private run
+   directory. Inspect it and copy it as
+   `benchmarks/orders/results/local-cases-v2.json`. If already generated,
+   reuse only after checking it rather than overwriting evidence.
+3. Run only the unit-alias candidate (30-minute maximum after preflight):
+
+   ```powershell
+   .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --unit-alias-candidate --minutes 30
+   ```
+
+   Preflight checks all fixture hashes, the frozen catalog, GGUF, build,
+   clean checkout and exact production diff. The approved profile uses
+   `-np 1 --jinja --no-mmproj --reasoning-budget 0 --no-webui`,
+   temperature 0, context 16384, 99 GPU layers, 4 threads, 2,000 output
+   tokens and 120 s request timeout. Use the same binary and model; the
+   runner may accept the original WSL paths via `--distribution`,
+   `--server` or `--gguf` if needed. No listener may already occupy
+   port 8080. Only the full-profile smoke is needed now. It must return
+   three valid responses before the 39 paired direct cases, 9 worker turns
+   and 9 focus cases are attempted. Record failures, do not change the
+   profile to obtain a better result. The runner supervises its own server
+   and reports closure; shutdown may take additional seconds.
+4. For a completed candidate, use the printed private run directory:
+
+   ```powershell
+   .\.venv\Scripts\python.exe benchmarks/orders/case_diagnostics.py --run-dir <candidate-run-directory>
+   ```
+
+   After inspecting the allowlisted outputs, copy its `public-summary.json`
+   to `benchmarks/orders/results/local-unit-alias-v1.json` and
+   `public-cases.json` to `benchmarks/orders/results/local-unit-alias-cases-v1.json`.
+   If blocked, publish only a safe summary of the blocker and completed
+   stage counters, not a purported complete comparison. Add only these
+   result files explicitly; commit and push to this development branch.
+   Verify the server is stopped and the checkout is clean. No merge to main.
+
+## Next decision gates
+
+- Compare per-case paired outcomes, mandatory review misses and wrong
+  proposals without review; no safety claim is based on accuracy alone.
+  Investigate concrete omissions, unsupported quantities, action semantics,
+  cancellation and date evidence using the safe case IDs.
+- The unit-alias candidate must preserve explicit numeric grounding and
+  incompatible-unit rejection. Do not change the oracle to match predictions.
+- After resolving concrete validator defects, evaluate compact provider-specific
+  structured inference adapted from Marketing Web Analytics. Add calls only
+  if matched accuracy, safety and latency justify them.
+- Full Cloud/local evaluation and independent private holdout come later
+  after the design is fixed. Any new paid API run requires approval.
+
+This is an experimental development branch, not a production release.
+The full repository suite and live candidate have not yet been verified.

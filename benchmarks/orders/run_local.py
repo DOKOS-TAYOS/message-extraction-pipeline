@@ -242,6 +242,33 @@ def verify_fixtures() -> None:
             raise RuntimeError(f"Fixture hash mismatch: {filename}")
 
 
+def verify_source(candidate: bool) -> None:
+    paths = [
+        "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
+        "constraints.txt", "pyproject.toml",
+    ]
+    if not candidate:
+        subprocess.run(
+            ["git", "diff", "--quiet", BASELINE, "HEAD", "--", *paths],
+            cwd=REPO, check=True,
+        )
+        return
+    changed = capture(["git", "diff", "--name-only", BASELINE, "HEAD", "--", *paths])
+    if changed.splitlines() != ["app/domain.py"]:
+        raise RuntimeError("Unexpected production diff for the unit-alias candidate.")
+    original = capture(["git", "show", f"{BASELINE}:app/domain.py"])
+    anchor = '    "bolsas": "bolsa",\n'
+    additions = (
+        '    "docena": "docena",\n'
+        '    "docenas": "docena",\n'
+        '    "lata": "lata",\n'
+        '    "latas": "lata",\n'
+    )
+    actual = (REPO / "app" / "domain.py").read_text(encoding="utf-8").strip()
+    if original.count(anchor) != 1 or actual != original.replace(anchor, anchor + additions):
+        raise RuntimeError("Unit-alias candidate contains additional production changes.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=30, choices=range(1, 31))
@@ -249,6 +276,7 @@ def main() -> None:
     parser.add_argument("--server", help="Optional absolute WSL llama-server path")
     parser.add_argument("--gguf", help="Optional absolute WSL GGUF path")
     parser.add_argument("--check-fixtures", action="store_true")
+    parser.add_argument("--unit-alias-candidate", action="store_true")
     args = parser.parse_args()
     verify_fixtures()
     if args.check_fixtures:
@@ -258,12 +286,7 @@ def main() -> None:
         raise SystemExit("Live diagnostic requires the original Windows/WSL setup.")
     if capture(["git", "status", "--porcelain"]):
         raise SystemExit("Expected a clean checkout before the run.")
-    subprocess.run(
-        ["git", "diff", "--quiet", BASELINE, "HEAD", "--", "app", "scripts",
-         "config", "requirements.txt", "requirements-dev.txt", "constraints.txt",
-         "pyproject.toml"],
-        cwd=REPO, check=True,
-    )
+    verify_source(args.unit_alias_candidate)
     head = capture(["git", "rev-parse", "HEAD"])
     if port_open():
         raise SystemExit("Port 8080 occupied; no existing server touched.")
@@ -283,7 +306,7 @@ def main() -> None:
     sys.path.insert(0, str(REPO))
     env = prepare_environment(out)
     status: dict[str, Any] = {
-        "source_revision": BASELINE,
+        "source_revision": head if args.unit_alias_candidate else BASELINE,
         "benchmark_revision": head,
         "model": MODEL,
         "gguf_sha256": MODEL_HASH,
@@ -300,16 +323,20 @@ def main() -> None:
         "stages": {},
         "status": "running",
     }
+    if args.unit_alias_candidate:
+        status["experiment"] = "unit-alias-candidate"
+        status["baseline_source_revision"] = BASELINE
     deadline = time.monotonic() + args.minutes * 60
     try:
-        folder = out / "reasoning-only"
-        try:
-            with running_server(wsl, profile_args(server, gguf, "reasoning-only"), folder, deadline):
-                status["stages"]["reasoning-only-smoke"] = direct("local-smoke-3", folder, env, deadline)
-        except (RuntimeError, subprocess.CalledProcessError) as exc:
-            if port_open():
-                raise
-            status["stages"]["reasoning-only-smoke"] = {"status": "failed", "error_type": type(exc).__name__}
+        if not args.unit_alias_candidate:
+            folder = out / "reasoning-only"
+            try:
+                with running_server(wsl, profile_args(server, gguf, "reasoning-only"), folder, deadline):
+                    status["stages"]["reasoning-only-smoke"] = direct("local-smoke-3", folder, env, deadline)
+            except (RuntimeError, subprocess.CalledProcessError) as exc:
+                if port_open():
+                    raise
+                status["stages"]["reasoning-only-smoke"] = {"status": "failed", "error_type": type(exc).__name__}
         folder = out / "marketing-profile"
         with running_server(wsl, profile_args(server, gguf, "marketing-profile"), folder, deadline):
             smoke = direct("local-smoke-3", folder, env, deadline)
@@ -328,6 +355,10 @@ def main() -> None:
                 env, deadline, folder / "worker.log",
             )
             status["stages"]["worker"] = public_summary(read_json(folder / "worker" / "summary.json"))
+            if args.unit_alias_candidate:
+                status["stages"]["unit-alias-focus-9"] = direct(
+                    "unit-alias-focus-9", folder, env, deadline
+                )
             status["status"] = "completed paired diagnostic"
     except (TimeoutError, subprocess.TimeoutExpired):
         status["status"] = "deadline or startup timeout"

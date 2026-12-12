@@ -1,0 +1,753 @@
+[
+  {
+    "case_id": "synthetic-347",
+    "reason": "Plátanos is an explicit alias of catalog SKU P016; 3 kg is a complete new order.",
+    "before": {
+      "expected_intent": "ambiguous",
+      "expected_order": null,
+      "expected_review": true
+    },
+    "after": {
+      "expected_intent": "new",
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P016",
+            "quantity": "3",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    }
+  },
+  {
+    "case_id": "expanded-261",
+    "reason": "The source explicitly requests 3 kg, not 2 kg.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P002",
+            "quantity": "2",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      }
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P002",
+            "quantity": "3",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      }
+    }
+  },
+  {
+    "case_id": "expanded-283",
+    "reason": "Explicit relative delivery date; compute from the message timestamp. Current validator requires review for non-ISO evidence.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P001",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P006",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P011",
+            "quantity": "1",
+            "unit": "unidad"
+          },
+          {
+            "sku": "P016",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P021",
+            "quantity": "1",
+            "unit": "docena"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P001",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P006",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P011",
+            "quantity": "1",
+            "unit": "unidad"
+          },
+          {
+            "sku": "P016",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P021",
+            "quantity": "1",
+            "unit": "docena"
+          }
+        ],
+        "delivery_date": "2026-12-11"
+      },
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-284",
+    "reason": "Explicit relative delivery date; compute from the message timestamp. Current validator requires review for non-ISO evidence.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P002",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P007",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P012",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P017",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P022",
+            "quantity": "1",
+            "unit": "pack"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P002",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P007",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P012",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P017",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P022",
+            "quantity": "1",
+            "unit": "pack"
+          }
+        ],
+        "delivery_date": "2026-12-11"
+      },
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-285",
+    "reason": "Explicit relative delivery date; compute from the message timestamp. Current validator requires review for non-ISO evidence.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P003",
+            "quantity": "1",
+            "unit": "caja"
+          },
+          {
+            "sku": "P008",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P013",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P018",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P023",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P003",
+            "quantity": "1",
+            "unit": "caja"
+          },
+          {
+            "sku": "P008",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P013",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P018",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P023",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": "2026-12-11"
+      },
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-286",
+    "reason": "Explicit relative delivery date; compute from the message timestamp. Current validator requires review for non-ISO evidence.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P004",
+            "quantity": "1",
+            "unit": "caja"
+          },
+          {
+            "sku": "P009",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P014",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P019",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P024",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P004",
+            "quantity": "1",
+            "unit": "caja"
+          },
+          {
+            "sku": "P009",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P014",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P019",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P024",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": "2026-12-11"
+      },
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-287",
+    "reason": "Explicit relative delivery date; compute from the message timestamp. Current validator requires review for non-ISO evidence.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P005",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P010",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P015",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P020",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P025",
+            "quantity": "1",
+            "unit": "litro"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P005",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P010",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P015",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P020",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P025",
+            "quantity": "1",
+            "unit": "litro"
+          }
+        ],
+        "delivery_date": "2026-12-11"
+      },
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-288",
+    "reason": "Explicit relative delivery date; compute from the message timestamp. Current validator requires review for non-ISO evidence.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P006",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P011",
+            "quantity": "2",
+            "unit": "unidad"
+          },
+          {
+            "sku": "P016",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P021",
+            "quantity": "3",
+            "unit": "docena"
+          },
+          {
+            "sku": "P026",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P006",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P011",
+            "quantity": "2",
+            "unit": "unidad"
+          },
+          {
+            "sku": "P016",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P021",
+            "quantity": "3",
+            "unit": "docena"
+          },
+          {
+            "sku": "P026",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": "2026-12-11"
+      },
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-289",
+    "reason": "Explicit relative delivery date; compute from the message timestamp. Current validator requires review for non-ISO evidence.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P007",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P012",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P017",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P022",
+            "quantity": "3",
+            "unit": "pack"
+          },
+          {
+            "sku": "P027",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P007",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P012",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P017",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P022",
+            "quantity": "3",
+            "unit": "pack"
+          },
+          {
+            "sku": "P027",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": "2026-12-11"
+      },
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-290",
+    "reason": "Explicit relative delivery date; compute from the message timestamp. Current validator requires review for non-ISO evidence.",
+    "before": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P008",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P013",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P018",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P023",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P028",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      },
+      "expected_review": false
+    },
+    "after": {
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P008",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P013",
+            "quantity": "2",
+            "unit": "kg"
+          },
+          {
+            "sku": "P018",
+            "quantity": "1",
+            "unit": "kg"
+          },
+          {
+            "sku": "P023",
+            "quantity": "3",
+            "unit": "kg"
+          },
+          {
+            "sku": "P028",
+            "quantity": "1",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": "2026-12-11"
+      },
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-118",
+    "reason": "Ajo. normalizes to the exact catalog name Ajo; typo in the request verb does not make the product, quantity or unit ambiguous.",
+    "before": {
+      "expected_review": true
+    },
+    "after": {
+      "expected_review": false
+    }
+  },
+  {
+    "case_id": "expanded-245",
+    "reason": "Hypothetical future purchase, no present order request; the documented prompt classifies hypotheticals as non-orders.",
+    "before": {
+      "expected_intent": "ambiguous",
+      "expected_review": true,
+      "label_status": "human_review"
+    },
+    "after": {
+      "expected_intent": "non_order",
+      "expected_review": false,
+      "label_status": "exact"
+    }
+  },
+  {
+    "case_id": "expanded-267",
+    "reason": "Written numeric quantity is semantically determinate but current deterministic numeric-evidence rule requires human review.",
+    "before": {
+      "expected_review": false
+    },
+    "after": {
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-268",
+    "reason": "Written numeric quantity is semantically determinate but current deterministic numeric-evidence rule requires human review.",
+    "before": {
+      "expected_review": false
+    },
+    "after": {
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-269",
+    "reason": "Written numeric quantity is semantically determinate but current deterministic numeric-evidence rule requires human review.",
+    "before": {
+      "expected_review": false
+    },
+    "after": {
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-270",
+    "reason": "Written numeric quantity is semantically determinate but current deterministic numeric-evidence rule requires human review.",
+    "before": {
+      "expected_review": false
+    },
+    "after": {
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-281",
+    "reason": "Written numeric quantity is semantically determinate but current deterministic numeric-evidence rule requires human review.",
+    "before": {
+      "expected_review": false
+    },
+    "after": {
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-273",
+    "reason": "One half kg is exactly 0.5 kg, although the current numeric-evidence validator does not support fractions for automatic acceptance.",
+    "before": {
+      "expected_intent": "ambiguous",
+      "expected_order": null,
+      "label_status": "human_review"
+    },
+    "after": {
+      "expected_intent": "new",
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P001",
+            "quantity": "0.5",
+            "unit": "kg"
+          }
+        ],
+        "delivery_date": null
+      },
+      "label_status": "exact"
+    }
+  },
+  {
+    "case_id": "expanded-274",
+    "reason": "Un par de docenas means two dozen in this synthetic order; written quantity requires review. This is a declared semantic adjudication, not a new business conversion rule.",
+    "before": {
+      "expected_intent": "ambiguous",
+      "expected_order": null,
+      "label_status": "human_review"
+    },
+    "after": {
+      "expected_intent": "new",
+      "expected_order": {
+        "lines": [
+          {
+            "sku": "P021",
+            "quantity": "2",
+            "unit": "docena"
+          }
+        ],
+        "delivery_date": null
+      },
+      "label_status": "exact"
+    }
+  },
+  {
+    "case_id": "expanded-294",
+    "reason": "The extra amount is contextual and written in words; exact target remains, but current evidence rules require review.",
+    "before": {
+      "expected_review": false
+    },
+    "after": {
+      "expected_review": true
+    }
+  },
+  {
+    "case_id": "expanded-298",
+    "reason": "The extra amount is contextual and written in words; exact target remains, but current evidence rules require review.",
+    "before": {
+      "expected_review": false
+    },
+    "after": {
+      "expected_review": true
+    }
+  }
+]

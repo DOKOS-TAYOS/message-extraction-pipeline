@@ -32,6 +32,8 @@ ISSUE_PREFIXES = (
     ("Modificación sin pedido", "missing_open_order"),
     ("Nuevo pedido con otro abierto", "existing_open_order"),
     ("Sin operaciones", "missing_operations"),
+    ("Fecha de entrega ", "delivery_date_mention"),
+    ("Operación contradictoria con cantidad total", "operation_semantics"),
     ("Operación ", "invalid_operation"),
     ("Eliminación total", "invalid_operation"),
 )

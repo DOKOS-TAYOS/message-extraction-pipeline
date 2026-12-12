@@ -20,6 +20,7 @@ ISSUE_CODES = {
     "empty_order", "ambiguous_intent", "inconsistent_intent", "missing_open_order",
     "existing_open_order", "missing_operations", "invalid_operation", "model_ambiguity",
     "other_validation", "missing_proposal", "processing_error", "prior_worker_failure",
+    "delivery_date_mention", "operation_semantics",
 }
 DIRECT = ("paired-local-legacy-16", "paired-local-expanded-23")
 FLAGS = ("intent_exact", "order_exact", "exact", "review")
@@ -144,12 +145,13 @@ def main() -> None:
     summary = load_json(run_dir / "public-summary.json")
     if summary["status"] != "completed paired diagnostic" or summary["cloud_calls"] != 0 or summary["holdout_used"] is not False:
         raise ValueError("Only completed text-only local diagnostics are exportable")
-    candidate = summary.get("experiment") == "unit-alias-candidate"
+    experiment = summary.get("experiment")
+    candidate = experiment in {"unit-alias-candidate", "review-guard-candidate"}
     if not candidate and summary != load_json(ROOT / "results" / "local-diagnostic-v2.json"):
-        raise ValueError("Run is neither the recorded baseline nor the unit-alias candidate")
+        raise ValueError("Run is neither the recorded baseline nor a recognized candidate")
     stages = (*DIRECT, "worker", *(("unit-alias-focus-9",) if candidate else ()))
     output = {
-        "experiment": "unit-alias-candidate" if candidate else "baseline-v2",
+        "experiment": experiment if candidate else "baseline-v2",
         "stages": {stage: export_stage(run_dir, summary, stage) for stage in stages},
     }
     destination = run_dir / "public-cases.json"

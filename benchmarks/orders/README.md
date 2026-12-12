@@ -36,27 +36,56 @@ to restore the fixed gold context after each turn, not autonomous state
 propagation. These synthetic suites are correlated; do not infer production
 safety or population accuracy. Keep automatic acceptance disabled.
 
-## Current increment: explicit unit aliases
+## Completed increment: explicit unit aliases
 
-Production change is restricted to `app/domain.py`: recognize
-`docena/docenas` and `lata/latas` as the same units. Preserve the catalog
-unit in the final snapshot. Do not convert dozen to units, weight to
-volume, or relax numeric evidence. The prompt, model, other validation rules
-and provider stay unchanged.
+Production changes in the first candidate recognize `docena/docenas` and
+`lata/latas` as equivalent, without converting dozen to units or changing
+numeric evidence. See [local-unit-alias-v1.json](results/local-unit-alias-v1.json)
+and [local-unit-alias-cases-v1.json](results/local-unit-alias-cases-v1.json).
+The measured source revision was `14d7993513f5d7e940e89b96481c8f5be632c58e`;
+the result commit was `2d7236a0f7f50042029df4a23aa1faf01b9612dc`. Maintainer reports 98
+directed tests and fixture verification passed; two Ruff import-order blocks
+were reported. All 48 paired case diagnostic records match the original
+[local-cases-v2.json](results/local-cases-v2.json) exactly. No accuracy or safety
+gain in the paired sample. The nine alias focus cases yielded 7/9 exact,
+0 unsafe without review and 0 missed required reviews; no local pre-change
+measurement of that full focus suite is available. The focus suite overlaps
+the paired expanded suite at expanded-283; keep its metrics separate.
 
-Archived Cloud rows associated with `incompatible_unit` and a missing
-expected dozen/can line: expanded-021, 035, 052, 063, 103, 186, 262,
-283, 288. This is diagnostic evidence, not proof that all nine errors are
-fixed: the archived evaluator does not retain the raw extraction operations.
-They form a nine-case focus suite copied verbatim from the frozen expanded
-dataset. One overlaps with the existing paired set (expanded-283); do not
-pool or count the focus suite as an independent accuracy sample.
+The nine focus cases were selected from archived Cloud rows associated with
+`incompatible_unit` and a missing expected dozen/can line: expanded-021, 035,
+052, 063, 103, 186, 262, 283, 288. They were copied verbatim from the frozen
+expanded dataset. Raw extraction operations were not archived.
 
-The case diagnostic exporter publishes only frozen case IDs, allowlisted
-intent/review/error flags and issue codes, known synthetic SKU mismatch sets
-and a date-match flag. It verifies case order, labels and aggregate counts.
-Raw reports, quantities, dates, messages, model evidence, free-text errors,
-server logs, credentials, machine paths and temporary databases stay private.
+## Current increment: review-only semantic guards
+
+The three observed mandatory-review omissions are synthetic-012,
+expanded-189 and expanded-197 (two explicit relative-date requests and an
+ambiguous numeric date). The three incorrect outcomes without review are
+synthetic-012, expanded-189 and worker-01-turn-3 (explicit absolute total for
+an existing line but wrong final quantity). Counters overlap.
+
+Add narrow source-grounded checks in `app/order_review.py`, called from the
+shared `propose` validator, without changing prompt 1.3, the provider, schema,
+output cap, candidate catalog, gold labels or proposed order calculation:
+
+- Recognized relative or ambiguous delivery requests require review even
+  when the model omits the date or repeats the current date.
+- Explicit ISO delivery dates introduced by "para" require review if omitted
+  or contradicted.
+- For existing-order modifications, an explicit "en total" in the operation
+  evidence (or source of a single-operation batch) conflicts with an action
+  other than set; require review, never silently change the action or amount.
+
+These are deliberately bounded heuristics, not a Spanish date parser or a
+complete semantic validator. They do not prove that the extraction is correct
+and do not resolve omissions classified as non-order. Existing review rules
+remain in force. New diagnostic codes: `delivery_date_mention` and
+`operation_semantics`. Intended effect is fewer unreviewed wrong outcomes,
+not higher exact-match accuracy; measure any additional review burden.
+The exact helper passed 13 isolated checks in the ChatGPT execution
+environment; the repository-level integration tests and live candidate still
+need verification.
 
 ## Next local execution
 
@@ -67,71 +96,61 @@ calls, no holdout, no changes to source or fixtures during the run.
 1. Run regression checks and confirm a clean checkout before inference:
 
    ```powershell
-   .\.venv\Scripts\python.exe -m pytest -q tests/test_order_unit_aliases.py tests/test_order_case_diagnostics.py tests/test_orders.py tests/test_order_safety.py
+   .\.venv\Scripts\python.exe -m pytest -q tests/test_order_semantic_review.py tests/test_order_unit_aliases.py tests/test_order_case_diagnostics.py tests/test_orders.py tests/test_order_safety.py
+   .\.venv\Scripts\python.exe -m ruff check .
    .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
    ```
 
-   Also run the project's Ruff checks without modifying the candidate.
-   If a check fails, report it; do not redesign or silently fix the code.
-2. Recover safe per-case diagnostics from the already completed local
-   baseline, without inference:
+   If a check fails, report it and stop; do not redesign or silently fix the code.
+   The baseline and alias case diagnostics already exist; do not rerun them.
+2. Run only the review-guard candidate (30-minute maximum after preflight):
 
    ```powershell
-   .\.venv\Scripts\python.exe benchmarks/orders/case_diagnostics.py --baseline
+   .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --review-guard-candidate --minutes 30
    ```
 
-   The script finds the ignored run whose summary matches the committed
-   baseline. If it cannot find it, use `--run-dir` with that original run
-   directory, or report its absence; do not rerun the baseline solely to
-   recreate lost data. The output is `public-cases.json` in the private run
-   directory. Inspect it and copy it as
-   `benchmarks/orders/results/local-cases-v2.json`. If already generated,
-   reuse only after checking it rather than overwriting evidence.
-3. Run only the unit-alias candidate (30-minute maximum after preflight):
-
-   ```powershell
-   .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --unit-alias-candidate --minutes 30
-   ```
-
-   Preflight checks all fixture hashes, the frozen catalog, GGUF, build,
-   clean checkout and exact production diff. The approved profile uses
-   `-np 1 --jinja --no-mmproj --reasoning-budget 0 --no-webui`,
-   temperature 0, context 16384, 99 GPU layers, 4 threads, 2,000 output
-   tokens and 120 s request timeout. Use the same binary and model; the
-   runner may accept the original WSL paths via `--distribution`,
-   `--server` or `--gguf` if needed. No listener may already occupy
-   port 8080. Only the full-profile smoke is needed now. It must return
-   three valid responses before the 39 paired direct cases, 9 worker turns
-   and 9 focus cases are attempted. Record failures, do not change the
-   profile to obtain a better result. The runner supervises its own server
-   and reports closure; shutdown may take additional seconds.
-4. For a completed candidate, use the printed private run directory:
+   Preflight verifies frozen fixture and catalog hashes, GGUF, build,
+   clean checkout and exact source blobs relative to the measured alias
+   revision. The same full Marketing profile is used: `-np 1 --jinja
+   --no-mmproj --reasoning-budget 0 --no-webui`, temperature 0, context
+   16384, 99 GPU layers, 4 threads, 2,000 output tokens and 120 s timeout.
+   The three smoke predictions must be valid; then the same 39 paired
+   direct cases, nine worker turns and nine alias-focus cases run. Do not
+   change the profile to obtain a better result. The runner supervises its
+   own server, which must be closed afterward.
+3. For a completed candidate, use the printed private run directory:
 
    ```powershell
    .\.venv\Scripts\python.exe benchmarks/orders/case_diagnostics.py --run-dir <candidate-run-directory>
    ```
 
-   After inspecting the allowlisted outputs, copy its `public-summary.json`
-   to `benchmarks/orders/results/local-unit-alias-v1.json` and
-   `public-cases.json` to `benchmarks/orders/results/local-unit-alias-cases-v1.json`.
-   If blocked, publish only a safe summary of the blocker and completed
-   stage counters, not a purported complete comparison. Add only these
-   result files explicitly; commit and push to this development branch.
+   Inspect the allowlisted outputs, copy `public-summary.json` to
+   `benchmarks/orders/results/local-review-guard-v1.json` and
+   `public-cases.json` to
+   `benchmarks/orders/results/local-review-guard-cases-v1.json`.
+   If blocked, record only a safe summary of the blocker and completed
+   stage counters, not a purported complete comparison. Add only the result
+   files explicitly; commit and push to this development branch.
    Verify the server is stopped and the checkout is clean. No merge to main.
+
+The case exporter verifies frozen labels, stage membership and aggregate
+counters, and emits only fixed identifiers, allowlisted flags and issue
+codes, known synthetic SKU mismatches and date-match flags. Do not publish
+raw reports, quantities, dates, source messages, model evidence, free-text
+errors, server logs, credentials, machine paths or temporary databases.
 
 ## Next decision gates
 
-- Compare per-case paired outcomes, mandatory review misses and wrong
-  proposals without review; no safety claim is based on accuracy alone.
-  Investigate concrete omissions, unsupported quantities, action semantics,
-  cancellation and date evidence using the safe case IDs.
-- The unit-alias candidate must preserve explicit numeric grounding and
-  incompatible-unit rejection. Do not change the oracle to match predictions.
-- After resolving concrete validator defects, evaluate compact provider-specific
-  structured inference adapted from Marketing Web Analytics. Add calls only
-  if matched accuracy, safety and latency justify them.
-- Full Cloud/local evaluation and independent private holdout come later
-  after the design is fixed. Any new paid API run requires approval.
-
-This is an experimental development branch, not a production release.
-The full repository suite and live candidate have not yet been verified.
+- Compare per-case paired safety metrics and additional reviews; confirm
+  the new guards catch the three review omissions and the three wrong
+  unreviewed outcomes if the extraction stays unchanged.
+- Improve local structured inference by clarifying initial add versus set,
+  full versus partial cancellation, modification of existing orders and
+  date extraction. Evaluate a compact provider-specific prompt/schema
+  separately from this review-only increment; keep the trusted validation
+  path, masking, current snapshot and evidence intact.
+- Only after the design is fixed, perform broader Cloud/local evaluation
+  and independent private holdout. New paid API runs require approval.
+- Keep automatic acceptance disabled. This is an experimental development
+  branch; the full repository suite and live candidate have not yet been
+  verified.

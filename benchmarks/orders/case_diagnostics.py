@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,38 @@ ISSUE_CODES = {
 }
 DIRECT = ("paired-local-legacy-16", "paired-local-expanded-23")
 FLAGS = ("intent_exact", "order_exact", "exact", "review")
+ACTIONS = {"add", "set", "subtract", "remove"}
+PHASES = {
+    "claimed", "batch_prepared", "masked", "model_started", "model_returned",
+    "schema_checked", "locally_processed", "extracted", "validation_started",
+    "validation_finished", "stored", "model_skipped",
+}
+FAILURE_CODES = {
+    "output_limit", "response_refused", "response_incomplete",
+    "response_json_invalid", "schema_invalid", "timeout", "network",
+    "database_error", "processing_error",
+}
+
+
+def safe_extraction_trace(row: dict[str, Any]) -> dict[str, Any]:
+    """Derive a public shape, never copy extraction text or numeric values."""
+    extraction = row.get("extraction")
+    phase = row.get("last_phase")
+    code = row.get("failure_code")
+    if not isinstance(code, str) or not (
+        code in FAILURE_CODES or re.fullmatch(r"http_[1-5][0-9]{2}", code)
+    ):
+        code = "processing_error" if row["error"] else None
+    return {
+        "last_phase": phase if isinstance(phase, str) and phase in PHASES else None,
+        "failure_code": code,
+        "operation_actions": [
+            op["action"] if isinstance(op.get("action"), str) and op["action"] in ACTIONS else "unknown"
+            for op in extraction["operations"]
+        ] if extraction is not None else None,
+        "extracted_date_present": extraction["delivery_date"] is not None if extraction is not None else None,
+        "model_ambiguities": len(extraction["ambiguities"]) if extraction is not None else None,
+    }
 
 
 def load_json(path: Path) -> Any:
@@ -97,6 +130,7 @@ def safe_case(row: dict[str, Any], label: dict[str, Any]) -> dict[str, Any]:
         ),
         "proposal_is_null": proposed is None,
         "delivery_date_match": (expected or {}).get("delivery_date") == (proposed or {}).get("delivery_date"),
+        **({"trace": safe_extraction_trace(row)} if "extraction" in row else {}),
     }
 
 
@@ -146,7 +180,9 @@ def main() -> None:
     if summary["status"] != "completed paired diagnostic" or summary["cloud_calls"] != 0 or summary["holdout_used"] is not False:
         raise ValueError("Only completed text-only local diagnostics are exportable")
     experiment = summary.get("experiment")
-    candidate = experiment in {"unit-alias-candidate", "review-guard-candidate"}
+    candidate = experiment in {
+        "unit-alias-candidate", "review-guard-candidate", "observability-candidate"
+    }
     if not candidate and summary != load_json(ROOT / "results" / "local-diagnostic-v2.json"):
         raise ValueError("Run is neither the recorded baseline nor a recognized candidate")
     stages = (*DIRECT, "worker", *(("unit-alias-focus-9",) if candidate else ()))

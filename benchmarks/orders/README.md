@@ -57,100 +57,105 @@ The nine focus cases were selected from archived Cloud rows associated with
 052, 063, 103, 186, 262, 283, 288. They were copied verbatim from the frozen
 expanded dataset. Raw extraction operations were not archived.
 
-## Current increment: review-only semantic guards
+## Completed increment: review-only semantic guards
 
-The three observed mandatory-review omissions are synthetic-012,
-expanded-189 and expanded-197 (two explicit relative-date requests and an
-ambiguous numeric date). The three incorrect outcomes without review are
-synthetic-012, expanded-189 and worker-01-turn-3 (explicit absolute total for
-an existing line but wrong final quantity). Counters overlap.
+The local results at [review guard v1](results/local-review-guard-v1.json)
+and [case diagnostics](results/local-review-guard-cases-v1.json) are linked
+to source `22fdc1fa0c3b90241dc2be3aaddb711430dfafa6` and result commit
+`1dc4ab58d8dadde78267130140f1e8d2acddbadf`. Maintainer reports 114 directed tests, Ruff and fixture
+verification passed. All 48 paired predictions retain their exactness:
+29/48 exact, 0 inference errors. Reviews rose from 21 to 25; mandatory-review
+misses and wrong unreviewed outcomes fell from three each to zero.
+Three date requests (synthetic-012, expanded-189, expanded-197) and one
+total-quantity change (worker-01-turn-3) now require review. The separate
+alias focus remains 7/9 exact. These narrow checks are not a safety guarantee.
 
-Add narrow source-grounded checks in `app/order_review.py`, called from the
-shared `propose` validator, without changing prompt 1.3, the provider, schema,
-output cap, candidate catalog, gold labels or proposed order calculation:
+## Current increment: observation before optimization
 
-- Recognized relative or ambiguous delivery requests require review even
-  when the model omits the date or repeats the current date.
-- Explicit ISO delivery dates introduced by "para" require review if omitted
-  or contradicted.
-- For existing-order modifications, an explicit "en total" in the operation
-  evidence (or source of a single-operation batch) conflicts with an action
-  other than set; require review, never silently change the action or amount.
+Keep prompt 1.3, the same schema, deterministic proposal calculation and
+provider profile. Do not start a prompt or schema redesign yet.
 
-These are deliberately bounded heuristics, not a Spanish date parser or a
-complete semantic validator. They do not prove that the extraction is correct
-and do not resolve omissions classified as non-order. Existing review rules
-remain in force. New diagnostic codes: `delivery_date_mention` and
-`operation_semantics`. Intended effect is fewer unreviewed wrong outcomes,
-not higher exact-match accuracy; measure any additional review burden.
-The exact helper passed 13 isolated checks in the ChatGPT execution
-environment; the repository-level integration tests and live candidate still
-need verification.
+Existing runtime observability is already adequate as a foundation:
+`app/flow.py` retains up to 4000 job/attempt events, `app/observability.py`
+holds bounded telemetry, and SQLite keeps job context, masked extraction,
+proposal and audit decisions. The pipeline emits actual observed phases.
+No new tracing backend, dependency, UI, database or extra model call is needed.
+
+Remaining diagnostic gaps:
+- Runtime validation traces had only issue counts; use the existing
+  evaluation issue-code mapping in both the worker and evaluator. Codes
+  describe the validation step, not every subsequent operator or storage gate.
+- Local/chat adapters previously collapsed output-limit and refused
+  responses into a generic ValueError. Preserve safe codes for output limit,
+  refusal, incomplete responses, invalid JSON and schema validation. Unknown
+  failures retain the existing generic classification. Retry policy is unchanged.
+- Direct evaluation kept final proposals but not the structured extraction.
+  For the frozen local synthetic fixtures only, opt in to capture the exact
+  post-restoration Extraction in the private ignored report, with the last
+  observed pipeline phase and safe failure code. This permits replay of
+  `propose` against the original fixture without another model call.
+  The synthetic worker report captures its existing masked stored extraction
+  and observed phases; masked evidence is not guaranteed replayable.
+- Public case reports add only ordered action enums, date presence, ambiguity
+  count, last phase and allowlisted failure code. Do not publish the captured
+  extraction, free text, actual quantities, dates, raw provider bodies or
+  evidence. The ordinary evaluator does not retain extraction text by default.
+
+Known failures to investigate after capture:
+initial-order operations rejected as invalid (expanded-283, worker-03-turn-1),
+full cancellation returning no proposal (synthetic-013, expanded-206),
+removal classified as non-order (synthetic-009, expanded-148),
+and incorrect absolute total (worker-01-turn-3). Separate observed model
+output, validator outcome and oracle quality before choosing an intervention.
+The prior reports do not establish the exact raw operations in those cases.
 
 ## Next local execution
 
-Use the original clean Windows/WSL checkout, existing virtual environment,
-GGUF, llama.cpp build and 44-product catalog. No model downloads, no Cloud
-calls, no holdout, no changes to source or fixtures during the run.
+Use the original clean Windows/WSL checkout, existing environment and
+frozen synthetic catalog/model. No model downloads, Cloud calls, holdout,
+source edits or fixture changes during the run.
 
-1. Run regression checks and confirm a clean checkout before inference:
+1. Run the existing targeted tests and observability checks:
 
    ```powershell
-   .\.venv\Scripts\python.exe -m pytest -q tests/test_order_semantic_review.py tests/test_order_unit_aliases.py tests/test_order_case_diagnostics.py tests/test_orders.py tests/test_order_safety.py
+   .\.venv\Scripts\python.exe -m pytest -q tests/test_order_observability.py tests/test_evaluation_report.py tests/test_flow.py tests/test_native_providers.py tests/test_order_semantic_review.py tests/test_order_unit_aliases.py tests/test_order_case_diagnostics.py tests/test_orders.py tests/test_order_safety.py
    .\.venv\Scripts\python.exe -m ruff check .
    .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
    ```
 
-   If a check fails, report it and stop; do not redesign or silently fix the code.
-   The baseline and alias case diagnostics already exist; do not rerun them.
-2. Run only the review-guard candidate (30-minute maximum after preflight):
+   If a check fails, report it and stop; do not silently fix code.
+2. Run the single observability candidate under the established 30-minute cap:
 
    ```powershell
-   .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --review-guard-candidate --minutes 30
+   .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --observability-candidate --minutes 30
    ```
 
-   Preflight verifies frozen fixture and catalog hashes, GGUF, build,
-   clean checkout and exact source blobs relative to the measured alias
-   revision. The same full Marketing profile is used: `-np 1 --jinja
-   --no-mmproj --reasoning-budget 0 --no-webui`, temperature 0, context
-   16384, 99 GPU layers, 4 threads, 2,000 output tokens and 120 s timeout.
-   The three smoke predictions must be valid; then the same 39 paired
-   direct cases, nine worker turns and nine alias-focus cases run. Do not
-   change the profile to obtain a better result. The runner supervises its
-   own server, which must be closed afterward.
-3. For a completed candidate, use the printed private run directory:
+   Preflight verifies frozen fixtures, catalog, GGUF, build and exact source
+   blobs relative to the review-guard revision. Same full Marketing profile,
+   temperature 0, context 16384, 99 GPU layers, 4 threads, 2,000 output tokens,
+   timeout 120 s. Run smoke, 39 paired direct cases, nine worker turns and
+   nine overlapping alias-focus cases. Keep automatic acceptance disabled.
+3. Export only the allowlisted report using the printed private run directory:
 
    ```powershell
    .\.venv\Scripts\python.exe benchmarks/orders/case_diagnostics.py --run-dir <candidate-run-directory>
    ```
 
-   Inspect the allowlisted outputs, copy `public-summary.json` to
-   `benchmarks/orders/results/local-review-guard-v1.json` and
-   `public-cases.json` to
-   `benchmarks/orders/results/local-review-guard-cases-v1.json`.
-   If blocked, record only a safe summary of the blocker and completed
-   stage counters, not a purported complete comparison. Add only the result
-   files explicitly; commit and push to this development branch.
-   Verify the server is stopped and the checkout is clean. No merge to main.
-
-The case exporter verifies frozen labels, stage membership and aggregate
-counters, and emits only fixed identifiers, allowlisted flags and issue
-codes, known synthetic SKU mismatches and date-match flags. Do not publish
-raw reports, quantities, dates, source messages, model evidence, free-text
-errors, server logs, credentials, machine paths or temporary databases.
+   Inspect the outputs and commit only `public-summary.json` as
+   `benchmarks/orders/results/local-observability-v1.json` and
+   `public-cases.json` as
+   `benchmarks/orders/results/local-observability-cases-v1.json`.
+   Keep the private run directory available locally for subsequent replay.
+   If blocked, record only a sanitized blocker and completed counters.
+   Verify shutdown, clean checkout and remote commit; do not merge to main.
 
 ## Next decision gates
 
-- Compare per-case paired safety metrics and additional reviews; confirm
-  the new guards catch the three review omissions and the three wrong
-  unreviewed outcomes if the extraction stays unchanged.
-- Improve local structured inference by clarifying initial add versus set,
-  full versus partial cancellation, modification of existing orders and
-  date extraction. Evaluate a compact provider-specific prompt/schema
-  separately from this review-only increment; keep the trusted validation
-  path, masking, current snapshot and evidence intact.
-- Only after the design is fixed, perform broader Cloud/local evaluation
-  and independent private holdout. New paid API runs require approval.
-- Keep automatic acceptance disabled. This is an experimental development
-  branch; the full repository suite and live candidate have not yet been
-  verified.
+Compare paired per-case results with review guard v1; instrumentation should
+not intentionally change outcomes. Inspect exact structured extractions on
+synthetic cases locally if the safe trace cannot settle attribution.
+Prioritize observed causes rather than accumulating heuristics. Consider a
+compact prompt or smaller schema only when evidence warrants it. Keep
+the original fixtures and holdout unchanged. Evaluate broader Cloud/local
+coverage only after an intervention is chosen and frozen. New paid API runs
+require approval. This branch is experimental, not a production release.

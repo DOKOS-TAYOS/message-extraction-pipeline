@@ -25,6 +25,14 @@ REVIEW_GUARD_BLOBS = {
     "app/order_review.py": "fe2287877dfc67b0859dffdfde2ce54b89ca1a00",
     "scripts/evaluation_report.py": "cccd4d82297c4354c6513918f40152065a30e7c7"
 }
+REVIEW_REVISION = "22fdc1fa0c3b90241dc2be3aaddb711430dfafa6"
+OBSERVABILITY_BLOBS = {
+    "app/observability.py": "97e17986b87b5336bf59c50c8d2221802e9e2a42",
+    "app/providers.py": "29257aa5f7aff8a9d02adaa7dbd5439cbac101ca",
+    "app/worker.py": "6a61ea77f27ab0c4b467bb710cb53584f6550cd6",
+    "scripts/evaluation_report.py": "6eb0d655ea8daeff42c5fafed26c22efc302db6a",
+    "scripts/evaluate.py": "e66b99745f8fc2fd4827987be8348343e9442d5e"
+}
 MODEL = "qwen3.5-4b"
 MODEL_HASH = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
 BUILD = "c3e91d61"
@@ -172,13 +180,19 @@ def public_summary(summary: dict[str, Any]) -> dict[str, Any]:
 
 
 def direct(
-    name: str, folder: Path, env: dict[str, str], deadline: float
+    name: str, folder: Path, env: dict[str, str], deadline: float,
+    *, capture_extraction: bool = False,
 ) -> dict[str, Any]:
     data = ROOT / "fixtures" / f"{name}.v2.jsonl"
     report = folder / name
+    argv = [
+        sys.executable, "-m", "scripts.evaluate", str(data), "--model", MODEL,
+        "--allow-paid-api", "--report-dir", str(report),
+    ]
+    if capture_extraction:
+        argv.append("--capture-synthetic-extractions")
     execute(
-        [sys.executable, "-m", "scripts.evaluate", str(data), "--model", MODEL,
-         "--allow-paid-api", "--report-dir", str(report)],
+        argv,
         env, deadline, folder / f"{name}.log",
     )
     summary = read_json(report / "summary.json")
@@ -249,11 +263,23 @@ def verify_fixtures() -> None:
             raise RuntimeError(f"Fixture hash mismatch: {filename}")
 
 
-def verify_source(candidate: bool, review_guard: bool = False) -> None:
+def verify_source(
+    candidate: bool, review_guard: bool = False, observability: bool = False
+) -> None:
     paths = [
         "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
         "constraints.txt", "pyproject.toml",
     ]
+    if observability:
+        changed = capture(
+            ["git", "diff", "--name-only", REVIEW_REVISION, "HEAD", "--", *paths]
+        )
+        if set(changed.splitlines()) != set(OBSERVABILITY_BLOBS):
+            raise RuntimeError("Unexpected source diff for the observability candidate.")
+        for path, expected in OBSERVABILITY_BLOBS.items():
+            if capture(["git", "rev-parse", f"HEAD:{path}"]) != expected:
+                raise RuntimeError(f"Unexpected source blob: {path}")
+        return
     if review_guard:
         changed = capture(
             ["git", "diff", "--name-only", ALIAS_REVISION, "HEAD", "--", *paths]
@@ -296,8 +322,9 @@ def main() -> None:
     experiment = parser.add_mutually_exclusive_group()
     experiment.add_argument("--unit-alias-candidate", action="store_true")
     experiment.add_argument("--review-guard-candidate", action="store_true")
+    experiment.add_argument("--observability-candidate", action="store_true")
     args = parser.parse_args()
-    candidate = args.unit_alias_candidate or args.review_guard_candidate
+    candidate = args.unit_alias_candidate or args.review_guard_candidate or args.observability_candidate
     verify_fixtures()
     if args.check_fixtures:
         print("Frozen fixture hashes verified.")
@@ -306,7 +333,7 @@ def main() -> None:
         raise SystemExit("Live diagnostic requires the original Windows/WSL setup.")
     if capture(["git", "status", "--porcelain"]):
         raise SystemExit("Expected a clean checkout before the run.")
-    verify_source(args.unit_alias_candidate, args.review_guard_candidate)
+    verify_source(args.unit_alias_candidate, args.review_guard_candidate, args.observability_candidate)
     head = capture(["git", "rev-parse", "HEAD"])
     if port_open():
         raise SystemExit("Port 8080 occupied; no existing server touched.")
@@ -350,6 +377,9 @@ def main() -> None:
         status["baseline_source_revision"] = BASELINE
     if args.review_guard_candidate:
         status["comparison_source_revision"] = ALIAS_REVISION
+    if args.observability_candidate:
+        status["experiment"] = "observability-candidate"
+        status["comparison_source_revision"] = REVIEW_REVISION
     deadline = time.monotonic() + args.minutes * 60
     try:
         if not candidate:
@@ -363,13 +393,19 @@ def main() -> None:
                 status["stages"]["reasoning-only-smoke"] = {"status": "failed", "error_type": type(exc).__name__}
         folder = out / "marketing-profile"
         with running_server(wsl, profile_args(server, gguf, "marketing-profile"), folder, deadline):
-            smoke = direct("local-smoke-3", folder, env, deadline)
+            smoke = direct(
+                "local-smoke-3", folder, env, deadline,
+                capture_extraction=args.observability_candidate,
+            )
             status["stages"]["marketing-smoke"] = smoke
             if smoke["valid_predictions"] != smoke["cases"]:
                 status["status"] = "blocked: marketing profile smoke"
                 return
             for name in ("paired-local-legacy-16", "paired-local-expanded-23"):
-                result = direct(name, folder, env, deadline)
+                result = direct(
+                    name, folder, env, deadline,
+                    capture_extraction=args.observability_candidate,
+                )
                 status["stages"][name] = result
                 if not result["valid_predictions"]:
                     status["status"] = "blocked: repeated inference failures"
@@ -381,7 +417,8 @@ def main() -> None:
             status["stages"]["worker"] = public_summary(read_json(folder / "worker" / "summary.json"))
             if candidate:
                 status["stages"]["unit-alias-focus-9"] = direct(
-                    "unit-alias-focus-9", folder, env, deadline
+                    "unit-alias-focus-9", folder, env, deadline,
+                    capture_extraction=args.observability_candidate,
                 )
             status["status"] = "completed paired diagnostic"
     except (TimeoutError, subprocess.TimeoutExpired):

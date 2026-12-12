@@ -85,6 +85,7 @@ def main() -> None:
                         "review": True, "issue_codes": ["prior_worker_failure"],
                         "error": "prior_worker_failure", "input_tokens": 0,
                         "output_tokens": 0, "seconds": 0.0,
+                        "extraction": None, "last_phase": None,
                     }
                     if not failed:
                         stamp = int(BASE.timestamp()) + index * 600
@@ -103,6 +104,18 @@ def main() -> None:
                         record = json.loads(job["result"]) if job["result"] else {}
                         extraction = record.get("extraction") or {}
                         actual = extraction.get("intent")
+                        # Synthetic-only private report. The worker's persisted
+                        # extraction is masked, unlike direct evaluation capture.
+                        events = store.list_rows(
+                            "SELECT phase,data FROM flow_events WHERE job_id=? ORDER BY id",
+                            (job["id"],),
+                        )
+                        row["extraction"] = extraction or None
+                        for event in events:
+                            if event["phase"] == "failed":
+                                row["failure_code"] = json.loads(event["data"]).get("code")
+                            elif event["phase"] != "inference_deferred":
+                                row["last_phase"] = event["phase"]
                         proposed = Order.model_validate_json(job["proposed"]) if job["proposed"] else None
                         issues = json.loads(job["issues"] or "[]")
                         usage = store.list_rows(

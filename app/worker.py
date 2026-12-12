@@ -20,7 +20,7 @@ from app.audio import (
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
 from app.llm import extract, prepare, prompt_version
-from app.observability import Telemetry, failure_code
+from app.observability import Telemetry, failure_code, issue_codes
 from app.order_task import build_request, validate_result
 from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
@@ -231,7 +231,11 @@ def process_one(
         primary_ambiguous = result.intent == "ambiguous"
         observe(
             "validation_finished",
-            {"issues": len(issues), "has_proposal": proposal is not None},
+            {
+                "issues": len(issues),
+                "has_proposal": proposal is not None,
+                "issue_codes": issue_codes(issues, len(result.ambiguities)),
+            },
         )
         stage = "storage"
         model = settings.model
@@ -282,6 +286,7 @@ def process_one(
                     {
                         "issues": len(other_issues),
                         "has_proposal": other_proposal is not None,
+                        "issue_codes": issue_codes(other_issues, len(other.ambiguities)),
                     },
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.

@@ -92,7 +92,9 @@ inference or validation stage; exception bodies are not saved. On interruption,
 the JSONL may contain completed cases but no final summary. No resume or
 automatic retry is performed. Use a new report directory for a new run.
 
-Case records include the original JSONL line number and supplied case ID,
+For the frozen local synthetic benchmark only, the opt-in `--capture-synthetic-extractions` flag records the structured extraction before validation in the private ignored report and the last observed phase. The normal evaluator does not store extraction text. Safe failure codes distinguish output limits, refusal, invalid JSON/schema and generic failures where available. See [the benchmark checkpoint](../benchmarks/orders/README.md) for the gated runner and public export. Never commit private case reports or captured extractions.
+
+Standard case records include the original JSONL line number and supplied case ID,
 expected and proposed SKU/quantity/unit/date, expected and actual intent,
 review status, mismatch flags, usage and latency. They do not include raw
 messages, evidence, model ambiguity text or error bodies. Free-text validation

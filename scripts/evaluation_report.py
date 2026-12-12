@@ -3,53 +3,11 @@
 from collections import Counter
 from math import ceil
 
+from app.observability import ISSUE_PREFIXES as ISSUE_PREFIXES
+from app.observability import issue_codes as issue_codes
+
 ORDER_INTENTS = {"new", "modify", "cancel"}
 INTENTS = ORDER_INTENTS | {"non_order", "ambiguous"}
-
-ISSUE_PREFIXES = (
-    ("Posibles instrucciones", "suspicious_instruction"),
-    ("Cantidad total supera", "quantity_limit"),
-    ("Variación supera", "quantity_change"),
-    ("Aumento relativo supera", "quantity_factor"),
-    ("Falta evidencia", "intent_evidence"),
-    ("Operación sin evidencia", "operation_evidence"),
-    ("Producto no explícito", "contextual_product"),
-    ("Coincidencia aproximada", "approximate_product"),
-    ("Producto ambiguo/desconocido", "unknown_product"),
-    ("Producto vacío", "unknown_product"),
-    ("Evidencia reutilizada", "duplicate_evidence"),
-    ("Cantidad/unidad sin evidencia", "quantity_evidence"),
-    ("Unidad ausente", "incompatible_unit"),
-    ("Cantidad", "invalid_quantity"),
-    ("Fecha nueva sin evidencia", "date_evidence"),
-    ("Fecha ISO", "invalid_date"),
-    ("SKU, unidad o duplicado", "invalid_order"),
-    ("Confirmar cancelación", "cancellation"),
-    ("Cancelación sin pedido", "cancellation"),
-    ("Pedido vacío", "empty_order"),
-    ("Intención ambigua", "ambiguous_intent"),
-    ("No pedido con datos", "inconsistent_intent"),
-    ("Modificación sin pedido", "missing_open_order"),
-    ("Nuevo pedido con otro abierto", "existing_open_order"),
-    ("Sin operaciones", "missing_operations"),
-    ("Fecha de entrega ", "delivery_date_mention"),
-    ("Operación contradictoria con cantidad total", "operation_semantics"),
-    ("Operación ", "invalid_operation"),
-    ("Eliminación total", "invalid_operation"),
-)
-
-
-def issue_codes(issues: list[str], model_count: int) -> list[str]:
-    codes = {"model_ambiguity"} if model_count else set()
-    for issue in issues[model_count:]:
-        codes.add(
-            next(
-                (code for prefix, code in ISSUE_PREFIXES if issue.startswith(prefix)),
-                "other_validation",
-            )
-        )
-    return sorted(codes)
-
 
 def counts(rows: list[dict]) -> dict:
     result = Counter(

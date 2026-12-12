@@ -11,6 +11,8 @@ import time
 import httpx
 from pydantic import BaseModel
 
+from app.observability import ModelResponseError
+
 
 @dataclass(frozen=True)
 class StructuredRequest:
@@ -83,8 +85,14 @@ def _parse_chat_response(
     response.raise_for_status()
     payload = response.json()
     choice = payload["choices"][0]
-    if choice.get("finish_reason") != "stop" or choice["message"].get("refusal"):
-        raise ValueError("Incomplete or refused model response")
+    reason = choice.get("finish_reason")
+    message = choice.get("message")
+    if isinstance(message, dict) and message.get("refusal"):
+        raise ModelResponseError("response_refused")
+    if reason != "stop":
+        raise ModelResponseError(
+            "output_limit" if reason == "length" else "response_incomplete"
+        )
     usage = payload.get("usage") or {}
     return request.schema.model_validate_json(choice["message"]["content"]), {
         "input_tokens": usage.get("prompt_tokens", 0),

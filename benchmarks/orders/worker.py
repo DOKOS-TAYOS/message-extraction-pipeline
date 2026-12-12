@@ -15,6 +15,7 @@ import httpx
 
 from app.domain import Order, check_order
 from app.excel import read_catalog, read_mapping
+from app.llm import prompt_version
 from app.settings import Settings
 from app.store import Store
 from app.worker import process_one
@@ -36,6 +37,10 @@ def canonical(value: Order | None) -> tuple | None:
 def main() -> None:
     output = Path(sys.argv[1])
     settings = replace(Settings.from_env(), debounce=0, max_wait=0)
+    expected_instructions = (
+        (ROOT / "action-clarification-v1.txt").read_text(encoding="utf-8").strip()
+        if sys.argv[2:] == ["--clarification"] else ""
+    )
     if (
         settings.ai_provider != "llama_cpp"
         or settings.ai_base_url != "http://127.0.0.1:8080/v1"
@@ -43,7 +48,7 @@ def main() -> None:
         or settings.fallback
         or settings.auto_accept
         or settings.demo
-        or settings.extra_instructions
+        or settings.extra_instructions != expected_instructions
         or settings.max_output_tokens != 2000
         or settings.ai_timeout_seconds != 120
     ):
@@ -103,6 +108,8 @@ def main() -> None:
                         )[0]
                         record = json.loads(job["result"]) if job["result"] else {}
                         extraction = record.get("extraction") or {}
+                        if extraction and record.get("prompt_version") != prompt_version(settings):
+                            raise RuntimeError("Unexpected worker prompt version.")
                         actual = extraction.get("intent")
                         # Synthetic-only private report. The worker's persisted
                         # extraction is masked, unlike direct evaluation capture.

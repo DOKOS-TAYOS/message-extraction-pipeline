@@ -33,6 +33,7 @@ OBSERVABILITY_BLOBS = {
     "scripts/evaluation_report.py": "6eb0d655ea8daeff42c5fafed26c22efc302db6a",
     "scripts/evaluate.py": "e66b99745f8fc2fd4827987be8348343e9442d5e"
 }
+CLARIFICATION = ROOT / "action-clarification-v1.txt"
 MODEL = "qwen3.5-4b"
 MODEL_HASH = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
 BUILD = "c3e91d61"
@@ -200,10 +201,16 @@ def direct(
         raise RuntimeError("Unexpected provider or model in report")
     if summary["dataset_sha256"] != sha(data):
         raise RuntimeError("Unexpected dataset hash in report")
+    version = "1.3"
+    if env["TASK_INSTRUCTIONS_FILE"]:
+        content = Path(env["TASK_INSTRUCTIONS_FILE"]).read_text(encoding="utf-8").strip()
+        version += "+" + hashlib.sha256(content.encode("utf-8")).hexdigest()
+    if summary["prompt_version"] != version:
+        raise RuntimeError("Unexpected prompt version in report")
     return public_summary(summary)
 
 
-def prepare_environment(out: Path) -> dict[str, str]:
+def prepare_environment(out: Path, *, clarify: bool = False) -> dict[str, str]:
     from openpyxl import load_workbook
 
     from scripts.demo import create_examples
@@ -235,7 +242,7 @@ def prepare_environment(out: Path) -> dict[str, str]:
         "OPENAI_API_KEY": "",
         "OPENAI_FALLBACK_MODEL": "",
         "AI_TIMEOUT_SECONDS": "120",
-        "TASK_INSTRUCTIONS_FILE": "",
+        "TASK_INSTRUCTIONS_FILE": str(CLARIFICATION) if clarify else "",
         "DEMO_MODE": "0",
         "AUTO_ACCEPT": "0",
         "TIMEZONE": "Europe/Madrid",
@@ -249,7 +256,9 @@ def prepare_environment(out: Path) -> dict[str, str]:
         "from app.settings import Settings; s=Settings.from_env(); "
         "assert (s.ai_provider,s.model,s.ai_base_url,s.max_output_tokens,"
         "s.ai_timeout_seconds,s.fallback,s.extra_instructions,s.auto_accept,s.demo)"
-        "==('llama_cpp','qwen3.5-4b','http://127.0.0.1:8080/v1',2000,120,'','',False,False); "
+        "==('llama_cpp','qwen3.5-4b','http://127.0.0.1:8080/v1',2000,120,'',"
+        + repr(CLARIFICATION.read_text(encoding="utf-8").strip() if clarify else "")
+        + ",False,False); "
         "s.validate_provider()"
     )
     subprocess.run([sys.executable, "-c", check], cwd=REPO, env=env, check=True, timeout=30)
@@ -323,8 +332,10 @@ def main() -> None:
     experiment.add_argument("--unit-alias-candidate", action="store_true")
     experiment.add_argument("--review-guard-candidate", action="store_true")
     experiment.add_argument("--observability-candidate", action="store_true")
+    experiment.add_argument("--clarification-candidate", action="store_true")
     args = parser.parse_args()
-    candidate = args.unit_alias_candidate or args.review_guard_candidate or args.observability_candidate
+    capture_trace = args.observability_candidate or args.clarification_candidate
+    candidate = args.unit_alias_candidate or args.review_guard_candidate or capture_trace
     verify_fixtures()
     if args.check_fixtures:
         print("Frozen fixture hashes verified.")
@@ -333,7 +344,7 @@ def main() -> None:
         raise SystemExit("Live diagnostic requires the original Windows/WSL setup.")
     if capture(["git", "status", "--porcelain"]):
         raise SystemExit("Expected a clean checkout before the run.")
-    verify_source(args.unit_alias_candidate, args.review_guard_candidate, args.observability_candidate)
+    verify_source(args.unit_alias_candidate, args.review_guard_candidate, capture_trace)
     head = capture(["git", "rev-parse", "HEAD"])
     if port_open():
         raise SystemExit("Port 8080 occupied; no existing server touched.")
@@ -351,7 +362,7 @@ def main() -> None:
     out = REPO / "data" / "order-benchmark" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
     sys.path.insert(0, str(REPO))
-    env = prepare_environment(out)
+    env = prepare_environment(out, clarify=args.clarification_candidate)
     status: dict[str, Any] = {
         "source_revision": head if candidate else BASELINE,
         "benchmark_revision": head,
@@ -380,6 +391,11 @@ def main() -> None:
     if args.observability_candidate:
         status["experiment"] = "observability-candidate"
         status["comparison_source_revision"] = REVIEW_REVISION
+    if args.clarification_candidate:
+        status["experiment"] = "clarification-candidate"
+        status["comparison_source_revision"] = "8b423d55ef7eb42aeeaeda3cd930eb8c8c7a6d7b"
+        content = CLARIFICATION.read_text(encoding="utf-8").strip()
+        status["prompt_version"] = "1.3+" + hashlib.sha256(content.encode("utf-8")).hexdigest()
     deadline = time.monotonic() + args.minutes * 60
     try:
         if not candidate:
@@ -395,7 +411,7 @@ def main() -> None:
         with running_server(wsl, profile_args(server, gguf, "marketing-profile"), folder, deadline):
             smoke = direct(
                 "local-smoke-3", folder, env, deadline,
-                capture_extraction=args.observability_candidate,
+                capture_extraction=capture_trace,
             )
             status["stages"]["marketing-smoke"] = smoke
             if smoke["valid_predictions"] != smoke["cases"]:
@@ -404,21 +420,22 @@ def main() -> None:
             for name in ("paired-local-legacy-16", "paired-local-expanded-23"):
                 result = direct(
                     name, folder, env, deadline,
-                    capture_extraction=args.observability_candidate,
+                    capture_extraction=capture_trace,
                 )
                 status["stages"][name] = result
                 if not result["valid_predictions"]:
                     status["status"] = "blocked: repeated inference failures"
                     return
             execute(
-                [sys.executable, str(ROOT / "worker.py"), str(folder / "worker")],
+                [sys.executable, str(ROOT / "worker.py"), str(folder / "worker"),
+                 *(["--clarification"] if args.clarification_candidate else [])],
                 env, deadline, folder / "worker.log",
             )
             status["stages"]["worker"] = public_summary(read_json(folder / "worker" / "summary.json"))
             if candidate:
                 status["stages"]["unit-alias-focus-9"] = direct(
                     "unit-alias-focus-9", folder, env, deadline,
-                    capture_extraction=args.observability_candidate,
+                    capture_extraction=capture_trace,
                 )
             status["status"] = "completed paired diagnostic"
     except (TimeoutError, subprocess.TimeoutExpired):

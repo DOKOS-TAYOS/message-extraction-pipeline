@@ -181,7 +181,8 @@ def main() -> None:
         raise ValueError("Only completed text-only local diagnostics are exportable")
     experiment = summary.get("experiment")
     candidate = experiment in {
-        "unit-alias-candidate", "review-guard-candidate", "observability-candidate"
+        "unit-alias-candidate", "review-guard-candidate", "observability-candidate",
+        "clarification-candidate"
     }
     if not candidate and summary != load_json(ROOT / "results" / "local-diagnostic-v2.json"):
         raise ValueError("Run is neither the recorded baseline nor a recognized candidate")

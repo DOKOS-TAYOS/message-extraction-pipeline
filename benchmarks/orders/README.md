@@ -127,51 +127,88 @@ extracted as subtract. The previous gold snapshot had 3 kg; the intended total
 is 5 kg. The validator grounds quantity and unit but did not check the
 direction of explicit arithmetic. This is separate from the review-label issue.
 
-## Current increment: quantity-direction review, offline
+## Completed increment: quantity-direction review, offline
 
-Keep all prompts, schema, snapshots, fixtures and provider behavior unchanged.
-Extend the existing semantic review helper only: if a modification with an
-open order uses add or subtract and explicit quantity wording unambiguously
-indicates the opposite direction, require review. Recognize a small set of
-direct verbs (suma, añade, agrega, resta, descuenta) followed by a numeral.
-Use operation evidence first, with source fallback only for a single operation.
-Mixed directions are not treated as a single instruction. Do not silently
-rewrite the action or claim full linguistic coverage. Use the existing
-operation_semantics code. No new dependency or service.
+Source `0cd11ca52ef8a9a0e3704bd844e1b57330111f5a`; result commit
+`abc2c5f43c207b4c22fa6ecc2a79231c6a20f3d2`. See [offline replay](results/local-direction-replay-v1.json).
+Maintainer reports 117 targeted tests, Ruff and fixture hashes passed.
+All 57 captured cases reproduced with unchanged proposals; only
+worker-02-turn-2 gained review. No new inference or holdout use.
+The main 48 cases remain 36 exact; reviews increase from 21 to 22,
+wrong unreviewed outcomes fall from one to zero, and mandatory-review
+misses remain two. The focus remains 8/9 exact.
+
+The review-only guard detects explicit opposing add/subtract directions
+for existing orders using a small set of direct verbs and numeric
+arguments. It is not complete linguistic validation. The two exact
+line removals missing mandatory review labels remain a policy decision;
+do not change labels or production deletion policy to fit the sample.
+
+## Current increment: broader frozen development evaluation
+
+Freeze the current source, prompt 1.3 plus action-clarification-v1.txt,
+catalog, model, provider profile and review policy. Evaluate the complete
+360 legacy and 300 expanded cases locally, not the private holdout.
+These development suites include the paired sample and correlated
+templates; they are not independent generalization evidence.
+Compare against the historical rescored Cloud baseline (329/360 and
+259/300), noting that the Cloud experiment predates the new validation
+and clarification. No new Cloud inference or claims of matched current
+configuration. Do not combine the overlapping focus with these totals.
 
 ## Next local execution
 
-No new inference is needed. Use the retained private clarification run, not a
-new model run. From the clean checkout, with the existing environment:
+Use the original clean Windows/WSL checkout and existing environment.
+Check Ruff and fixture hashes:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_order_semantic_review.py tests/test_order_safety.py tests/test_orders.py tests/test_evaluation_report.py tests/test_flow.py
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
-.\.venv\Scripts\python.exe -m benchmarks.orders.replay_review
 ```
 
-If any check fails, stop and report. The replay locates the private run by
-its published summary and verifies public case diagnostics and catalog hashes.
-It runs only propose() with the original captured structured extraction and
-context. The worker context is reconstructed from the frozen gold snapshots;
-its stored extraction is masked, so some cases may not replay exactly. A
-stage with an unreproduced case has no after aggregate. Replay verifies
-unchanged proposals and that no prior review codes were lost; it is not a
-new end-to-end worker or model measurement.
+Run the expanded suite first, then legacy, in separate supervised runs
+with the established 30-minute cap **per run** after preflight:
 
-Inspect the printed public-direction-replay.json and publish only that file
-as benchmarks/orders/results/local-direction-replay-v1.json. Do not publish
-raw extractions, message text, evidence, quantities, paths, or private logs.
-If the original run cannot be located, report the blocker rather than
-re-running inference. No holdout, Cloud calls, source edits or merge to main.
+```powershell
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --full-suite expanded-main-300 --minutes 30
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --full-suite legacy-360 --minutes 30
+```
+
+Each run verifies unchanged source, fixtures and clarification against the
+direction-replay checkpoint, plus model/build/catalog preflight. It performs
+three smoke cases followed by the named full direct suite only, with the same
+llama.cpp profile, context 16384, temperature 0, output cap 2000, timeout 120 s.
+The existing worker replay is retained separately; do not rerun it here.
+Keep private extraction reports for offline analysis. Stop if checks fail,
+a run exceeds its cap, or server cleanup fails. Do not silently change
+the timeout, settings or datasets. Do not publish incomplete results as
+complete; record only a sanitized blocker and completed counters.
+
+For each completed suite, run the existing exporter with the printed private
+run directory:
+
+```powershell
+.\.venv\Scripts\python.exe benchmarks/orders/case_diagnostics.py --run-dir <run-directory>
+```
+
+Inspect the two allowlisted files per suite and publish only:
+- benchmarks/orders/results/local-full-expanded-v1.json (public-summary.json)
+- benchmarks/orders/results/local-full-expanded-cases-v1.json (public-cases.json)
+- benchmarks/orders/results/local-full-legacy-v1.json (public-summary.json)
+- benchmarks/orders/results/local-full-legacy-cases-v1.json (public-cases.json)
+
+Keep raw captures, evidence, messages, quantities, paths, provider bodies,
+logs and credentials private. Verify server closure after each run and
+clean checkout, commit only the reviewed results to this branch, and report
+the remote SHA. No code edits, model downloads, paid calls, holdout or merge.
 
 ## Decision gate
 
-Verify the direction regression is routed to review without changes in
-proposal exactness. Decide the uniform policy for whole-line removal before
-interpreting the two mandatory-review misses as solved. Further prompt or
-architecture changes must address observed failures, not just this small
-development sample. Once a candidate and review policy are frozen, evaluate
-broader local cases and only then the independent private holdout. New paid
-calls require approval; automatic acceptance remains disabled.
+Inspect failure families and review counts on the broader suites before
+changing the candidate again. Report exactness, valid-response coverage,
+wrong unreviewed outcomes and mandatory-review misses separately. Treat
+complete line-removal review as an unresolved business policy, not a reason
+to revise the frozen oracle. Keep automatic acceptance disabled.
+Only freeze a final candidate for independent holdout after broader
+analysis and an agreed review policy. No further architecture unless
+evidence justifies it.

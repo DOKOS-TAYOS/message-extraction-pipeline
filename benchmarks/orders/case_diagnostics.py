@@ -184,11 +184,20 @@ def main() -> None:
         "unit-alias-candidate", "review-guard-candidate", "observability-candidate",
         "clarification-candidate"
     }
-    if not candidate and summary != load_json(ROOT / "results" / "local-diagnostic-v2.json"):
+    full = experiment == "full-direct-candidate"
+    if not candidate and not full and summary != load_json(ROOT / "results" / "local-diagnostic-v2.json"):
         raise ValueError("Run is neither the recorded baseline nor a recognized candidate")
-    stages = (*DIRECT, "worker", *(("unit-alias-focus-9",) if candidate else ()))
+    if full:
+        suite = summary.get("suite")
+        if suite not in {"legacy-360", "expanded-main-300"} or set(summary["stages"]) != {
+            "marketing-smoke", suite
+        }:
+            raise ValueError("Unexpected full-suite stage set")
+        stages = (suite,)
+    else:
+        stages = (*DIRECT, "worker", *(("unit-alias-focus-9",) if candidate else ()))
     output = {
-        "experiment": experiment if candidate else "baseline-v2",
+        "experiment": experiment if candidate or full else "baseline-v2",
         "stages": {stage: export_stage(run_dir, summary, stage) for stage in stages},
     }
     destination = run_dir / "public-cases.json"

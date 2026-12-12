@@ -33,6 +33,8 @@ OBSERVABILITY_BLOBS = {
     "scripts/evaluation_report.py": "6eb0d655ea8daeff42c5fafed26c22efc302db6a",
     "scripts/evaluate.py": "e66b99745f8fc2fd4827987be8348343e9442d5e"
 }
+DIRECTION_REVISION = "0cd11ca52ef8a9a0e3704bd844e1b57330111f5a"
+FULL_SUITES = ("legacy-360", "expanded-main-300")
 CLARIFICATION = ROOT / "action-clarification-v1.txt"
 MODEL = "qwen3.5-4b"
 MODEL_HASH = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
@@ -333,8 +335,10 @@ def main() -> None:
     experiment.add_argument("--review-guard-candidate", action="store_true")
     experiment.add_argument("--observability-candidate", action="store_true")
     experiment.add_argument("--clarification-candidate", action="store_true")
+    experiment.add_argument("--full-suite", choices=FULL_SUITES)
     args = parser.parse_args()
-    capture_trace = args.observability_candidate or args.clarification_candidate
+    clarify = args.clarification_candidate or args.full_suite is not None
+    capture_trace = args.observability_candidate or clarify
     candidate = args.unit_alias_candidate or args.review_guard_candidate or capture_trace
     verify_fixtures()
     if args.check_fixtures:
@@ -344,7 +348,17 @@ def main() -> None:
         raise SystemExit("Live diagnostic requires the original Windows/WSL setup.")
     if capture(["git", "status", "--porcelain"]):
         raise SystemExit("Expected a clean checkout before the run.")
-    verify_source(args.unit_alias_candidate, args.review_guard_candidate, capture_trace)
+    if args.full_suite:
+        subprocess.run(
+            ["git", "diff", "--quiet", DIRECTION_REVISION, "HEAD", "--",
+             "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
+             "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
+             "benchmarks/orders/dataset-hashes.json",
+             "benchmarks/orders/action-clarification-v1.txt"],
+            cwd=REPO, check=True,
+        )
+    else:
+        verify_source(args.unit_alias_candidate, args.review_guard_candidate, capture_trace)
     head = capture(["git", "rev-parse", "HEAD"])
     if port_open():
         raise SystemExit("Port 8080 occupied; no existing server touched.")
@@ -362,7 +376,7 @@ def main() -> None:
     out = REPO / "data" / "order-benchmark" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
     sys.path.insert(0, str(REPO))
-    env = prepare_environment(out, clarify=args.clarification_candidate)
+    env = prepare_environment(out, clarify=clarify)
     status: dict[str, Any] = {
         "source_revision": head if candidate else BASELINE,
         "benchmark_revision": head,
@@ -391,11 +405,15 @@ def main() -> None:
     if args.observability_candidate:
         status["experiment"] = "observability-candidate"
         status["comparison_source_revision"] = REVIEW_REVISION
-    if args.clarification_candidate:
+    if clarify:
         status["experiment"] = "clarification-candidate"
         status["comparison_source_revision"] = "8b423d55ef7eb42aeeaeda3cd930eb8c8c7a6d7b"
         content = CLARIFICATION.read_text(encoding="utf-8").strip()
         status["prompt_version"] = "1.3+" + hashlib.sha256(content.encode("utf-8")).hexdigest()
+    if args.full_suite:
+        status["experiment"] = "full-direct-candidate"
+        status["suite"] = args.full_suite
+        status["comparison_source_revision"] = DIRECTION_REVISION
     deadline = time.monotonic() + args.minutes * 60
     try:
         if not candidate:
@@ -416,6 +434,12 @@ def main() -> None:
             status["stages"]["marketing-smoke"] = smoke
             if smoke["valid_predictions"] != smoke["cases"]:
                 status["status"] = "blocked: marketing profile smoke"
+                return
+            if args.full_suite:
+                status["stages"][args.full_suite] = direct(
+                    args.full_suite, folder, env, deadline, capture_extraction=True
+                )
+                status["status"] = "completed paired diagnostic"
                 return
             for name in ("paired-local-legacy-16", "paired-local-expanded-23"):
                 result = direct(

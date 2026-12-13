@@ -32,7 +32,18 @@ def supervise(state: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "preflight", "app", "serve", "proxy"])
+    parser.add_argument(
+        "mode",
+        choices=[
+            "check",
+            "preflight",
+            "app",
+            "serve",
+            "proxy",
+            "pilot-preflight",
+            "pilot-check",
+        ],
+    )
     parser.add_argument("--state-dir", required=True, type=Path)
     parser.add_argument("--public-json", action="append", default=[])
     parser.add_argument("--proxy-output", type=Path)
@@ -54,6 +65,12 @@ def main() -> None:
         os.environ.pop("MEP_PIPELINE_FILE", None)
     os.environ["DATA_DIR"] = str(state / "data")
     os.environ["MAPPING_FILE"] = str(state / "config" / "mapping.json")
+
+    if args.mode in {"pilot-preflight", "pilot-check"}:
+        from scripts.module_pilot import main as pilot
+
+        pilot([args.mode.removeprefix("pilot-")])
+        return
 
     from app.settings import Settings
 

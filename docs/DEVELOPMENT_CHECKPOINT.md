@@ -470,15 +470,38 @@ format flagged two locations in app/report_store.py (Tests 49153526160).
 Apply exact formatter corrections only. Platform jobs were in progress
 at inspection; verify the resulting head.
 
+On 61ab8179354977ba23521c0f6ae9b5dfc4637424, Tests 49153585620
+passed all four platform jobs and quality-and-secrets (Linux 3.13:
+685 passed, 10 skipped). Security 49153585648, audio 49153585729 and
+Cohere 49153585649 passed; installer 49153585657 remained in progress.
+Synthetic M5 acceptance passed; orders preservation passed.
+
+## Increment 21: M6 explicit supervised module composition
+
+Add static time_tracking and work_reports specs restricted to explicit
+supervised entry points. Reuse TOML and Settings precedence; normal
+service remains orders-only, rejecting pilot modules before business
+data access. Preflight validates a trusted catalog generation without
+opening the database, rejects incompatible output and inactive database
+paths/sidecars. Compose only the selected store, coordinator and existing
+time queue/drafts. Add local preflight/check command and installed launcher
+modes; native smoke prepares separate synthetic state roots and checks
+the installed payload without changing the orders service. No new
+dependencies or real inference. Ordinary installer setup/service is still
+orders-only; do not claim full installer parity. Review historical
+benchmark source guards and deadline gap; record acceptance requirements
+in docs/MODULE_ACCEPTANCE.md. Verify current-head CI.
+
 ## Next increment
 
-Verify increment 20 CI; correct only regressions. Review M5 acceptance
-against MODULAR_DEVELOPMENT.md and advance to M6: explicit configuration
-and installer parity, migration/recovery, hard-bounded benchmark runner
-and supervised acceptance. No paid inference until authorized; no merge
-until full-worker order replay, matched 75-case holdout and all gates.
-Keep orders unchanged. Do not invent business-specific templates without
-representative examples.
+Verify increment 21 CI and correct only regressions. Continue M6 with
+explicit supervised runtime composition (reuse existing time ingress,
+worker and operator routes; complete report operator flow) and selected
+module installer configuration/recovery parity. Implement and test the
+hard-deadline benchmark supervisor and remaining-time call budgeting
+before any live run; preserve the frozen benchmarks. Full-worker
+captured-response replay and matched 75-case holdout remain mandatory.
+No paid calls or merge without explicit authorization. Preserve orders.
 
 ## Validation and continuation
 

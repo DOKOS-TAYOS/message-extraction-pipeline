@@ -76,7 +76,7 @@ class Settings:
     module: str = "orders"
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls, *, allow_pilot: bool = False) -> "Settings":
         env_file = Path(os.environ.get("MEP_ENV_FILE", ".env"))
         if "MEP_ENV_FILE" in os.environ and not env_file.is_file():
             raise ValueError("Configured MEP_ENV_FILE does not exist.")
@@ -95,7 +95,11 @@ class Settings:
         e = dict(os.environ)
         if pipeline_file.is_file():
             e.update(load_pipeline_config(pipeline_file))
-        module = select_module(e.get("MEP_MODULE", "orders"))
+        module = select_module(
+            e.get("MEP_MODULE", "orders"), allow_pilot=allow_pilot
+        )
+        if module.identifier != "orders" and e.get("TASK_INSTRUCTIONS_FILE", ""):
+            raise ValueError("Order instructions are not supported in module pilots.")
         for flag in (
             "DEMO_MODE",
             "AUTO_ACCEPT",
@@ -132,7 +136,7 @@ class Settings:
             audio_secondary_policy=e.get("AUDIO_SECONDARY_POLICY", "always"),
             audio_azure_resource=e.get("AUDIO_AZURE_RESOURCE", ""),
             json_sources=e.get("JSON_SOURCES", "{}"),
-            output_format=e.get("OUTPUT_FORMAT", "xlsx"),
+            output_format=e.get("OUTPUT_FORMAT", module.output_formats[0]),
             ai_provider=e.get("AI_PROVIDER", "openai"),
             ai_base_url=e.get("AI_BASE_URL", ""),
             ai_api_key=e.get("AI_API_KEY", ""),

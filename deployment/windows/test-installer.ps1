@@ -70,6 +70,29 @@ foreach ($script in @('setup_audio.py', 'audio_smoke.py', 'audio_smoke_common.py
         throw "Required operational script missing: $script"
     }
 }
+# Verify the selected offline pilot modules with the installed interpreter and
+# installed launcher, in separate synthetic roots. Never repurpose the orders state.
+$pilotPython = Join-Path $release '.venv\Scripts\python.exe'
+$pilotLauncher = Join-Path $release 'deployment\windows\launch.py'
+foreach ($pilot in @(
+    @{ Name = 'time'; Action = 'prepare-time-pilot'; Database = 'time_tracking.sqlite3' },
+    @{ Name = 'report'; Action = 'prepare-report-pilot'; Database = 'work_reports.sqlite3' }
+)) {
+    $pilotState = Join-Path $Fixture ('pilot-' + $pilot.Name)
+    Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', $pilot.Action, $pilotState)
+    Invoke-Checked $pilotPython @('-I', $pilotLauncher, 'pilot-preflight', '--state-dir', $pilotState)
+    if (@(Get-ChildItem -LiteralPath (Join-Path $pilotState 'data') -Filter '*.sqlite3' -File).Count) {
+        throw 'Pilot preflight opened a database.'
+    }
+    Invoke-Checked $pilotPython @('-I', $pilotLauncher, 'pilot-check', '--state-dir', $pilotState)
+    $databases = @(Get-ChildItem -LiteralPath (Join-Path $pilotState 'data') -Filter '*.sqlite3' -File)
+    if ($databases.Count -ne 1 -or $databases[0].Name -ne $pilot.Database) {
+        throw 'Pilot opened the wrong database.'
+    }
+}
+Wait-DeploymentReady
+Write-Host 'Installed launcher checked both isolated supervised modules without changing the orders service.'
+
 # Provision only synthetic CI audio, outside both replaceable release slots.
 # The independent base interpreter must also survive the application update.
 $audioQualification = Join-Path $state 'audio-qualification'

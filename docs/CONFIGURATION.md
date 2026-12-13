@@ -21,8 +21,10 @@ Restart the application after changes. There is no live module loading. If using
 The static installation selector is `MEP_MODULE=orders` in the environment or
 `module = "orders"` under `[task]` in TOML (same precedence rules as above).
 Omission preserves the existing orders deployment, including `orders.sqlite3`
-and XLSX/JSON exports. Only orders is implemented; other names are rejected
-before loading business files or creating the database. This is not a plugin
+and XLSX/JSON exports. Only orders is available in the normal service; other names are rejected
+before loading business files or creating the database. Explicit offline
+time_tracking and work_reports pilot checks are described in
+[Module acceptance](MODULE_ACCEPTANCE.md). This is not a plugin
 path or an inference-based router. Do not repurpose the data directory for a
 different module. The orders database now carries the module-specific SQLite
 application ID (0x4D45504F). Known unmarked orders schemas are migrated and

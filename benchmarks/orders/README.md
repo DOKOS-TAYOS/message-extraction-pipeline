@@ -144,7 +144,7 @@ arguments. It is not complete linguistic validation. The two exact
 line removals missing mandatory review labels remain a policy decision;
 do not change labels or production deletion policy to fit the sample.
 
-## Current increment: broader frozen development evaluation
+## Broader frozen development evaluation
 
 Freeze the current source, prompt 1.3 plus action-clarification-v1.txt,
 catalog, model, provider profile and review policy. Evaluate the complete
@@ -212,3 +212,63 @@ to revise the frozen oracle. Keep automatic acceptance disabled.
 Only freeze a final candidate for independent holdout after broader
 analysis and an agreed review policy. No further architecture unless
 evidence justifies it.
+
+
+## Full-suite checkpoint and next local execution
+
+Expanded results at `25f3dd25a3c9b71de3d923bf0390bf940d35e4c1`:
+[summary](results/local-full-expanded-v1.json),
+[cases](results/local-full-expanded-cases-v1.json).
+Source and benchmark revision `2e96dbd06c4adc748dfa54b80f4d535a4f311e5c`;
+same clarification, model, build, catalog and review policy as the frozen
+candidate. The expanded run completed 300 rows with 247 exact, 297 valid
+predictions, 171 reviews, 100/104 mandatory reviews detected and zero
+wrong unreviewed outcomes among 129 unreviewed rows. Median and p95 case
+latency were 1.687 s and 2.360 s. All three errors (expanded-298 through
+expanded-300) are consecutive inference timeouts. Of 53 non-exact cases,
+32 have ambiguous gold intent, 13 have a date-only mismatch with matching
+intent and lines, three are timeouts and five are other extraction errors.
+All 37 ambiguous gold cases require review; 242/263 non-ambiguous gold
+cases match exactly. These are development results, not independent
+generalization or production-safety evidence. The historical Cloud score
+is 259/300 with earlier source/prompt. The four missed required reviews
+are exact whole-line removals, and there are 12 unreviewed remove cases
+in total; a blanket remove-review policy would add 12 reviews. Do not
+change labels or policy before that decision.
+
+Maintainer reports the subsequent legacy run stopped at 18/360 rows under
+the 30-minute cap. Its partial report remains private and is not a full
+measurement. The cause of the slowdown is unknown; consecutive expanded
+timeouts and the legacy slowdown warrant diagnosis before another full run.
+
+### Next step: offline runtime diagnosis
+
+Do not start llama.cpp or rerun any inference yet. Inspect the two retained
+private full-suite run directories (the published expanded summary identifies
+one, the legacy timeout summary identifies the other) and their existing
+server.log, evaluator log, metadata, completed JSONL rows and supervisor
+summary. Preserve all originals. Verify the partial rows match the frozen
+fixture order and metadata, report valid/error counts, latency distribution
+and consecutive timeout positions, and distinguish server startup time,
+request execution and cleanup where the recorded evidence allows. Correlate
+the onset of latency or errors with server-log events: prompt processing,
+token generation, slot state, HTTP completion, CUDA/WSL errors or process
+shutdown. If accessible without changes, check existing Windows/WSL event
+records for the actual run interval (sleep/resume, GPU driver reset, resource
+pressure). Distinguish evidence recorded during the run from current machine
+state. Confirm no owned server remains. Do not stop unrelated processes,
+change drivers, restart WSL, alter runtime flags, increase timeouts or
+modify the repository source. Do not inspect the holdout or call Cloud.
+
+Return a short sanitized diagnosis in the conversation with observed
+counts/timings, first failing case ID if known, evidence-backed cause or
+explicit uncertainty, and whether a fresh bounded probe is justified.
+Do not publish raw logs, message/evidence text, actual quantities, local
+paths or machine identifiers. No new result files or remote commit are
+required for this diagnostic. The earlier full-run commands are retained
+for reproducibility, not authorization to repeat them now. Wait for the
+diagnostic decision before restarting the full legacy suite.
+
+Keep automatic acceptance disabled. Freeze the prompt and validation
+pending runtime diagnosis and complete legacy measurement. A holdout
+evaluation remains reserved for a final frozen design.

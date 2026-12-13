@@ -58,7 +58,9 @@ def preflight_pilot(settings: Settings) -> PilotPreflight:
         for suffix in ("", "-wal", "-shm", "-journal"):
             path = settings.data / (other.database_filename + suffix)
             if path.exists() or path.is_symlink():
-                raise ValueError("Pilot directory contains an inactive module database.")
+                raise ValueError(
+                    "Pilot directory contains an inactive module database."
+                )
     root = settings.data / "catalog"
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Missing or invalid private pilot catalog directory.")

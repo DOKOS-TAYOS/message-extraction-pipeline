@@ -497,6 +497,12 @@ flagged two Ruff import layout errors before formatting. Apply the
 reported import and layout corrections; no runtime behavior change.
 Platform checks were still in progress at inspection.
 
+On 96c7ed0578ffd79dae2b4e43a5ddf92f013990ee, Ruff lint passed;
+format flagged two locations (Tests 49154585140). Apply exact formatting
+corrections only. The original implementation head passed 690 tests,
+10 skipped on Linux Python 3.13, including five new pilot tests and
+orders preservation. Verify the resulting head.
+
 ## Next increment
 
 Verify increment 21 CI and correct only regressions. Continue M6 with

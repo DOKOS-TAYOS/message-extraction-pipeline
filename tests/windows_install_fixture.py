@@ -42,7 +42,9 @@ def main() -> None:
         )
         root = directory / "data" / "catalog"
         generation = root / "incoming"
-        shutil.copytree(Path(__file__).parent / "fixtures" / "time_tracking", generation)
+        shutil.copytree(
+            Path(__file__).parent / "fixtures" / "time_tracking", generation
+        )
         (generation / MANIFEST_FILENAME).write_bytes(prepare_manifest(generation))
         fingerprint = load_time_snapshot(generation).fingerprint
         generation.rename(root / fingerprint)

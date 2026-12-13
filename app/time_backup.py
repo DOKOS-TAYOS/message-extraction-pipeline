@@ -64,7 +64,7 @@ def _copy(source: Path, destination: Path) -> Path:
             target.execute("PRAGMA trusted_schema=OFF")
             target.execute("PRAGMA journal_mode=DELETE")
             _validate(target)
-        with temporary.open("rb") as stream:
+        with temporary.open("r+b") as stream:
             os.fsync(stream.fileno())
         _require_unused(destination)
         # Atomic no-overwrite publication on the same filesystem.

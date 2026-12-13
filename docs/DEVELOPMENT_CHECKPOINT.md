@@ -326,6 +326,13 @@ retry, export, backup/restore and rejection tests. No schema, order code,
 dependencies or paid inference changes. Full local checkout remains blocked
 by DNS; current-head platform tests and Ruff must verify the increment.
 
+On 8750bfe9e48e6e0c6d1ea0f08f95319b75bcd64c, Tests 49149782265 passed
+both Linux jobs (3.13: 656 passed, 10 skipped) and quality-and-secrets.
+Windows Python 3.12 failed three recovery cases with EBADF at fsync
+of a read-only descriptor; the catalog newline regression passed.
+Open the private temporary snapshot in read/write mode for fsync.
+No other production behavior changes. Recheck all current-head CI.
+
 ## Next increment
 
 Verify increment 15 CI and extend retention/recovery edge cases if needed.

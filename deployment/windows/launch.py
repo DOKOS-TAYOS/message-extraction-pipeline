@@ -82,7 +82,10 @@ def main() -> None:
     from app.module_spec import ORDERS, TIME_TRACKING, WORK_REPORTS
 
     marker = state / "installation-module"
-    if marker.is_file() and marker.read_text(encoding="ascii").strip() != settings.module:
+    if (
+        marker.is_file()
+        and marker.read_text(encoding="ascii").strip() != settings.module
+    ):
         raise ValueError("An installation cannot change its active module.")
     for module in (ORDERS, TIME_TRACKING, WORK_REPORTS):
         if module.identifier != settings.module:

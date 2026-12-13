@@ -211,7 +211,9 @@ def main(argv: list[str] | None = None) -> None:
                 or len(value) != 64
                 or any(c not in "0123456789abcdef" for c in value)
             ):
-                parser.error("Owned native server requires model and executable SHA-256.")
+                parser.error(
+                    "Owned native server requires model and executable SHA-256."
+                )
     elif args.native_model_sha256 or args.native_executable_sha256:
         parser.error("Native artifact hashes require an owned native server profile.")
     if args.child:
@@ -257,7 +259,9 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("Run a native Linux executable inside WSL, not wsl.exe or PE.")
         assert args.native_executable_sha256 and args.native_model_sha256
         verification_deadline = started + 1800 - 20
-        checked_file_hash(executable, args.native_executable_sha256, verification_deadline)
+        checked_file_hash(
+            executable, args.native_executable_sha256, verification_deadline
+        )
         model_file = Path(server_command[server_command.index("--model") + 1])
         checked_file_hash(model_file, args.native_model_sha256, verification_deadline)
     status = supervise(

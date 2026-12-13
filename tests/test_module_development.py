@@ -52,4 +52,6 @@ def test_module_development_oracle(case: dict) -> None:
             day,
         )
         result = ReportExtraction.model_validate(case["oracle"])
-        assert bool(validate_report(context, result, catalog)) == case["expected_blocked"]
+        assert (
+            bool(validate_report(context, result, catalog)) == case["expected_blocked"]
+        )

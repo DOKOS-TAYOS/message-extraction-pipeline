@@ -148,7 +148,10 @@ class ReportStore:
             else:
                 with closing(sqlite3.connect(":memory:")) as expected:
                     version = identity[1]
-                    if identity[0] != APPLICATION_ID or version not in (1, SCHEMA_VERSION):
+                    if identity[0] != APPLICATION_ID or version not in (
+                        1,
+                        SCHEMA_VERSION,
+                    ):
                         raise ValueError("Incompatible work report database.")
                     _create(expected, SCHEMA_V1 if version == 1 else SCHEMA)
                     if actual != _schema(expected):

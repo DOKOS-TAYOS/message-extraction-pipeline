@@ -64,7 +64,10 @@ def service_options(settings: Settings) -> tuple[str, dict[str, str], bool]:
         if settings.ai_provider != "llama_cpp":
             raise ValueError("Pilot extraction requires a loopback llama-server.")
         settings.validate_provider(require_key=False)
-        if not 1 <= settings.ai_daily_call_limit <= 10_000 or not settings.model.strip():
+        if (
+            not 1 <= settings.ai_daily_call_limit <= 10_000
+            or not settings.model.strip()
+        ):
             raise ValueError("Invalid pilot call budget.")
     if settings.module == "time_tracking":
         keys = {

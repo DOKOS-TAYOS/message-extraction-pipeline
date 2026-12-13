@@ -592,6 +592,14 @@ order; corrected in e37df71442ef4e9e8861dde67dbc4fe60d43b847. Its CI
 49157929713 flagged replay loop variable binding; factor each scenario
 into a function, with equivalent behavior. Verify current head.
 
+Both Linux platforms passed on e37df71442ef4e9e8861dde67dbc4fe60d43b847
+(714 passed, 10 skipped). Independent replay passed all five synthetic
+scenarios at the exact baseline/candidate SHAs; replay SHA-256
+ec80191fe41d60b1dd6837d4e1c7437ef68e0b71f22326eadf9f9b5c3b5791fe.
+On f5a6481b5ef2e6d3c855a577dd8dae916743fce0, Ruff lint passed;
+format flagged six files (Tests 49158090252). Apply exact formatter
+corrections only; verify the new head.
+
 ## Next increment
 
 Verify increment 24 CI, correct only concrete regressions. Confirm actual

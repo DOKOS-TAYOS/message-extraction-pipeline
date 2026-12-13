@@ -22,7 +22,9 @@ class MockReportProvider:
         self.calls = 0
         self.fail = False
 
-    def generate(self, model: str, request: StructuredRequest) -> tuple[BaseModel, dict]:
+    def generate(
+        self, model: str, request: StructuredRequest
+    ) -> tuple[BaseModel, dict]:
         self.calls += 1
         assert request.name == "work_report"
         assert "synthetic-a" not in str(request.data)
@@ -32,7 +34,9 @@ class MockReportProvider:
             ReportExtraction(
                 facts=[
                     ReportFact(
-                        line=1, kind="activity", evidence=request.data["lines"][0]["text"]
+                        line=1,
+                        kind="activity",
+                        evidence=request.data["lines"][0]["text"],
                     )
                 ]
             ),
@@ -52,7 +56,9 @@ def test_persistent_report_call_budget(tmp_path: Path) -> None:
     app = create_pilot_app(settings, token=TOKEN, actor="op", provider=provider)
     with TestClient(app) as client:
         root = "/api/v1/reports"
-        fingerprint = client.get(root + "/catalog", headers=HEADERS).json()["fingerprint"]
+        fingerprint = client.get(root + "/catalog", headers=HEADERS).json()[
+            "fingerprint"
+        ]
         item = message().model_copy(update={"text": "synthetic-a revisó el informe"})
         data = {
             "source": "bridge",
@@ -72,11 +78,17 @@ def test_persistent_report_call_budget(tmp_path: Path) -> None:
         assert client.get(path, headers=HEADERS).json()["state"] == "review"
         data["message"]["id"] = "m2"
         provider.fail = True
-        assert client.post(root + "/extract", json=data, headers=HEADERS).status_code == 502
+        assert (
+            client.post(root + "/extract", json=data, headers=HEADERS).status_code
+            == 502
+        )
         assert provider.calls == 2
     reopened = create_pilot_app(settings, token=TOKEN, actor="op", provider=provider)
     with TestClient(reopened) as client:
-        assert client.post(root + "/extract", json=data, headers=HEADERS).status_code == 429
+        assert (
+            client.post(root + "/extract", json=data, headers=HEADERS).status_code
+            == 429
+        )
     assert provider.calls == 2
 
 

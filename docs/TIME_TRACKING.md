@@ -69,8 +69,8 @@ dates beyond yesterday, complex durations and corrections need manual review.
 
 `TimeStore` is an offline trusted local API, not an enabled module. Use a
 separate time_tracking.sqlite3 file (application ID 0x4D455054, schema version
-1). Reject other or unknown schemas before initialization; no legacy migration
-is defined for this new database. Existing file permissions may be tightened.
+2). Migrate only the exact identified version 1 schema transactionally;
+reject other or unknown schemas before initialization. Existing file permissions may be tightened.
 Never share the orders database. The store persists original message/evidence
 and candidate references privately; no retention or backup integration yet.
 
@@ -94,8 +94,8 @@ changes commit together, with the cumulative per-user/day limit of 1440
 minutes across batches. The audit records accepted warning codes, actor and
 revision. Repeated approval of the same revision returns the
 same entries, with current assignment checks, not duplicate writes.
-Rejection is terminal. Approved changes/corrections, retention and
-runtime/operator access controls are future increments. No ERP writes.
+Rejection is terminal. Approved changes use the separate correction history described below;
+retention and runtime/operator access controls are future increments. No ERP writes.
 
 ## Approved period exports
 
@@ -128,3 +128,31 @@ Oversized requests fail rather than silently truncating. No XLSX, filesystem
 publication, ERP delivery or HTTP authentication is implemented here.
 Real business CSV files must remain private. Synthetic examples are in
 tests/fixtures/time_tracking.
+
+## Approved corrections and reconciliation
+
+The trusted local operator API `correct_entry` accepts an entry ID, expected
+correction revision (zero for the original), authenticated operator identity,
+explicit reason and all three replacement fields (issue ID, work date and
+integer minutes). Explicitly supply all three as None to void. Original
+approved entries remain immutable. Each correction appends an immutable
+revision with actor, reason, timestamp and any outside-period acknowledgement;
+the effective view selects only the latest nonvoid version. Retrying the
+latest identical correction returns the same result; stale or conflicting
+revisions fail. An older correction is not replayable after another change.
+
+Require the original source/sender to still map to the original user and
+reauthorize replacement issues against the current catalog. A revoked
+historical assignment may be reconciled to an authorized issue or voided
+by an authenticated operator; a rebound/revoked sender cannot be reconciled
+through this API. Reject replacement dates later than the original message
+date, require explicit outside-period acknowledgement, and enforce cumulative
+daily limits against effective rows excluding the entry being corrected.
+The operator verifies the corrected facts manually; a correction is not
+a model-generated approval. No automatic transfer of hours between users.
+
+Exports and approval retries return current effective entries, not superseded
+or voided values. Daily limits also use effective entries. Entry IDs remain
+stable for reconciliation, but exports are still snapshots, not ERP updates.
+The original approved extraction and correction history retain private data;
+retention and authenticated runtime integration are not implemented.

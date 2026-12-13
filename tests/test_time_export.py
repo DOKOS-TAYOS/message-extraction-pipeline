@@ -116,7 +116,7 @@ def test_catalog_labels_escaped_in_actual_matrix(tmp_path: Path) -> None:
     )
     result = export_period(store, catalog, "bridge", "synthetic-a", "S1")
     row = rows(result.matrix_csv)[1]
-    assert row[1] == "'=1+1,\"test\"" and row[3] == "' @SUM(A1)"
+    assert row[1] == '\'=1+1,"test"' and row[3] == "' @SUM(A1)"
     assert row[-1] == "25"
 
 

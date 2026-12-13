@@ -204,3 +204,110 @@ def test_incompatible_database_is_not_modified(tmp_path: Path, schema: str) -> N
     with pytest.raises(ValueError, match="Incompatible"):
         TimeStore(path)
     assert path.read_bytes() == before
+
+
+def test_correction_revision_and_void(tmp_path: Path) -> None:
+    catalog, context, result = example()
+    store = TimeStore(tmp_path / "time.sqlite3")
+    batch = store.stage("m1", context, result, catalog)
+    entry = store.approve(batch, 0, catalog, actor="operator")[0]
+    kwargs = dict(
+        actor="operator",
+        reason="Synthetic reviewed correction",
+        issue_id=entry.issue_id,
+        work_date=DAY,
+        minutes=40,
+    )
+    corrected = store.correct_entry(entry.id, 0, catalog, **kwargs)
+    assert corrected is not None and corrected.minutes == 40
+    assert corrected.id == entry.id
+    assert store.correct_entry(entry.id, 0, catalog, **kwargs) == corrected
+    assert store.approve(batch, 0, catalog, actor="operator") == (corrected,)
+    with pytest.raises(ValueError, match="Stale"):
+        store.correct_entry(entry.id, 0, catalog, **(kwargs | {"minutes": 41}))
+    assert store.approved_entries(
+        catalog, "bridge", "synthetic-a", DAY, DAY
+    ) == (corrected,)
+    assert scalar(store, "SELECT minutes FROM time_entries") == 25
+    assert scalar(store, "SELECT COUNT(*) FROM time_corrections") == 1
+    assert store.correct_entry(
+        entry.id,
+        1,
+        catalog,
+        actor="operator",
+        reason="Synthetic duplicate",
+        issue_id=None,
+        work_date=None,
+        minutes=None,
+    ) is None
+    assert store.approved_entries(catalog, "bridge", "synthetic-a", DAY, DAY) == ()
+    assert store.approve(batch, 0, catalog, actor="operator") == ()
+    assert scalar(store, "SELECT COUNT(*) FROM time_corrections") == 2
+
+
+def test_reconcile_revoked_issue(tmp_path: Path) -> None:
+    catalog, context, result = example()
+    store = TimeStore(tmp_path / "time.sqlite3")
+    batch = store.stage("m1", context, result, catalog)
+    entry = store.approve(batch, 0, catalog, actor="operator")[0]
+    revoked = replace(catalog, assignments=frozenset({("U1", "MEET-2")}))
+    with pytest.raises(PermissionError):
+        store.approved_entries(revoked, "bridge", "synthetic-a", DAY, DAY)
+    kwargs = dict(
+        actor="operator",
+        reason="Synthetic reassignment",
+        issue_id="MEET-2",
+        work_date=DAY,
+        minutes=25,
+    )
+    with pytest.raises(ValueError, match="acknowledgement"):
+        store.correct_entry(entry.id, 0, revoked, **kwargs)
+    corrected = store.correct_entry(
+        entry.id, 0, revoked, accept_outside_period=True, **kwargs
+    )
+    assert corrected is not None and corrected.issue_id == "MEET-2"
+    assert store.approved_entries(
+        revoked, "bridge", "synthetic-a", DAY, DAY
+    ) == (corrected,)
+    assert scalar(store, "SELECT outside_period FROM time_corrections") == 1
+
+
+def test_correction_daily_limit_and_binding(tmp_path: Path) -> None:
+    catalog, context, result = example("Hoy 700 minutos informe", 700)
+    store = TimeStore(tmp_path / "time.sqlite3")
+    first = store.stage("m1", context, result, catalog)
+    second = store.stage("m2", context, result, catalog)
+    entry = store.approve(first, 0, catalog, actor="operator")[0]
+    store.approve(second, 0, catalog, actor="operator")
+    kwargs = dict(
+        actor="operator",
+        reason="Synthetic correction",
+        issue_id=entry.issue_id,
+        work_date=DAY,
+        minutes=741,
+    )
+    with pytest.raises(ValueError, match="daily minutes"):
+        store.correct_entry(entry.id, 0, catalog, **kwargs)
+    rebound = replace(catalog, bindings=(("bridge", "synthetic-a", "U2"),))
+    with pytest.raises(PermissionError, match="identity"):
+        store.correct_entry(entry.id, 0, rebound, **kwargs)
+    with pytest.raises(PermissionError):
+        store.correct_entry(
+            entry.id, 0, catalog, **(kwargs | {"issue_id": "MEET-1"})
+        )
+    assert scalar(store, "SELECT COUNT(*) FROM time_corrections") == 0
+
+
+def test_migrate_exact_version_one(tmp_path: Path) -> None:
+    catalog, context, result = example()
+    store = TimeStore(tmp_path / "time.sqlite3")
+    batch = store.stage("m1", context, result, catalog)
+    entry = store.approve(batch, 0, catalog, actor="operator")[0]
+    with sqlite3.connect(store.path) as db:
+        db.execute("DROP VIEW effective_time_entries")
+        db.execute("DROP TABLE time_corrections")
+        db.execute("PRAGMA user_version=1")
+    reopened = TimeStore(store.path)
+    assert scalar(reopened, "PRAGMA user_version") == 2
+    assert reopened.approve(batch, 0, catalog, actor="operator") == (entry,)
+    assert scalar(reopened, "SELECT COUNT(*) FROM time_corrections") == 0

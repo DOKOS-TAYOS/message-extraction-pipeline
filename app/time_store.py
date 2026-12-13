@@ -16,7 +16,7 @@ from app.time_validation import TimeValidation, validate_time
 
 DATABASE_FILENAME = "time_tracking.sqlite3"
 APPLICATION_ID = 0x4D455054
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_EXPORT_DAYS = 366
 MAX_EXPORT_ENTRIES = 20_000
 SCHEMA = """
@@ -61,6 +61,38 @@ CREATE TABLE time_audit (
 );
 """
 
+SCHEMA_V1 = SCHEMA
+CORRECTION_SCHEMA = """
+CREATE TABLE time_corrections (
+    entry_id INTEGER NOT NULL REFERENCES time_entries(id),
+    revision INTEGER NOT NULL CHECK(revision>0),
+    issue_id TEXT,
+    work_date TEXT,
+    minutes INTEGER,
+    actor TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    outside_period INTEGER NOT NULL CHECK(outside_period IN (0,1)),
+    ts REAL NOT NULL,
+    PRIMARY KEY(entry_id,revision),
+    CHECK(
+        (issue_id IS NULL AND work_date IS NULL AND minutes IS NULL)
+        OR (issue_id IS NOT NULL AND work_date IS NOT NULL
+            AND minutes IS NOT NULL AND minutes BETWEEN 1 AND 1440)
+    )
+);
+CREATE VIEW effective_time_entries AS
+SELECT e.id,e.batch_id,e.ordinal,e.user_id,
+    CASE WHEN c.entry_id IS NULL THEN e.issue_id ELSE c.issue_id END AS issue_id,
+    CASE WHEN c.entry_id IS NULL THEN e.work_date ELSE c.work_date END AS work_date,
+    CASE WHEN c.entry_id IS NULL THEN e.minutes ELSE c.minutes END AS minutes
+FROM time_entries e
+LEFT JOIN time_corrections c ON c.entry_id=e.id AND c.revision=(
+    SELECT MAX(revision) FROM time_corrections WHERE entry_id=e.id
+)
+WHERE c.entry_id IS NULL OR c.minutes IS NOT NULL;
+"""
+SCHEMA += CORRECTION_SCHEMA
+
 ACKNOWLEDGEABLE = frozenset({"implicit_date", "outside_period"})
 
 
@@ -91,8 +123,8 @@ def _schema(db: sqlite3.Connection) -> list:
     ).fetchall()
 
 
-def _create_schema(db: sqlite3.Connection) -> None:
-    for statement in SCHEMA.split(";"):
+def _create_schema(db: sqlite3.Connection, schema: str = SCHEMA) -> None:
+    for statement in schema.split(";"):
         if statement.strip():
             db.execute(statement)
 
@@ -169,7 +201,8 @@ def _entries(db: sqlite3.Connection, batch_id: int) -> tuple[ApprovedEntry, ...]
             row["minutes"],
         )
         for row in db.execute(
-            "SELECT * FROM time_entries WHERE batch_id=? ORDER BY ordinal", (batch_id,)
+            "SELECT * FROM effective_time_entries WHERE batch_id=? ORDER BY ordinal",
+            (batch_id,),
         )
     )
 
@@ -194,14 +227,21 @@ class TimeStore:
                 db.execute(f"PRAGMA application_id={APPLICATION_ID}")
                 db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             else:
-                _require_identity(db)
+                if application_id != APPLICATION_ID or version not in (
+                    1,
+                    SCHEMA_VERSION,
+                ):
+                    raise ValueError("Incompatible time tracking database.")
                 expected = sqlite3.connect(":memory:")
                 try:
-                    _create_schema(expected)
+                    _create_schema(expected, SCHEMA_V1 if version == 1 else SCHEMA)
                     if actual != _schema(expected):
                         raise ValueError("Incompatible time tracking schema.")
                 finally:
                     expected.close()
+                if version == 1:
+                    _create_schema(db, CORRECTION_SCHEMA)
+                    db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             db.commit()
         except BaseException:
             db.rollback()
@@ -371,7 +411,7 @@ class TimeStore:
             for ordinal, draft in enumerate(validation.drafts):
                 day = draft.work_date.isoformat()
                 total = db.execute(
-                    "SELECT COALESCE(SUM(minutes),0) FROM time_entries "
+                    "SELECT COALESCE(SUM(minutes),0) FROM effective_time_entries "
                     "WHERE user_id=? AND work_date=?",
                     (context.user_id, day),
                 ).fetchone()[0]
@@ -396,6 +436,119 @@ class TimeStore:
             _audit(db, batch_id, revision, "approve", actor, tuple(sorted(warnings)))
             return _entries(db, batch_id)
 
+    def correct_entry(
+        self,
+        entry_id: int,
+        revision: int,
+        catalog: TimeCatalog,
+        *,
+        actor: str,
+        reason: str,
+        issue_id: str | None,
+        work_date: date | None,
+        minutes: int | None,
+        accept_outside_period: bool = False,
+    ) -> ApprovedEntry | None:
+        """Replace or void an approved entry after explicit operator review.
+
+        All three replacement fields must be provided together, or explicitly
+        None to void. Revision zero identifies the original approved entry.
+        The caller authenticates the operator and supplies a fresh catalog.
+        """
+        _operator(actor, revision)
+        if (
+            type(entry_id) is not int
+            or entry_id <= 0
+            or not isinstance(reason, str)
+            or not reason.strip()
+            or len(reason) > 500
+            or any(ord(char) < 32 or ord(char) == 127 for char in reason)
+            or type(accept_outside_period) is not bool
+        ):
+            raise ValueError("Invalid correction metadata.")
+        void = issue_id is None and work_date is None and minutes is None
+        if not void and (
+            not isinstance(issue_id, str)
+            or type(work_date) is not date
+            or type(minutes) is not int
+            or not 1 <= minutes <= 1440
+        ):
+            raise ValueError("Invalid correction replacement.")
+        with self._tx(True) as db:
+            original = db.execute(
+                """SELECT e.*,m.source,m.sender,m.message_date
+                FROM time_entries e JOIN time_messages m ON m.id=e.batch_id
+                WHERE e.id=? AND m.state='approved' AND m.user_id=e.user_id""",
+                (entry_id,),
+            ).fetchone()
+            if original is None:
+                raise ValueError("Unknown approved time entry.")
+            source, sender, user = (
+                original["source"],
+                original["sender"],
+                original["user_id"],
+            )
+            if catalog.user_for_sender(source, sender) != user:
+                raise PermissionError("Time tracking identity has changed.")
+            outside = False
+            day = None
+            if not void:
+                issue = catalog.require_issue(source, sender, issue_id)
+                if work_date > date.fromisoformat(original["message_date"]):
+                    raise ValueError("Correction date exceeds message date.")
+                day = work_date.isoformat()
+                outside = any(
+                    period.id == issue.period_id
+                    and not period.start <= work_date <= period.end
+                    for period in catalog.periods
+                )
+            if outside != accept_outside_period:
+                raise ValueError("Explicit outside-period acknowledgement required.")
+            previous = db.execute(
+                """SELECT * FROM time_corrections WHERE entry_id=?
+                ORDER BY revision DESC LIMIT 1""",
+                (entry_id,),
+            ).fetchone()
+            current_revision = previous["revision"] if previous else 0
+            values = (issue_id, day, minutes, actor, reason, int(outside))
+            result = (
+                None
+                if void
+                else ApprovedEntry(
+                    entry_id, original["batch_id"], user, issue_id, work_date, minutes
+                )
+            )
+            if current_revision == revision + 1 and previous is not None:
+                if values == tuple(
+                    previous[key]
+                    for key in (
+                        "issue_id",
+                        "work_date",
+                        "minutes",
+                        "actor",
+                        "reason",
+                        "outside_period",
+                    )
+                ):
+                    return result
+            if current_revision != revision:
+                raise ValueError("Stale time correction revision.")
+            if not void:
+                total = db.execute(
+                    "SELECT COALESCE(SUM(minutes),0) FROM effective_time_entries "
+                    "WHERE user_id=? AND work_date=? AND id<>?",
+                    (user, day, entry_id),
+                ).fetchone()[0]
+                if total + minutes > 1440:
+                    raise ValueError("Approved daily minutes would exceed 1440.")
+            db.execute(
+                """INSERT INTO time_corrections
+                (entry_id,revision,issue_id,work_date,minutes,actor,reason,
+                outside_period,ts) VALUES(?,?,?,?,?,?,?,?,?)""",
+                (entry_id, revision + 1, *values, time.time()),
+            )
+            return result
+
     def approved_entries(
         self,
         catalog: TimeCatalog,
@@ -415,7 +568,7 @@ class TimeStore:
             raise ValueError("Invalid export date range.")
         with self._tx() as db:
             rows = db.execute(
-                """SELECT e.* FROM time_entries e
+                """SELECT e.* FROM effective_time_entries e
                 JOIN time_messages m ON m.id=e.batch_id AND m.user_id=e.user_id
                 WHERE m.state='approved' AND e.user_id=?
                 AND e.work_date BETWEEN ? AND ?

@@ -249,13 +249,34 @@ publication; this is the same isolated provider/privacy harness, not a
 full repository clone or Ruff validation. No changes to orders LLM,
 shared production infrastructure or dependencies. See TIME_TRACKING.md.
 
+## Increment 13: approved corrections and reconciliation
+
+On increment 12 head 30b23d26f2bdae6b543a0abbf712fa94e8314aa5,
+all four platform test jobs passed (Linux 3.13: 637 passed, 10 skipped).
+Tests 49147118699 failed only Ruff formatting of one export-test assertion;
+the history security step was skipped. Security 49147118732, installer
+49147118728, audio 49147118712 and Cohere 49147118749 passed.
+Apply the logged Ruff correction without changing the assertion.
+
+Introduce version 2 of the independent time store, with exact version 1
+schema migration, immutable correction revisions and an effective-entry view.
+Require explicit operator reason, current original-user binding, authorized
+replacement issue, valid integer minutes/date and outside-period acknowledgement.
+Allow explicit void or authorized reassignment of a revoked historical issue.
+Exports, approval retries and daily sums use the effective rows. Add synthetic
+tests for retry/stale correction, void, revoked assignments, identity changes,
+daily bounds and migration. No orders code, provider requests or dependencies
+changed. Full local checkout unavailable (GitHub DNS resolution fails);
+current-head CI and Ruff are required before considering this increment verified.
+
 ## Next increment
 
-Verify CI and add explicit time corrections/reconciliation, catalog
-snapshot management and retention; prepare authenticated runtime/operator
-integration without enabling it prematurely. Keep orders inference
-untouched. Full-worker order replay, hard benchmark deadline and matched
-holdout remain mandatory before live evaluation or merge.
+Verify increment 13 CI; extend correction concurrency, rollback and export
+coverage as needed. Add fresh catalog snapshot management and retention;
+prepare authenticated runtime/operator integration without enabling it
+prematurely. Keep orders inference untouched. Full-worker order replay,
+hard benchmark deadline and matched holdout remain mandatory before live
+evaluation or merge.
 
 ## Validation and continuation
 

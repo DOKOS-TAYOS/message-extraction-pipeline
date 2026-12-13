@@ -222,3 +222,41 @@ The catalog and manifest must be protected and backed up separately;
 restoration does not grant authorization or roll back the current catalog.
 Old backups may contain evidence purged later; expire them separately.
 Only synthetic data is used in CI.
+
+
+## Unmounted authenticated operator boundary
+
+`CatalogCoordinator` owns the catalog root and one process-local lock.
+A trusted publisher prepares immutable subdirectories named by their exact
+manifest fingerprint. Publication validates the selected generation, compares
+the expected current pointer, and atomically replaces the small `current`
+file. Readers reload and validate the selected generation while holding
+the same lock through authorization and the database operation. A stale
+review fingerprint cannot authorize a mutation after publication. Missing
+or altered generations fail closed. No fallback is provided.
+
+Only a single coordinator in a single process may publish or operate on
+a catalog root. Local directories must be private and trusted; direct edits,
+multiple processes, rollback by a trusted publisher and power-loss durability
+are not controlled by this lock. The publisher is a local service operation,
+not an HTTP endpoint. Catalog initialization and immutable generation
+preparation are administrative responsibilities.
+
+`time_operator_router` is an explicitly constructed, unmounted FastAPI
+router for synthetic integration. It requires a separate configured bearer
+token (at least 32 UTF-8 bytes) and server-selected audit actor. It exposes
+bounded pending review listing, detail and explicit revise/approve/reject
+operations. The caller cannot supply an actor. JSON mutation bodies are
+bounded and strictly validated; errors omit private payloads. Review detail
+contains evidence and is restricted to the trusted global operator, with
+current sender binding checks and filtered candidate references. Changed
+or revoked bindings deny detail and mutations. Approval rechecks assignments,
+revision and warnings within the existing store transaction. Mutations
+require the catalog fingerprint displayed during review.
+
+This is not a multi-user authorization system, a public ingress endpoint,
+or a production deployment. Keep credentials and catalog private, require
+HTTPS, and use only a trusted server-side client. No runtime selector,
+orders router, source ingestion, inference worker, or automatic approval is
+changed. The next step is isolated authenticated ingress and a durable
+time worker with budget and lifecycle checks before enabling the module.

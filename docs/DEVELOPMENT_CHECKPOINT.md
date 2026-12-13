@@ -333,12 +333,33 @@ of a read-only descriptor; the catalog newline regression passed.
 Open the private temporary snapshot in read/write mode for fsync.
 No other production behavior changes. Recheck all current-head CI.
 
+On ca6da6639d02ce213a2bc55c6f533d81bee37549, Tests 49149976153 passed
+all four platform jobs and quality-and-secrets (Linux 3.13: 656 passed,
+10 skipped). Security 49149976158, CPU audio 49149976306 and Cohere
+49149976170 passed; installer 49149976243 remained in progress at inspection.
+The Windows portability corrections and orders preservation tests passed.
+
+## Increment 16: serialized catalog and authenticated review boundary
+
+Add a single-process catalog coordinator with immutable fingerprint-named
+generations, expected-pointer checks and atomic pointer publication.
+Hold the same lock through catalog validation and authorization-sensitive
+review operations. No cross-process or untrusted-filesystem guarantee.
+Add a separate, unmounted bearer-authenticated time operator router with
+bounded review listing, evidence detail and explicit revise/approve/reject.
+Pin the reviewed fingerprint and revision, recheck current sender binding
+and assignment at approval, and derive the audit actor from server
+configuration. Add synthetic API and catalog concurrency cases. No orders
+code, module selector, production mounting, dependencies or paid inference
+changes. Full local checkout remains blocked by DNS; current-head CI and
+Ruff must verify this increment.
+
 ## Next increment
 
-Verify increment 15 CI and extend retention/recovery edge cases if needed.
-Prepare authenticated time operator/runtime integration, including catalog
-publication serialization and authorization rechecks, without enabling it
-prematurely. Keep orders inference untouched. Full-worker order replay,
+Verify increment 16 CI. Develop isolated authenticated time ingress and
+durable worker composition with current catalog checks, deduplication,
+inference budget, retry/recovery and privacy controls. Keep the module
+disabled until acceptance; preserve orders. Full-worker order replay,
 hard benchmark deadline and matched holdout remain mandatory before live
 evaluation or merge.
 

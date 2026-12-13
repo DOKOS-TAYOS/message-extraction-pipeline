@@ -330,6 +330,28 @@ class TimeStore:
             _audit(db, batch_id, 0, "stage", "pipeline")
             return batch_id
 
+    def pending_reviews(
+        self, catalog: TimeCatalog, after: int = 0
+    ) -> tuple[list[dict], int | None]:
+        """Bounded operator listing, omitting revoked or rebound identities."""
+        if type(after) is not int or not 0 <= after <= 2**63 - 1:
+            raise ValueError("Invalid review cursor.")
+        bindings = {
+            (source, sender): user for source, sender, user in catalog.bindings
+        }
+        with self._tx() as db:
+            rows = db.execute(
+                """SELECT id,revision,source,sender,user_id FROM time_messages
+                WHERE state='review' AND id>? ORDER BY id LIMIT 101""",
+                (after,),
+            ).fetchall()
+            items = [
+                {"id": row["id"], "revision": row["revision"], "user_id": row["user_id"]}
+                for row in rows[:100]
+                if bindings.get((row["source"], row["sender"])) == row["user_id"]
+            ]
+            return items, rows[99]["id"] if len(rows) > 100 else None
+
     def review(self, batch_id: int, catalog: TimeCatalog) -> Review:
         with self._tx() as db:
             row = _load(db, batch_id)

@@ -305,11 +305,13 @@ def test_migrate_exact_version_one(tmp_path: Path) -> None:
     batch = store.stage("m1", context, result, catalog)
     entry = store.approve(batch, 0, catalog, actor="operator")[0]
     with sqlite3.connect(store.path) as db:
+        db.execute("DROP TABLE time_call_budget")
+        db.execute("DROP TABLE time_jobs")
         db.execute("DROP VIEW effective_time_entries")
         db.execute("DROP TABLE time_corrections")
         db.execute("PRAGMA user_version=1")
     reopened = TimeStore(store.path)
-    assert scalar(reopened, "PRAGMA user_version") == 2
+    assert scalar(reopened, "PRAGMA user_version") == 3
     assert reopened.approve(batch, 0, catalog, actor="operator") == (entry,)
     assert scalar(reopened, "SELECT COUNT(*) FROM time_corrections") == 0
 

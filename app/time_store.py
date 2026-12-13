@@ -17,7 +17,7 @@ from app.time_validation import TimeValidation, validate_time
 
 DATABASE_FILENAME = "time_tracking.sqlite3"
 APPLICATION_ID = 0x4D455054
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_EXPORT_DAYS = 366
 MAX_EXPORT_ENTRIES = 20_000
 MAX_PURGE_BATCHES = 1000
@@ -94,6 +94,33 @@ LEFT JOIN time_corrections c ON c.entry_id=e.id AND c.revision=(
 WHERE c.entry_id IS NULL OR c.minutes IS NOT NULL;
 """
 SCHEMA += CORRECTION_SCHEMA
+SCHEMA_V2 = SCHEMA
+QUEUE_SCHEMA = """
+CREATE TABLE time_jobs (
+    id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    timestamp INTEGER NOT NULL,
+    message_date TEXT NOT NULL,
+    text TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('waiting','running','done','failed')),
+    attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 3),
+    next_at REAL NOT NULL,
+    error TEXT NOT NULL DEFAULT '',
+    batch_id INTEGER REFERENCES time_messages(id),
+    UNIQUE(source,message_id),
+    CHECK((state='done')=(batch_id IS NOT NULL)),
+    CHECK(state NOT IN ('done','failed') OR text='')
+);
+CREATE INDEX time_job_ready ON time_jobs(state,next_at,id);
+CREATE TABLE time_call_budget (
+    utc_day INTEGER PRIMARY KEY,
+    reserved INTEGER NOT NULL CHECK(reserved>0)
+);
+"""
+SCHEMA += QUEUE_SCHEMA
 
 ACKNOWLEDGEABLE = frozenset({"implicit_date", "outside_period"})
 
@@ -231,18 +258,23 @@ class TimeStore:
             else:
                 if application_id != APPLICATION_ID or version not in (
                     1,
+                    2,
                     SCHEMA_VERSION,
                 ):
                     raise ValueError("Incompatible time tracking database.")
                 expected = sqlite3.connect(":memory:")
                 try:
-                    _create_schema(expected, SCHEMA_V1 if version == 1 else SCHEMA)
+                    _create_schema(
+                        expected, {1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA}[version]
+                    )
                     if actual != _schema(expected):
                         raise ValueError("Incompatible time tracking schema.")
                 finally:
                     expected.close()
                 if version == 1:
                     _create_schema(db, CORRECTION_SCHEMA)
+                if version < 3:
+                    _create_schema(db, QUEUE_SCHEMA)
                     db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             db.commit()
         except BaseException:
@@ -284,51 +316,61 @@ class TimeStore:
         ):
             raise ValueError("Invalid message identifier.")
         with self._tx(True) as db:
-            validate_time(result, context, catalog)
-            row = db.execute(
-                "SELECT * FROM time_messages WHERE source=? AND message_id=?",
-                (context.source, message_id),
-            ).fetchone()
-            if row is not None:
-                if db.execute(
-                    "SELECT 1 FROM time_audit WHERE batch_id=? AND action='purge_evidence'",
-                    (row["id"],),
-                ).fetchone():
-                    raise ValueError("Time message evidence has expired.")
-                if (
-                    row["sender"],
-                    row["user_id"],
-                    row["message_date"],
-                    row["text"],
-                ) != (
-                    context.sender,
-                    context.user_id,
-                    context.message_date.isoformat(),
-                    context.text,
-                ):
-                    raise ValueError("Conflicting time message identity.")
-                return row["id"]
-            cursor = db.execute(
-                """INSERT INTO time_messages
-                (source,message_id,sender,user_id,message_date,text,refs,state,revision)
-                VALUES(?,?,?,?,?,?,?,'review',0)""",
-                (
-                    context.source,
-                    message_id,
-                    context.sender,
-                    context.user_id,
-                    context.message_date.isoformat(),
-                    context.text,
-                    json.dumps(context.references),
-                ),
-            )
-            batch_id = cursor.lastrowid
-            db.execute(
-                "INSERT INTO time_revisions VALUES(?,?,?)",
-                (batch_id, 0, result.model_dump_json()),
-            )
-            _audit(db, batch_id, 0, "stage", "pipeline")
-            return batch_id
+            return self._stage(db, message_id, context, result, catalog)
+
+    def _stage(
+        self,
+        db: sqlite3.Connection,
+        message_id: str,
+        context: TimeContext,
+        result: TimeExtraction,
+        catalog: TimeCatalog,
+    ) -> int:
+        validate_time(result, context, catalog)
+        row = db.execute(
+            "SELECT * FROM time_messages WHERE source=? AND message_id=?",
+            (context.source, message_id),
+        ).fetchone()
+        if row is not None:
+            if db.execute(
+                "SELECT 1 FROM time_audit WHERE batch_id=? AND action='purge_evidence'",
+                (row["id"],),
+            ).fetchone():
+                raise ValueError("Time message evidence has expired.")
+            if (
+                row["sender"],
+                row["user_id"],
+                row["message_date"],
+                row["text"],
+            ) != (
+                context.sender,
+                context.user_id,
+                context.message_date.isoformat(),
+                context.text,
+            ):
+                raise ValueError("Conflicting time message identity.")
+            return row["id"]
+        cursor = db.execute(
+            """INSERT INTO time_messages
+            (source,message_id,sender,user_id,message_date,text,refs,state,revision)
+            VALUES(?,?,?,?,?,?,?,'review',0)""",
+            (
+                context.source,
+                message_id,
+                context.sender,
+                context.user_id,
+                context.message_date.isoformat(),
+                context.text,
+                json.dumps(context.references),
+            ),
+        )
+        batch_id = cursor.lastrowid
+        db.execute(
+            "INSERT INTO time_revisions VALUES(?,?,?)",
+            (batch_id, 0, result.model_dump_json()),
+        )
+        _audit(db, batch_id, 0, "stage", "pipeline")
+        return batch_id
 
     def pending_reviews(
         self, catalog: TimeCatalog, after: int = 0

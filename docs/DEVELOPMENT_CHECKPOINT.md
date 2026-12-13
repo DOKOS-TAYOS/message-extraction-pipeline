@@ -359,14 +359,37 @@ reported only formatting changes in the Ruff check of three files.
 Apply the exact formatter changes; the platform test jobs were still
 running at inspection. Recheck all current-head CI.
 
+On 3ccbe980b85d27fc1e4e4781d3c40bded399ebf2, Tests 49150532589
+passed all four platform jobs and quality-and-secrets (Linux 3.13:
+660 passed, 10 skipped). Audio 49150532675 and Cohere 49150532744 passed.
+Security 49150532631 failed before the audit because ensurepip in venv
+creation received SIGBUS; no dependency finding was produced. Do not
+change audit controls; rerun on the next head. Installer 49150532671
+was still running. Orders preservation passed in Tests.
+
+## Increment 17: authenticated inbox and durable worker
+
+Add an unmounted source-specific HMAC bridge with bounded signed JSON,
+trusted timestamp/date and current sender mapping. Add schema version 3
+with exact v1/v2 migration, durable deduplication, bounded pending queue,
+three attempts per job and a persisted UTC-day call reservation ledger.
+Use one synchronous worker with the catalog lock held through authorization,
+the unchanged time privacy pipeline and atomic review staging/completion.
+Retry only transport/429/5xx failures; recover interrupted reservations
+without refund, clear terminal queue text and persist stable error codes.
+No automatic approval, provider calls in CI, production mounting or orders
+changes. Add synthetic ingress, budget/retry, crash recovery, rebinding
+and migration tests. Full local checkout remains blocked by DNS;
+current-head CI and Ruff must verify this increment.
+
 ## Next increment
 
-Verify increment 16 CI. Develop isolated authenticated time ingress and
-durable worker composition with current catalog checks, deduplication,
-inference budget, retry/recovery and privacy controls. Keep the module
-disabled until acceptance; preserve orders. Full-worker order replay,
-hard benchmark deadline and matched holdout remain mandatory before live
-evaluation or merge.
+Verify increment 17 CI. Harden worker edge cases and retention/recovery,
+add isolated lifecycle composition and test authenticated export and
+operator correction access before considering module activation. Keep
+orders inference untouched. Full-worker order replay, hard benchmark
+deadline and matched holdout remain mandatory before live evaluation or
+merge.
 
 ## Validation and continuation
 

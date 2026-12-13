@@ -69,7 +69,7 @@ dates beyond yesterday, complex durations and corrections need manual review.
 
 `TimeStore` is an offline trusted local API, not an enabled module. Use a
 separate time_tracking.sqlite3 file (application ID 0x4D455054, schema version
-2). Migrate only the exact identified version 1 schema transactionally;
+3). Migrate only the exact identified version 1 or 2 schemas transactionally;
 reject other or unknown schemas before initialization. Existing file permissions may be tightened.
 Never share the orders database. The store persists original message/evidence
 and candidate references privately; see the offline retention and backup API below.
@@ -260,3 +260,49 @@ HTTPS, and use only a trusted server-side client. No runtime selector,
 orders router, source ingestion, inference worker, or automatic approval is
 changed. The next step is isolated authenticated ingress and a durable
 time worker with budget and lifecycle checks before enabling the module.
+
+
+## Unmounted authenticated ingress and durable worker
+
+A separate `time_ingress_router` accepts one JSON message (id, sender, text,
+integer Unix timestamp) per request at /api/v1/time/ingress/{source}.
+Authenticate the exact bytes with X-Hub-Signature-256, using HMAC-SHA256
+over the ASCII prefix "time-ingress-v1\n{source}\n" followed by the raw body.
+Use distinct configured source secrets of at least 32 UTF-8 bytes; the
+trusted bridge must authenticate the sender before signing. Limit bodies
+to 32,768 bytes and message text to 4,000 characters, derive the message
+date from the timestamp and explicitly configured timezone, and reject
+timestamps over five minutes in the future. This is not a Meta callback.
+Authenticated retries deduplicate by source/message ID, pin the sender,
+user, timestamp and date, and reject conflicting pending text. Terminal
+replays return the original job ID without replacing text or making a
+new provider call. Preexisting offline staged identities are refused.
+
+Schema version 3 adds the time_jobs inbox and daily reservation ledger
+to the independent time store; exact versions 1 and 2 migrate
+transactionally. At most 1,000 waiting/running jobs, three reserved
+attempts per job and a configured positive UTC-day call limit (up to
+10,000). Reserve durably before any provider call, including attempts
+lost to a crash or preflight failure; never refund them. The worker checks
+the current sender binding and assignments before inference, uses the
+existing time-only projection and shared masking, and holds the catalog
+coordinator lock through inference and staging. Revoked/rebound senders
+never reach the provider. Publication may wait for a synchronous call;
+configure adapter timeouts and disable hidden retries. The reservation
+counts adapter calls, not tokens, dollars or a hard wall-clock limit.
+
+`TimeWorker.run_once` processes at most one attempt. Retry transport
+failures, HTTP 429 and 5xx with bounded exponential delay; other errors
+are terminal, with stable codes only. Explicit startup recovery is allowed
+only after the previous worker stopped; interrupted reservations remain
+spent and exhausted jobs fail. Successful review staging and queue
+completion are atomic in one SQLite transaction. Clear duplicate queue
+text on completion or terminal failure; the staged evidence is subject to
+the existing closed-review purge. Pending queue text, identifiers,
+terminal tombstones and the budget ledger remain subject to a separate
+retention policy. Failed jobs have no automatic replay or raw-text recovery.
+No HTTP status endpoint, loop scheduler, external provider calls, source
+adapter configuration or application mounting is enabled. Use one process,
+one coordinator and one worker; a hung provider requires external
+supervision. Backups and restores now cover the complete version 3 store,
+including reservations and pending jobs.

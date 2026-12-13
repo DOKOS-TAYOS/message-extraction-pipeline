@@ -382,6 +382,12 @@ changes. Add synthetic ingress, budget/retry, crash recovery, rebinding
 and migration tests. Full local checkout remains blocked by DNS;
 current-head CI and Ruff must verify this increment.
 
+On 8fb1f715097b8b5c65483fe08cc021508b9c68b3, Linux Python 3.13
+passed 665 tests (10 skipped); Tests 49151541342 flagged an unused
+pytest import before formatting. Add a conflict/retry exhaustion regression
+using pytest, apply formatting and verify persisted identity at completion.
+Recheck all workflows on the resulting head.
+
 ## Next increment
 
 Verify increment 17 CI. Harden worker edge cases and retention/recovery,

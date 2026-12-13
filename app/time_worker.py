@@ -72,14 +72,16 @@ class TimeWorker:
                 self.queue.fail(
                     job,
                     "provider",
-                    retry_after=self.retry_delay * 2 ** (job.attempts - 1)
-                    if retry
-                    else None,
+                    retry_after=(
+                        self.retry_delay * 2 ** (job.attempts - 1) if retry else None
+                    ),
                 )
                 return True
             except httpx.TransportError:
                 self.queue.fail(
-                    job, "provider", retry_after=self.retry_delay * 2 ** (job.attempts - 1)
+                    job,
+                    "provider",
+                    retry_after=self.retry_delay * 2 ** (job.attempts - 1),
                 )
                 return True
             except ValueError:

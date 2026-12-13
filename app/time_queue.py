@@ -59,9 +59,12 @@ class TimeQueue:
                 (source, item.id),
             ).fetchone():
                 raise ValueError("Time message was already staged.")
-            if db.execute(
-                "SELECT COUNT(*) FROM time_jobs WHERE state IN ('waiting','running')"
-            ).fetchone()[0] >= MAX_PENDING:
+            if (
+                db.execute(
+                    "SELECT COUNT(*) FROM time_jobs WHERE state IN ('waiting','running')"
+                ).fetchone()[0]
+                >= MAX_PENDING
+            ):
                 raise ValueError("Time inbox is full.")
             cursor = db.execute(
                 """INSERT INTO time_jobs
@@ -121,19 +124,44 @@ class TimeQueue:
             )
 
     def complete(
-        self, job: TimeJob, context: TimeContext, result: TimeExtraction, catalog: TimeCatalog
+        self,
+        job: TimeJob,
+        context: TimeContext,
+        result: TimeExtraction,
+        catalog: TimeCatalog,
     ) -> int:
         """Atomically stage the review and remove the duplicate queue text."""
-        if (context.source, context.sender, context.user_id, context.text, context.message_date) != (
-            job.source, job.sender, job.user_id, job.text, job.message_date
-        ):
+        if (
+            context.source,
+            context.sender,
+            context.user_id,
+            context.text,
+            context.message_date,
+        ) != (job.source, job.sender, job.user_id, job.text, job.message_date):
             raise ValueError("Conflicting time job context.")
         with self.store._tx(True) as db:
-            if not db.execute(
-                "SELECT 1 FROM time_jobs WHERE id=? AND state='running' AND attempts=?",
+            row = db.execute(
+                "SELECT * FROM time_jobs WHERE id=? AND state='running' AND attempts=?",
                 (job.id, job.attempts),
-            ).fetchone():
+            ).fetchone()
+            if row is None:
                 raise ValueError("Stale time job attempt.")
+            if (
+                row["source"],
+                row["message_id"],
+                row["sender"],
+                row["user_id"],
+                row["text"],
+                row["message_date"],
+            ) != (
+                job.source,
+                job.message_id,
+                job.sender,
+                job.user_id,
+                job.text,
+                job.message_date.isoformat(),
+            ):
+                raise ValueError("Conflicting persisted job identity.")
             batch = self.store._stage(db, job.message_id, context, result, catalog)
             db.execute(
                 "UPDATE time_jobs SET state='done',text='',error='',batch_id=? WHERE id=?",

@@ -87,21 +87,24 @@ class FakeProvider:
         assert "synthetic-a" not in str(request.data)
         if self.calls <= self.failures:
             raise httpx.ReadTimeout("synthetic private error")
-        return request.schema.model_validate(
-            {
-                "intent": "log",
-                "activities": [
-                    {
-                        "candidate": "C01",
-                        "minutes": 25,
-                        "work_date": request.data["message_date"],
-                        "date_evidence": "Hoy",
-                        "duration_evidence": "25 minutos",
-                        "evidence": "25 minutos informe",
-                    }
-                ],
-            }
-        ), {}
+        return (
+            request.schema.model_validate(
+                {
+                    "intent": "log",
+                    "activities": [
+                        {
+                            "candidate": "C01",
+                            "minutes": 25,
+                            "work_date": request.data["message_date"],
+                            "date_evidence": "Hoy",
+                            "duration_evidence": "25 minutos",
+                            "evidence": "25 minutos informe",
+                        }
+                    ],
+                }
+            ),
+            {},
+        )
 
 
 def state(queue: TimeQueue, job: int) -> tuple:
@@ -119,9 +122,12 @@ def test_signed_ingress_and_manual_review(tmp_path: Path) -> None:
         time_ingress_router(queue, catalogs, secrets={"bridge": SECRET}, timezone=UTC)
     )
     body = message().model_dump_json().encode()
-    signature = "sha256=" + hmac.new(
-        SECRET.encode(), b"time-ingress-v1\nbridge\n" + body, hashlib.sha256
-    ).hexdigest()
+    signature = (
+        "sha256="
+        + hmac.new(
+            SECRET.encode(), b"time-ingress-v1\nbridge\n" + body, hashlib.sha256
+        ).hexdigest()
+    )
     headers = {"Content-Type": "application/json", "X-Hub-Signature-256": signature}
     path = "/api/v1/time/ingress/bridge"
     with TestClient(app) as client:
@@ -134,9 +140,14 @@ def test_signed_ingress_and_manual_review(tmp_path: Path) -> None:
         changed = json.loads(body)
         changed["sender"] = "unknown"
         unauthorized = json.dumps(changed).encode()
-        headers["X-Hub-Signature-256"] = "sha256=" + hmac.new(
-            SECRET.encode(), b"time-ingress-v1\nbridge\n" + unauthorized, hashlib.sha256
-        ).hexdigest()
+        headers["X-Hub-Signature-256"] = (
+            "sha256="
+            + hmac.new(
+                SECRET.encode(),
+                b"time-ingress-v1\nbridge\n" + unauthorized,
+                hashlib.sha256,
+            ).hexdigest()
+        )
         assert client.post(path, content=unauthorized, headers=headers).status_code == 403
     provider = FakeProvider()
     worker = TimeWorker(queue, catalogs, provider, "mock", daily_calls=5)
@@ -148,10 +159,16 @@ def test_signed_ingress_and_manual_review(tmp_path: Path) -> None:
         review = queue.store.review(batch, snapshot.catalog)
         assert review.state == "review"
         assert review.validation.drafts[0].minutes == 25
-        assert queue.store.approved_entries(
-            snapshot.catalog, "bridge", "synthetic-a", review.context.message_date,
-            review.context.message_date,
-        ) == ()
+        assert (
+            queue.store.approved_entries(
+                snapshot.catalog,
+                "bridge",
+                "synthetic-a",
+                review.context.message_date,
+                review.context.message_date,
+            )
+            == ()
+        )
 
 
 def test_persistent_budget_and_retry(tmp_path: Path) -> None:
@@ -212,3 +229,20 @@ def test_migrate_version_two(tmp_path: Path) -> None:
     reopened = TimeQueue(TimeStore(queue.store.path))
     job = enqueue(catalogs, reopened, message())
     assert state(reopened, job)[:2] == ("waiting", 0)
+
+
+def test_conflicting_pending_text_and_retry_exhaustion(tmp_path: Path) -> None:
+    catalogs, queue, _ = setup(tmp_path)
+    item = message()
+    job = enqueue(catalogs, queue, item)
+    changed = item.model_copy(update={"text": "Hoy 30 minutos informe"})
+    with pytest.raises(ValueError, match="Conflicting"):
+        enqueue(catalogs, queue, changed)
+    provider = FakeProvider(failures=3)
+    worker = TimeWorker(queue, catalogs, provider, "mock", daily_calls=5, retry_delay=0)
+    for _ in range(3):
+        assert worker.run_once()
+    assert state(queue, job) == ("failed", 3, "", "provider", None)
+    assert enqueue(catalogs, queue, item) == job
+    assert not worker.run_once()
+    assert provider.calls == 3

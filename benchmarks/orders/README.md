@@ -689,7 +689,7 @@ reruns, or merge. Stop on failure. ChatGPT will decide whether the
 measured candidate merits production integration.
 
 
-### Explicit total integration: next offline execution
+### Completed offline execution: explicit total integration
 
 At `be2a28e8722b853127663a585998eac89cd74ee9`, the candidate replay reproduced the integrated
 date reference and repaired all eight identified legacy cases: 300 ->
@@ -737,3 +737,73 @@ quantity evidence and correction chronology. No policy or label changes
 in this increment. Consider a separate Cloud full-suite comparison
 under a fresh explicit budget approval once shared changes are verified;
 the paired Cloud subset cannot establish full-suite improvements.
+
+
+### Final frozen holdout: local run and offline Cloud preflight
+
+Development tuning is closed. At `9177b019d8f32876f20dccb3486cf2b2664af6d7`, the integrated total
+replay matches its candidate (eight legacy repairs, no regressions).
+Ruff, 486 tests (10 skipped) and fixture verification passed according
+to the maintainer. The replay-adjusted local development score is
+568/660 (86.06%); zero incorrect unreviewed results. The rejected
+ambiguity prompt stays rejected. The maintainer decided that an exact
+validated whole-line deletion does not inherently require review.
+Keep original labels and historical counters intact; separately report
+exact pure line-removal review exceptions and remaining missed reviews.
+Do not add a blanket removal review rule.
+
+Freeze the final evaluation configuration: the current integrated
+implementation, action-clarification-v1.txt as trusted business
+instructions (not the rejected ambiguity file), Qwen3.5-4B and GPT-6 Luna,
+same canonical synthetic catalog, no fallback, automatic acceptance off,
+2000 output tokens, timeout 120 seconds. Deployment must explicitly use
+the same trusted instructions; the base prompt alone is not the measured
+configuration. This is a one-time generalization assessment, not another
+tuning loop. No repetition of the 660 development cases.
+
+Use ONLY the original synthetic 75-case holdout from the pre-development
+baseline diagnostic archive message-extraction-pipeline-baseline-diagnostic-20261212.zip
+(member data/generalization-holdout-75.jsonl).
+If not already present, extract just that member, byte-for-byte, to the
+ignored repo data/generalization-holdout-75.jsonl. Do not view its text,
+regenerate it, modify labels, or commit it. The launcher checks its
+pre-existing SHA-256 from the original archive. No real conversations.
+Private reports are stored under data/order-benchmark/final-holdout-v1;
+each mode has an exclusive one-shot directory. No raw extraction capture,
+no public per-case diagnostics. Do not delete the marker or retry if
+blocked; preserve partial evidence and report actual completion.
+
+Run from the clean synchronized checkout:
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest -q tests/test_bounded_order_benchmark.py tests/test_final_holdout.py
+.\.venv\Scripts\python.exe -m benchmarks.orders.run_final_holdout local
+.\.venv\Scripts\python.exe -m benchmarks.orders.run_final_holdout preflight
+```
+
+Local uses the already installed frozen WSL llama.cpp profile, no model
+download. Both live modes stop after two consecutive errors or a ten-minute
+deadline checked before each case (an in-flight request may finish after
+the deadline). The preflight uses MockTransport only, no credentials,
+zero network calls. Finish both commands before copying any reports into
+the tracked results directory. Stop on failure or server cleanup failure,
+preserve existing results and do not retry. Publish only the aggregate
+public-summary.json files (actual status, no private paths, raw data or
+case IDs) as benchmarks/orders/results/final-holdout-local-v1.json and
+final-holdout-cloud-preflight-v1.json. Return remote SHA; no code edits.
+
+A single later Cloud run requires NEW explicit approval of the estimated
+USD 0.50 budget (75 requests maximum, estimated reservation USD 0.45
+using the previous planning rate, not a guaranteed invoice ceiling).
+Its command, NOT authorized yet, is:
+```powershell
+.\.venv\Scripts\python.exe -m benchmarks.orders.run_final_holdout cloud --approved-budget-usd 0.50
+```
+Only after approval publish its aggregate public-summary.json as
+benchmarks/orders/results/final-holdout-cloud-v1.json. No other paid calls,
+holdout repeats, source tuning based on individual holdout cases, or
+merge to main. Report exactness, review, inference failures, original and
+policy-adjusted review misses, and wrong unreviewed outcomes separately.
+Zero observed unsafe outcomes is not a guarantee of production safety;
+keep automatic acceptance disabled during supervised deployment.

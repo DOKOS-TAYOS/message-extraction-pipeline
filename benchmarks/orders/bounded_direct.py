@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -36,15 +37,19 @@ def run_cases(
     settings: Settings,
     catalog: Any,
     report: Path,
+    *, capture_extraction: bool = True, deadline: float | None = None,
 ) -> tuple[list[dict], str]:
     rows: list[dict] = []
     consecutive = 0
     status = "complete"
     with (report / "cases.jsonl").open("x", encoding="utf-8") as stream:
         for case in cases:
+            if deadline is not None and time.monotonic() >= deadline:
+                status = "stopped: deadline"
+                break
             row = evaluate_case(
                 case, client, settings, settings.model, catalog,
-                capture_extraction=True,
+                capture_extraction=capture_extraction,
             )
             stream.write(json.dumps(row, ensure_ascii=False) + "\n")
             stream.flush()

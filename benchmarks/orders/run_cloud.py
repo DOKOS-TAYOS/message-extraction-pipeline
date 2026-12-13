@@ -43,8 +43,9 @@ RESERVATION_USD = 0.006
 
 
 class RequestGuard:
-    def __init__(self, base: str) -> None:
+    def __init__(self, base: str, *, call_limit: int = CALL_LIMIT) -> None:
         self.base = base
+        self.call_limit = call_limit
         self.calls = 0
         self.max_body_bytes = 0
 
@@ -53,7 +54,7 @@ class RequestGuard:
             raise ValueError("Unexpected Cloud endpoint")
         body = json.loads(request.content)
         if (
-            self.calls >= CALL_LIMIT or len(request.content) > BODY_LIMIT
+            self.calls >= self.call_limit or len(request.content) > BODY_LIMIT
             or set(body) != {"model", "store", "instructions", "input", "max_output_tokens", "text"}
             or body["model"] != MODEL or body["store"] is not False
             or body["max_output_tokens"] != OUTPUT_LIMIT

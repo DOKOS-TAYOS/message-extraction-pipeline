@@ -450,7 +450,11 @@ def main() -> None:
                 status["stages"]["runtime-probe"] = read_json(
                     folder / "runtime-probe" / "summary.json"
                 )
-                status["status"] = "completed bounded probe"
+                status["status"] = (
+                    "completed bounded probe"
+                    if status["stages"]["runtime-probe"]["status"] == "complete"
+                    else "partial or blocked bounded probe"
+                )
                 return
             if args.full_suite:
                 status["stages"][args.full_suite] = direct(

@@ -1,11 +1,15 @@
 """Independent synchronous time worker, not started by the application."""
 
+import time
+from threading import Event, Lock
+
 import httpx
 
 from app.providers import Provider
 from app.time_catalog_coordinator import CatalogCoordinator
 from app.time_queue import TimeQueue
 from app.time_task import extract_time
+from app.worker_runtime import run_worker_loop
 
 
 class TimeWorker:
@@ -35,6 +39,38 @@ class TimeWorker:
         self.model = model
         self.daily_calls = daily_calls
         self.retry_delay = retry_delay
+        self._lifecycle = Lock()
+
+    def run(
+        self,
+        stop: Event,
+        *,
+        worker_interval: float = 1.0,
+        text_retention_days: int = 0,
+    ) -> None:
+        """Explicit isolated lifecycle; never invoked by the orders service."""
+        if (
+            type(worker_interval) not in (int, float)
+            or not 0.1 <= worker_interval <= 60
+            or type(text_retention_days) is not int
+            or not 0 <= text_retention_days <= 3650
+        ):
+            raise ValueError("Invalid time lifecycle configuration.")
+        if not self._lifecycle.acquire(blocking=False):
+            raise ValueError("Time worker lifecycle is already running.")
+        try:
+            if stop.is_set():
+                return
+            self.recover()
+            run_worker_loop(
+                _TimeLifecycle(self),
+                stop,
+                self.run_once,
+                worker_interval=worker_interval,
+                text_retention_days=text_retention_days,
+            )
+        finally:
+            self._lifecycle.release()
 
     def recover(self) -> int:
         """Call only after confirming the old worker has stopped."""
@@ -95,3 +131,22 @@ class TimeWorker:
             # Persistence errors propagate: startup recovery accounts for the attempt.
             self.queue.complete(job, context, result, catalog)
             return True
+
+
+class _TimeLifecycle:
+    """Adapt the existing lifecycle protocol without changing the orders loop."""
+
+    def __init__(self, worker: TimeWorker) -> None:
+        self.worker = worker
+
+    def recover(self) -> None:
+        self.worker.recover()
+
+    def purge_processed_text(self, days: int) -> int:
+        cutoff = time.time() - days * 86400
+        with self.worker.catalogs.current():
+            expired = self.worker.queue.expire_waiting(cutoff)
+            purged = self.worker.queue.store.purge_closed_evidence(
+                cutoff, actor="time-retention"
+            )
+            return expired + purged

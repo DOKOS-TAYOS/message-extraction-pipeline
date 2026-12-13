@@ -1,5 +1,6 @@
 """Durable time inbox and conservative persisted inference reservations."""
 
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import date
@@ -193,6 +194,25 @@ class TimeQueue:
             )
             if updated.rowcount != 1:
                 raise ValueError("Stale time job attempt.")
+
+    def expire_waiting(self, cutoff: float, *, limit: int = 1000) -> int:
+        """Explicit age limit on queued message timestamps; keep replay tombstones."""
+        if (
+            type(cutoff) not in (int, float)
+            or not math.isfinite(cutoff)
+            or not 0 <= cutoff <= time.time()
+            or type(limit) is not int
+            or not 1 <= limit <= 1000
+        ):
+            raise ValueError("Invalid queue retention cutoff or limit.")
+        with self.store._tx(True) as db:
+            updated = db.execute(
+                """UPDATE time_jobs SET state='failed',text='',error='expired'
+                WHERE id IN (SELECT id FROM time_jobs WHERE state='waiting'
+                AND timestamp<? ORDER BY timestamp,id LIMIT ?)""",
+                (cutoff, limit),
+            )
+            return updated.rowcount
 
     def recover(self) -> int:
         """Only at stopped-worker startup; a reserved attempt is never refunded."""

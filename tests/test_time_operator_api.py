@@ -173,3 +173,64 @@ def test_invalid_generation_fails_closed(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="manifest"):
         with catalogs.current():
             pass
+
+
+def test_authenticated_export_and_correction(tmp_path: Path) -> None:
+    catalogs, store, fingerprint, batch = setup(tmp_path)
+    with catalogs.current() as snapshot:
+        entry = store.approve(batch, 0, snapshot.catalog, actor="op")[0]
+    app = FastAPI()
+    app.include_router(time_operator_router(store, catalogs, token=TOKEN, actor="op"))
+    export_path = "/api/v1/time/exports"
+    path = f"/api/v1/time/entries/{entry.id}/correction"
+    payload = {
+        "source": "bridge",
+        "sender": "synthetic-a",
+        "period_id": "S1",
+        "fingerprint": fingerprint,
+        "format": "entries",
+    }
+    correction = {
+        "revision": 0,
+        "fingerprint": fingerprint,
+        "reason": "Synthetic correction",
+        "issue_id": entry.issue_id,
+        "work_date": DAY.isoformat(),
+        "minutes": 35,
+    }
+    with TestClient(app) as client:
+        assert client.post(export_path, json=payload).status_code == 401
+        assert client.get(path).status_code == 401
+        assert client.post(path, json=correction).status_code == 401
+        initial = client.post(export_path, json=payload, headers=HEADERS)
+        assert initial.status_code == 200
+        assert initial.headers["x-time-total-minutes"] == "25"
+        assert initial.headers["cache-control"] == "no-store"
+        assert client.get(path, headers=HEADERS).json()["revision"] == 0
+        changed = client.post(path, json=correction, headers=HEADERS)
+        assert changed.status_code == 200
+        assert changed.json()["revision"] == 1
+        assert (
+            client.post(path, json=correction, headers=HEADERS).json()
+            == changed.json()
+        )
+        matrix = client.post(
+            export_path, json=payload | {"format": "matrix"}, headers=HEADERS
+        )
+        assert matrix.headers["x-time-total-minutes"] == "35"
+        correction.update(revision=1, issue_id=None, work_date=None, minutes=None)
+        assert client.post(path, json=correction, headers=HEADERS).status_code == 200
+        assert client.get(path, headers=HEADERS).json()["void"] is True
+        empty = client.post(export_path, json=payload, headers=HEADERS)
+        assert empty.headers["x-time-total-minutes"] == "0"
+        second = generation(tmp_path, "second", rebound=True)
+        catalogs.publish(second, expected=fingerprint)
+        assert client.get(path, headers=HEADERS).status_code == 403
+        stale = client.post(export_path, json=payload, headers=HEADERS)
+        assert stale.status_code == 409
+        denied = client.post(
+            path,
+            json=correction | {"fingerprint": second},
+            headers=HEADERS,
+        )
+        assert denied.status_code == 403

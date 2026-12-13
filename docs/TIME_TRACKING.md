@@ -306,3 +306,38 @@ adapter configuration or application mounting is enabled. Use one process,
 one coordinator and one worker; a hung provider requires external
 supervision. Backups and restores now cover the complete version 3 store,
 including reservations and pending jobs.
+
+
+## M3 integration boundary
+
+The isolated `TimeWorker.run(stop)` reuses the existing shared worker
+lifecycle and performs explicit startup recovery. Configure a positive
+poll interval; retention is disabled by default (zero days). If enabled
+by an approved operator policy, the daily retention pass purges closed
+review evidence by closure timestamp and expires waiting jobs by the
+signed message timestamp, at most 1,000 per operation. This can discard
+old messages that arrived late; do not enable it without an agreed policy.
+Running jobs and unresolved human reviews are not purged. Terminal queue
+tombstones and budget reservations remain; expired jobs cannot be replayed.
+A single worker/coordinator/process is still required; stop is cooperative
+and cannot interrupt a hung provider. No new scheduler or service is added.
+
+The unmounted operator router exposes POST /api/v1/time/exports with
+source, sender, period_id, fingerprint and format (entries or matrix)
+in the bounded JSON body. A trusted global operator selects the user;
+the store applies current mapping and assignments. A response is a
+private no-store CSV with a fixed filename and numeric totals/count.
+Separate HTTP requests are separate snapshots. No external ERP delivery.
+GET and POST /api/v1/time/entries/{id}/correction expose the current
+correction revision and explicit replacement/void respectively. POST
+requires the displayed fingerprint, expected revision, reason and all
+three nullable replacement fields; actor comes from configuration.
+The status includes the effective historical issue even if unassigned
+for global operator reconciliation; the original sender binding must
+still be valid. No evidence or correction reasons are returned by status.
+
+M3 remains offline/synthetic and is not selectable in the application.
+Do not grow a parallel runtime architecture. After verifying this slice,
+move to M4 (explicit new-issue drafts) and M5 (work reports); defer
+deployment enablement, operational policy, live benchmark and supervised
+acceptance to M6. The orders preservation gate is unchanged.

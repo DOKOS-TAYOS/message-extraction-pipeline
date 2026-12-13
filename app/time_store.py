@@ -556,6 +556,34 @@ class TimeStore:
                 _audit(db, batch_id, row["revision"], "purge_evidence", actor)
             return len(rows)
 
+    def correction_status(self, entry_id: int, catalog: TimeCatalog) -> dict:
+        """Read current correction revision, including a voided entry."""
+        if type(entry_id) is not int or not 1 <= entry_id <= 2**63 - 1:
+            raise ValueError("Invalid time entry ID.")
+        with self._tx() as db:
+            row = db.execute(
+                """SELECT e.user_id,m.source,m.sender,v.issue_id,v.work_date,v.minutes,
+                COALESCE((SELECT MAX(c.revision) FROM time_corrections c
+                WHERE c.entry_id=e.id),0) AS revision
+                FROM time_entries e JOIN time_messages m ON m.id=e.batch_id
+                LEFT JOIN effective_time_entries v ON v.id=e.id
+                WHERE e.id=? AND m.state='approved' AND m.user_id=e.user_id""",
+                (entry_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError("Unknown approved time entry.")
+            if catalog.user_for_sender(row["source"], row["sender"]) != row["user_id"]:
+                raise PermissionError("Time tracking identity has changed.")
+            return {
+                "id": entry_id,
+                "user_id": row["user_id"],
+                "revision": row["revision"],
+                "issue_id": row["issue_id"],
+                "work_date": row["work_date"],
+                "minutes": row["minutes"],
+                "void": row["minutes"] is None,
+            }
+
     def correct_entry(
         self,
         entry_id: int,

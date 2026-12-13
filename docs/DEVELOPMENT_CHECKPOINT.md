@@ -393,14 +393,37 @@ format flagged three files (Tests 49151729097). Apply exactly the
 reported formatting corrections. Platform jobs were still in progress
 at inspection. Verify current-head CI before further changes.
 
+On 5355ef093d9fdf37b458026b4de9c4b518f9c95f, Tests 49151804459
+passed all four platform jobs and quality-and-secrets (Linux 3.13:
+666 passed, 10 skipped). Security 49151804339, audio 49151804475 and
+Cohere 49151804335 passed; installer 49151804496 remained in progress.
+The previous ensurepip failure did not recur. Orders preservation passed.
+
+## Increment 18: close the synthetic M3 integration slice
+
+Roadmap review: M0-M2 are implemented subject to final preservation;
+M3 core acceptance is implemented. Increments 13-17 extended operational
+safety, but further production-only work would delay M4/M5 without
+meeting additional M3 acceptance criteria. Reuse app/worker_runtime.py
+for isolated lifecycle with startup recovery and explicit opt-in age
+retention. Expire waiting jobs by signed message timestamp (preserve
+tombstones), keep running jobs and unresolved reviews. Expose bounded
+authenticated export and correction APIs using existing store logic and
+current catalog fingerprint; no new dependencies/schema/production mount.
+Add synthetic integration tests. No changes to orders behavior.
+Do not claim production readiness, hard wall-clock limits or multi-user
+authorization. Current-head CI remains required.
+
 ## Next increment
 
-Verify increment 17 CI. Harden worker edge cases and retention/recovery,
-add isolated lifecycle composition and test authenticated export and
-operator correction access before considering module activation. Keep
-orders inference untouched. Full-worker order replay, hard benchmark
-deadline and matched holdout remain mandatory before live evaluation or
-merge.
+Verify increment 18 CI; fix only regressions and complete synthetic M3
+acceptance before progressing to M4 explicit new-issue drafts (validated
+schema, stable provisional IDs, reviewed reconciliation, no remote
+creation or importable time rows). Then M5 work reports; defer deployment
+activation, broader operational hardening and model evaluation to M6.
+No new services or generic framework. Preserve orders; full-worker replay,
+hard 1800-second benchmark deadline and matched holdout remain mandatory
+before live evaluation or merge.
 
 ## Validation and continuation
 

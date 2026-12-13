@@ -9,6 +9,7 @@ import time
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event
 
 import httpx
 import pytest
@@ -254,3 +255,40 @@ def test_conflicting_pending_text_and_retry_exhaustion(tmp_path: Path) -> None:
     assert enqueue(catalogs, queue, item) == job
     assert not worker.run_once()
     assert provider.calls == 3
+
+
+def test_expiration_preserves_tombstone_and_running_job(tmp_path: Path) -> None:
+    catalogs, queue, _ = setup(tmp_path)
+    old = message("old").model_copy(update={"timestamp": int(time.time()) - 86400})
+    expired = enqueue(catalogs, queue, old)
+    claimed = queue.claim(5)
+    assert claimed is not None
+    assert queue.expire_waiting(time.time()) == 0
+    queue.recover()
+    assert queue.expire_waiting(time.time()) == 1
+    assert state(queue, expired) == ("failed", 1, "", "expired", None)
+    assert enqueue(catalogs, queue, old) == expired
+    assert queue.claim(5) is None
+
+
+def test_isolated_lifecycle_recovers_and_stops(tmp_path: Path) -> None:
+    catalogs, queue, _ = setup(tmp_path)
+    job = enqueue(catalogs, queue, message())
+    assert queue.claim(5) is not None
+    stop = Event()
+
+    class StoppingProvider(FakeProvider):
+        def generate(
+            self, model: str, request: StructuredRequest
+        ) -> tuple[BaseModel, dict]:
+            result = super().generate(model, request)
+            stop.set()
+            return result
+
+    provider = StoppingProvider()
+    worker = TimeWorker(queue, catalogs, provider, "mock", daily_calls=5)
+    worker.run(stop)
+    assert provider.calls == 1
+    assert state(queue, job)[:4] == ("done", 2, "", "")
+    worker.run(stop)
+    assert provider.calls == 1

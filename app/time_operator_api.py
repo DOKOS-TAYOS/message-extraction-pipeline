@@ -1,16 +1,18 @@
 """Unmounted time-review operator API for synthetic integration testing."""
 
 import hmac
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.time_catalog import TimeCatalog
 from app.time_catalog_coordinator import CatalogCoordinator
+from app.time_export import export_period
 from app.time_store import Review, TimeStore
 from app.time_task import TimeExtraction
 
@@ -28,6 +30,39 @@ class Resolution(BaseModel):
     accepted_warnings: list[Literal["implicit_date", "outside_period"]] = Field(
         default_factory=list, max_length=2
     )
+
+
+class Correction(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    revision: int = Field(ge=0, le=2**63 - 2)
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    reason: str = Field(min_length=1, max_length=500)
+    issue_id: str | None = Field(max_length=128)
+    work_date: date | None
+    minutes: int | None = Field(ge=1, le=1440)
+    accept_outside_period: bool = False
+
+
+class ExportRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    source: str = Field(min_length=1, max_length=64)
+    sender: str = Field(min_length=1, max_length=512)
+    period_id: str = Field(min_length=1, max_length=128)
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    format: Literal["entries", "matrix"]
+
+
+async def _body(request: Request) -> bytearray:
+    if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        raise HTTPException(415, headers=_NO_STORE)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_BODY:
+            raise HTTPException(413, headers=_NO_STORE)
+        body.extend(chunk)
+    return body
 
 
 def _response(data: dict) -> JSONResponse:
@@ -149,16 +184,7 @@ def time_operator_router(
 
     @router.post("/reviews/{batch_id}/resolve")
     async def resolve_review(batch_id: int, request: Request) -> JSONResponse:
-        if (
-            request.headers.get("content-type", "").split(";", 1)[0]
-            != "application/json"
-        ):
-            raise HTTPException(415, headers=_NO_STORE)
-        body = bytearray()
-        async for chunk in request.stream():
-            if len(body) + len(chunk) > MAX_BODY:
-                raise HTTPException(413, headers=_NO_STORE)
-            body.extend(chunk)
+        body = await _body(request)
         try:
             data = Resolution.model_validate_json(body)
         except ValidationError:
@@ -170,6 +196,89 @@ def time_operator_router(
         except (ValueError, OSError):
             raise HTTPException(
                 409, "Time resolution refused.", headers=_NO_STORE
+            ) from None
+
+    @router.get("/entries/{entry_id}/correction")
+    def correction_detail(entry_id: int) -> JSONResponse:
+        try:
+            with catalogs.current() as snapshot:
+                data = store.correction_status(entry_id, snapshot.catalog)
+                return _response(data | {"fingerprint": snapshot.fingerprint})
+        except PermissionError:
+            raise HTTPException(403, headers=_NO_STORE) from None
+        except (ValueError, OSError):
+            raise HTTPException(
+                409, "Time entry unavailable.", headers=_NO_STORE
+            ) from None
+
+    def correct(entry_id: int, data: Correction) -> dict:
+        if not 1 <= entry_id <= 2**63 - 1:
+            raise ValueError("Invalid time entry ID.")
+        with catalogs.current(data.fingerprint) as snapshot:
+            entry = store.correct_entry(
+                entry_id,
+                data.revision,
+                snapshot.catalog,
+                actor=actor,
+                reason=data.reason,
+                issue_id=data.issue_id,
+                work_date=data.work_date,
+                minutes=data.minutes,
+                accept_outside_period=data.accept_outside_period,
+            )
+            return {"revision": data.revision + 1, "entry": entry}
+
+    @router.post("/entries/{entry_id}/correction")
+    async def correction(entry_id: int, request: Request) -> JSONResponse:
+        body = await _body(request)
+        try:
+            data = Correction.model_validate_json(body)
+        except ValidationError:
+            raise HTTPException(422, "Invalid correction.", headers=_NO_STORE) from None
+        try:
+            return _response(await run_in_threadpool(correct, entry_id, data))
+        except PermissionError:
+            raise HTTPException(403, headers=_NO_STORE) from None
+        except (ValueError, OSError):
+            raise HTTPException(
+                409, "Time correction refused.", headers=_NO_STORE
+            ) from None
+
+    def download(data: ExportRequest) -> Response:
+        with catalogs.current(data.fingerprint) as snapshot:
+            result = export_period(
+                store, snapshot.catalog, data.source, data.sender, data.period_id
+            )
+            content = (
+                result.entries_csv if data.format == "entries" else result.matrix_csv
+            )
+            return Response(
+                content,
+                media_type="text/csv",
+                headers={
+                    **_NO_STORE,
+                    "Content-Disposition": f'attachment; filename="time-{data.format}.csv"',
+                    "X-Time-Total-Minutes": str(result.total_minutes),
+                    "X-Time-Entry-Count": str(result.entry_count),
+                },
+            )
+
+    @router.post("/exports")
+    async def export(request: Request) -> Response:
+        body = await _body(request)
+        try:
+            data = ExportRequest.model_validate_json(body)
+        except ValidationError:
+            raise HTTPException(
+                422, "Invalid export request.", headers=_NO_STORE
+            ) from None
+        try:
+            return await run_in_threadpool(download, data)
+        except PermissionError:
+            raise HTTPException(403, headers=_NO_STORE) from None
+        except (ValueError, OSError):
+            raise HTTPException(
+                409, "Time export refused.", headers=_NO_STORE
             ) from None
 
     return router

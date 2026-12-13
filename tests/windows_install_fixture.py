@@ -8,7 +8,11 @@ from pathlib import Path
 from app.domain import Line, Order
 from app.store import Store
 from app.time_catalog_coordinator import CatalogCoordinator
-from app.time_catalog_snapshot import MANIFEST_FILENAME, load_time_snapshot, prepare_manifest
+from app.time_catalog_snapshot import (
+    MANIFEST_FILENAME,
+    load_time_snapshot,
+    prepare_manifest,
+)
 from scripts.demo import create_examples
 
 
@@ -16,13 +20,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=["prepare", "insert", "verify", "prepare-time-pilot", "prepare-report-pilot"],
+        choices=[
+            "prepare",
+            "insert",
+            "verify",
+            "prepare-time-pilot",
+            "prepare-report-pilot",
+        ],
     )
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
     directory = args.directory
     if args.action in {"prepare-time-pilot", "prepare-report-pilot"}:
-        module = "time_tracking" if args.action == "prepare-time-pilot" else "work_reports"
+        module = (
+            "time_tracking" if args.action == "prepare-time-pilot" else "work_reports"
+        )
         directory.mkdir(parents=True, exist_ok=False)
         (directory / ".env").write_text("DEMO_MODE=1\n", encoding="utf-8")
         (directory / "pipeline.toml").write_text(

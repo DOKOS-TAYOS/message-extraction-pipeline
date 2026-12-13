@@ -12,10 +12,12 @@ class ModuleSpec:
 
 
 ORDERS = ModuleSpec("orders", "orders.sqlite3", ("xlsx", "json"), 0x4D45504F)
-
-
-TIME_TRACKING = ModuleSpec("time_tracking", "time_tracking.sqlite3", ("csv",), 0x4D455054)
-WORK_REPORTS = ModuleSpec("work_reports", "work_reports.sqlite3", ("json", "text"), 0x4D455052)
+TIME_TRACKING = ModuleSpec(
+    "time_tracking", "time_tracking.sqlite3", ("csv",), 0x4D455054
+)
+WORK_REPORTS = ModuleSpec(
+    "work_reports", "work_reports.sqlite3", ("json", "text"), 0x4D455052
+)
 
 
 def select_module(identifier: str, *, allow_pilot: bool = False) -> ModuleSpec:

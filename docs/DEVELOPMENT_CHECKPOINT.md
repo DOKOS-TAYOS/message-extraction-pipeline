@@ -492,6 +492,11 @@ orders-only; do not claim full installer parity. Review historical
 benchmark source guards and deadline gap; record acceptance requirements
 in docs/MODULE_ACCEPTANCE.md. Verify current-head CI.
 
+On 25acf4cd64eff3941bd59e8c760f963eb8426c0b, Tests 49154484205
+flagged two Ruff import layout errors before formatting. Apply the
+reported import and layout corrections; no runtime behavior change.
+Platform checks were still in progress at inspection.
+
 ## Next increment
 
 Verify increment 21 CI and correct only regressions. Continue M6 with

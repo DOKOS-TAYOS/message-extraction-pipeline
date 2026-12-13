@@ -95,9 +95,7 @@ class Settings:
         e = dict(os.environ)
         if pipeline_file.is_file():
             e.update(load_pipeline_config(pipeline_file))
-        module = select_module(
-            e.get("MEP_MODULE", "orders"), allow_pilot=allow_pilot
-        )
+        module = select_module(e.get("MEP_MODULE", "orders"), allow_pilot=allow_pilot)
         if module.identifier != "orders" and e.get("TASK_INSTRUCTIONS_FILE", ""):
             raise ValueError("Order instructions are not supported in module pilots.")
         for flag in (

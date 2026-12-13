@@ -3,7 +3,13 @@
 from dataclasses import dataclass
 
 from app.issue_drafts import IssueDraftStore
-from app.module_spec import ORDERS, TIME_TRACKING, WORK_REPORTS, ModuleSpec, select_module
+from app.module_spec import (
+    ORDERS,
+    TIME_TRACKING,
+    WORK_REPORTS,
+    ModuleSpec,
+    select_module,
+)
 from app.report_store import ReportStore
 from app.settings import Settings
 from app.time_catalog_coordinator import CatalogCoordinator

@@ -3,6 +3,7 @@
 import json
 import math
 import re
+import subprocess
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -121,28 +122,88 @@ def inspect_run(run: Path, suite: str, summary: dict[str, Any]) -> dict[str, Any
     }
 
 
+def legacy_candidates(original: dict[str, Any]) -> dict[str, Any]:
+    """Recover matching synthetic prefixes even when the final summary is absent."""
+    candidates = []
+    rejected = 0
+    for meta_path in sorted(
+        (REPO / "data" / "order-benchmark").glob(
+            "*/marketing-profile/legacy-360/metadata.json"
+        )
+    ):
+        run = meta_path.parents[2]
+        try:
+            meta = load_json(meta_path)
+            if not isinstance(meta, dict):
+                raise ValueError("invalid metadata")
+            if (
+                meta.get("provider") != "llama_cpp"
+                or meta.get("model") != "qwen3.5-4b"
+                or meta.get("prompt_version") != original["prompt_version"]
+                or meta.get("dataset_sha256") != sha(ROOT / "fixtures" / "legacy-360.v2.jsonl")
+            ):
+                continue
+            summary_path = run / "public-summary.json"
+            summary = {"prompt_version": original["prompt_version"], "status": "unavailable"}
+            summary_state = "missing"
+            if summary_path.is_file():
+                summary_state = "invalid"
+                try:
+                    loaded = load_json(summary_path)
+                    if isinstance(loaded, dict) and loaded.get("prompt_version") == original["prompt_version"]:
+                        summary = loaded
+                        summary_state = "present"
+                except (OSError, ValueError):
+                    pass
+            result = inspect_run(run, "legacy-360", summary)
+            revision = summary.get("source_revision")
+            verified = False
+            if (
+                summary_state == "present"
+                and summary.get("suite") == "legacy-360"
+                and summary.get("experiment") == "full-direct-candidate"
+                and summary.get("cloud_calls") == 0
+                and summary.get("holdout_used") is False
+                and isinstance(revision, str)
+                and re.fullmatch(r"[a-f0-9]{40}", revision)
+            ):
+                verified = subprocess.run(
+                    ["git", "diff", "--quiet", REVISION, revision, "--",
+                     "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
+                     "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
+                     "benchmarks/orders/dataset-hashes.json",
+                     "benchmarks/orders/action-clarification-v1.txt",
+                     "benchmarks/orders/run_local.py"],
+                    cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=10, check=False,
+                ).returncode == 0
+            result["summary_state"] = summary_state
+            result["source_verified"] = verified
+            result["matches_reported_prefix"] = result["counts"]["cases"] == 18
+            candidates.append(result)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+            rejected += 1
+    return {
+        "status": "candidates" if candidates else "missing_or_invalid_run",
+        "matches": len(candidates),
+        "rejected_artifacts": rejected,
+        "candidates": candidates,
+    }
+
+
 def main() -> None:
     verify_fixtures()
     original = load_json(ROOT / "results" / "local-full-expanded-v1.json")
-    matches: dict[str, list[tuple[Path, dict[str, Any]]]] = {suite: [] for suite in SUITES}
+    matches: dict[str, list[tuple[Path, dict[str, Any]]]] = {SUITES[0]: []}
     for path in (REPO / "data" / "order-benchmark").glob("*/public-summary.json"):
-        summary = load_json(path)
-        suite = summary.get("suite")
-        if (
-            suite in SUITES
-            and summary.get("experiment") == "full-direct-candidate"
-            and summary.get("source_revision") == REVISION
-            and summary.get("prompt_version") == original["prompt_version"]
-            and summary.get("cloud_calls") == 0
-            and summary.get("holdout_used") is False
-            and (
-                (suite == SUITES[0] and summary == original)
-                or (suite == SUITES[1] and summary.get("status") == "deadline or startup timeout")
-            )
-        ):
-            matches[suite].append((path.parent, summary))
+        try:
+            summary = load_json(path)
+        except (OSError, ValueError):
+            continue
+        if summary == original:
+            matches[SUITES[0]].append((path.parent, summary))
     result: dict[str, Any] = {
-        "experiment": "offline-runtime-diagnostic-v1",
+        "experiment": "offline-runtime-diagnostic-v2",
         "source_revision": REVISION,
         "inference_calls": 0,
         "cloud_calls": 0,
@@ -159,7 +220,8 @@ def main() -> None:
             result["runs"][suite] = inspect_run(run, suite, summary)
         except (OSError, ValueError, KeyError, TypeError):
             result["runs"][suite] = {"status": "invalid_or_missing_run_artifacts"}
-    destination = ROOT / "results" / "local-runtime-diagnostic-v1.json"
+    result["runs"]["legacy-360"] = legacy_candidates(original)
+    destination = ROOT / "results" / "local-runtime-diagnostic-v2.json"
     with destination.open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)
         stream.write("\n")

@@ -274,7 +274,7 @@ No automatic acceptance or holdout use until the final candidate and review
 policy are frozen and independently evaluated. Do not trade safety or
 availability for exactness or tune the gold labels to the predictions.
 
-### Next local execution: collect offline runtime evidence
+### Completed local execution: collect offline runtime evidence
 
 Run only these commands in the clean development/order-benchmark checkout:
 
@@ -302,3 +302,60 @@ and prepare any targeted probe or correction in a new commit. The earlier
 full-run instructions are preserved for reproducibility, not authorization
 to repeat them now. No paid calls, holdout use, production edits or merge.
 
+
+
+### Next local execution: recover legacy evidence and bounded runtime probe
+
+The diagnostic at [47c7eaa](results/local-runtime-diagnostic-v1.json)
+confirmed 300 expanded rows, 891.796 seconds accumulated case time and
+three consecutive timeouts (360.109 seconds). No CUDA/OOM pattern was
+observed. The server has 300 prompt/generation timing pairs, consistent
+with the 297 valid cases plus three smoke cases, but counts alone do not
+establish which requests were processed. The final three cancellation
+signals cannot establish root cause. The legacy collector matched no
+run; this does not establish that the partial rows are missing.
+
+First collect v2 from the retained data. It discovers legacy candidates
+from matching fixture/provider/model/prompt metadata rather than requiring
+a particular final summary. Missing or unmatched source metadata is
+reported, never treated as verified. It does not infer a root cause.
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe -m benchmarks.orders.runtime_diagnostics
+```
+
+If all checks pass and port 8080 is free, run the prepared short probe:
+
+```powershell
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --runtime-probe --minutes 10
+```
+
+The same frozen model, profile, prompt and validator are used on a fresh
+owned server. Three smoke cases precede expanded-297..300 and
+synthetic-001..020 (24 probe cases). The probe stops after two inference
+errors or an unavailable endpoint after an error; it measures the loopback /v1/models endpoint from Windows and WSL
+at start, after errors and at end, without copying HTTP bodies or logs.
+A successful probe does not establish long-run stability. Do not repeat
+full suites, change runtime configuration, restart WSL or stop unrelated
+processes. Preserve raw synthetic captures privately.
+
+Publish only:
+- benchmarks/orders/results/local-runtime-diagnostic-v2.json
+- The new probe run's public-summary.json copied to
+  benchmarks/orders/results/local-runtime-probe-v1.json, if generated.
+  A blocked or partial probe must retain its actual status.
+
+Check privacy and server shutdown, stage only the two named reports and
+commit to development/order-benchmark. Return the remote SHA. If checks
+or cleanup fail, stop; no source changes, paid calls, holdout or merge.
+ChatGPT will review the results and own any subsequent fix.
+
+Cloud evaluation remains a separate workstream, not gated on completing
+the local legacy suite. The next paid comparison should first evaluate
+the current shared candidate on the 39 frozen direct paired cases
+against historical Cloud 32/39. Prepare the isolated Cloud launcher and
+cost/call bounds before requesting approval; do not make new paid calls
+in this local diagnostic round. Use the same safe diagnostic contract
+for both providers and keep the historical baselines unchanged.

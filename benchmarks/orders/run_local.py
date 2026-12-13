@@ -336,8 +336,11 @@ def main() -> None:
     experiment.add_argument("--observability-candidate", action="store_true")
     experiment.add_argument("--clarification-candidate", action="store_true")
     experiment.add_argument("--full-suite", choices=FULL_SUITES)
+    experiment.add_argument("--runtime-probe", action="store_true")
     args = parser.parse_args()
-    clarify = args.clarification_candidate or args.full_suite is not None
+    if args.runtime_probe and args.minutes > 10:
+        parser.error("Runtime probe requires a limit of at most 10 minutes.")
+    clarify = args.clarification_candidate or args.full_suite is not None or args.runtime_probe
     capture_trace = args.observability_candidate or clarify
     candidate = args.unit_alias_candidate or args.review_guard_candidate or capture_trace
     verify_fixtures()
@@ -348,7 +351,7 @@ def main() -> None:
         raise SystemExit("Live diagnostic requires the original Windows/WSL setup.")
     if capture(["git", "status", "--porcelain"]):
         raise SystemExit("Expected a clean checkout before the run.")
-    if args.full_suite:
+    if args.full_suite or args.runtime_probe:
         subprocess.run(
             ["git", "diff", "--quiet", DIRECTION_REVISION, "HEAD", "--",
              "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
@@ -414,6 +417,9 @@ def main() -> None:
         status["experiment"] = "full-direct-candidate"
         status["suite"] = args.full_suite
         status["comparison_source_revision"] = DIRECTION_REVISION
+    if args.runtime_probe:
+        status["experiment"] = "runtime-probe-v1"
+        status["comparison_source_revision"] = DIRECTION_REVISION
     deadline = time.monotonic() + args.minutes * 60
     try:
         if not candidate:
@@ -434,6 +440,17 @@ def main() -> None:
             status["stages"]["marketing-smoke"] = smoke
             if smoke["valid_predictions"] != smoke["cases"]:
                 status["status"] = "blocked: marketing profile smoke"
+                return
+            if args.runtime_probe:
+                execute(
+                    [sys.executable, "-m", "benchmarks.orders.runtime_probe",
+                     str(folder / "runtime-probe"), "--distribution", args.distribution],
+                    env, deadline, folder / "runtime-probe.log",
+                )
+                status["stages"]["runtime-probe"] = read_json(
+                    folder / "runtime-probe" / "summary.json"
+                )
+                status["status"] = "completed bounded probe"
                 return
             if args.full_suite:
                 status["stages"][args.full_suite] = direct(

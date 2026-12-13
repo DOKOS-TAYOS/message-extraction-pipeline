@@ -1,0 +1,119 @@
+{
+  "experiment": "integrated-final-total-v1",
+  "measurement_checkpoint": "52dadc1767a3f4bdad081d9ca125c3fafade981c",
+  "replay_revision": "dac796ce300e5c779db7227e7614c2e6a87cae57",
+  "inference_calls": 0,
+  "cloud_calls": 0,
+  "holdout_used": false,
+  "suites": {
+    "legacy-360": {
+      "status": "complete",
+      "before": {
+        "cases": 360,
+        "errors": 2,
+        "intent_exact": 332,
+        "order_exact": 311,
+        "exact": 300,
+        "review": 123,
+        "required_review_cases": 99,
+        "missed_required_reviews": 0,
+        "unsafe_without_review": 0,
+        "correct_with_review": 63
+      },
+      "after": {
+        "cases": 360,
+        "errors": 2,
+        "intent_exact": 332,
+        "order_exact": 319,
+        "exact": 308,
+        "review": 123,
+        "required_review_cases": 99,
+        "missed_required_reviews": 0,
+        "unsafe_without_review": 0,
+        "correct_with_review": 71
+      },
+      "changed_case_ids": [
+        "synthetic-007",
+        "synthetic-033",
+        "synthetic-089",
+        "synthetic-102",
+        "synthetic-115",
+        "synthetic-128",
+        "synthetic-141",
+        "synthetic-154"
+      ],
+      "repaired_case_ids": [
+        "synthetic-007",
+        "synthetic-033",
+        "synthetic-089",
+        "synthetic-102",
+        "synthetic-115",
+        "synthetic-128",
+        "synthetic-141",
+        "synthetic-154"
+      ],
+      "regressed_case_ids": []
+    },
+    "expanded-main-300": {
+      "status": "complete",
+      "before": {
+        "cases": 300,
+        "errors": 3,
+        "intent_exact": 265,
+        "order_exact": 277,
+        "exact": 260,
+        "review": 171,
+        "required_review_cases": 104,
+        "missed_required_reviews": 4,
+        "unsafe_without_review": 0,
+        "correct_with_review": 131
+      },
+      "after": {
+        "cases": 300,
+        "errors": 3,
+        "intent_exact": 265,
+        "order_exact": 277,
+        "exact": 260,
+        "review": 171,
+        "required_review_cases": 104,
+        "missed_required_reviews": 4,
+        "unsafe_without_review": 0,
+        "correct_with_review": 131
+      },
+      "changed_case_ids": [],
+      "repaired_case_ids": [],
+      "regressed_case_ids": []
+    },
+    "paired-local-direct-39": {
+      "status": "complete",
+      "before": {
+        "cases": 39,
+        "errors": 0,
+        "intent_exact": 33,
+        "order_exact": 33,
+        "exact": 33,
+        "review": 20,
+        "required_review_cases": 15,
+        "missed_required_reviews": 0,
+        "unsafe_without_review": 0,
+        "correct_with_review": 14
+      },
+      "after": {
+        "cases": 39,
+        "errors": 0,
+        "intent_exact": 33,
+        "order_exact": 33,
+        "exact": 33,
+        "review": 20,
+        "required_review_cases": 15,
+        "missed_required_reviews": 0,
+        "unsafe_without_review": 0,
+        "correct_with_review": 14
+      },
+      "changed_case_ids": [],
+      "repaired_case_ids": [],
+      "regressed_case_ids": []
+    }
+  },
+  "matches_candidate": true
+}

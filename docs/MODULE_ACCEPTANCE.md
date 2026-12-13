@@ -264,3 +264,25 @@ scorer's review flag. The offline scorer is not a live module benchmark:
 latency, usage, actual WSL/model profile, private captured-response replay,
 independent unseen datasets and matched holdout results are still pending.
 No real or paid inference or holdout consumption is authorized here.
+
+## Interrupted native pilot updates (increment 26)
+
+Extend the existing native installer smoke for both time_tracking and
+work_reports. After seeding an approved synthetic record, save the
+deployment journal, stop the selected service and remove its tasks.
+Require the interrupted state (journal present, tasks and listener
+absent), then run the same update EXE already used by the smoke. Require
+a different active release, cleared journal, correct selected module,
+no public ingress, exactly the selected database and preserved approved
+data. Check SHA-256 of the private configuration, module marker and
+catalog pointer across recovery and uninstall without logging contents.
+After uninstall also require both release slots and the journal absent
+and the selected database still present before reopening it.
+
+This simulates the same interrupted-update boundary previously exercised
+for orders. It does not simulate a power failure at every possible point
+or add an installer invocation, workflow, runtime or dependency. The
+existing backup/restore and migration tests remain in place. Native
+Windows CI on the exact new head is required before claiming that both
+pilot recovery scenarios passed. No provider is called by the new
+recovery test steps; production or real-model acceptance remains pending.

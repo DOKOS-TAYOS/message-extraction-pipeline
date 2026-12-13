@@ -634,12 +634,34 @@ comprehension in scripts/module_evaluation.py. Apply only that exact
 formatting correction and recheck all five workflows on the new head.
 Seven isolated scorer tests passed again after the correction.
 
+## Increment 26: interrupted native pilot update coverage
+
+At increment 25 head a727ffeca373c28f0d3f6d7f5e95579acca5dba9,
+Tests 49160495365 passed all four platform jobs and quality-and-secrets
+(721 passed, 10 skipped, 1 warning on Linux Python 3.13).
+Independent replay passed five synthetic scenarios with unchanged
+replay SHA-256 ec80191fe41d60b1dd6837d4e1c7437ef68e0b71f22326eadf9f9b5c3b5791fe.
+Security 49160495621, audio 49160495373 and Cohere 49160495343 passed;
+installer 49160495456 was still running at inspection; its outcome is not claimed.
+No completed check demonstrated a regression.
+
+Extend only the existing Windows installer smoke. For each native pilot
+reuse the ordinary update invocation after reproducing the journal,
+stopped service and removed tasks boundary. Verify recovery/commit,
+module identity, isolated database, approved synthetic records, unchanged
+configuration and catalog pointer, absence of public ingress, and cleanup
+on uninstall. No additional installer invocation or workflow, no orders
+runtime or LLM modification and no model benchmark or holdout use.
+Source review against lifecycle.ps1, install.ps1 and unregister.ps1
+completed; the Linux execution sandbox has no Windows PowerShell or
+native installer environment. The new smoke is pending Windows CI.
+
 ## Next increment
 
-Verify increment 25 current-head CI and correct only concrete regressions.
-Complete any demonstrated offline acceptance gaps without expanding
-infrastructure. Synthetic native lifecycles and independent synthetic
-orders replay passed on increment 24; verify again at the new head.
+Verify all five workflows on the exact increment 26 head, especially
+the separate interrupted-update recovery markers for time_tracking
+and work_reports. Correct only concrete regressions. If the native
+smoke succeeds, do not add redundant synthetic acceptance infrastructure.
 Actual WSL/local model profile, private historical captured-response replay,
 separate unseen time/report datasets and matched orders holdout require
 maintainer-approved data/configuration. Do not consume holdout, make real

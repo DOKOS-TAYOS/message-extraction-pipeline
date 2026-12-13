@@ -177,14 +177,37 @@ its tests and existing catalog. Nine frozen production modules and the
 baseline facade fixture match their original remote blobs. New facade
 comparison tests and full-suite/Ruff validation remain pending in CI.
 
+All five workflows passed on 0ad5c9d7ba3cf4bf3c57dd2ca7bc09eb81d41fc0:
+Tests 49142828680 (all four platform jobs and Ruff; Linux Python 3.13
+570 passed, 10 skipped), security 49142828721, installer 49142828667,
+CPU audio 49142828677 and Cohere 49142828703. The synthetic facade
+parity and frozen-source tests passed as part of the full suite.
+
+## Increment 10: offline time extraction and evidence checks
+
+Introduce app/time_task.py with strict schema, separate prompt and bounded
+request-local references; use the existing unchanged privacy pipeline.
+Introduce app/time_validation.py with exact evidence spans, duration/date
+parsing, candidate reauthorization, daily limits and review-only drafts.
+One message per request, no time module runtime wiring or persistence.
+Use conservative explicit numeric durations and dates; unclear cases remain
+review-only. No existing orders production code or dependencies changed.
+See TIME_TRACKING.md. Thirty-seven offline cases passed in 0.16 s
+(Python 3.13.5, Pydantic 2.13.5, RapidFuzz 3.14.3). Exact Git blobs
+verified for both new modules, their tests, the shared pipeline and
+catalog/retrieval. The isolated harness uses the provider protocol only
+and a reconstructed privacy copy whose exact blob was not verified;
+therefore this does not establish full privacy integration. Full CI
+and Ruff remain pending. No actual provider requests were made.
+
 ## Next increment
 
-Verify current-head CI and implement a time-specific strict extraction
-schema and bounded provider request projection. Validate integer minutes,
-dates and exact evidence against the authorized candidate list; no changes
-to orders prompts or inference path. Keep time tracking offline until
-persistence and review/export are proven. Implement the hard benchmark
-deadline and full-worker order replay before any live evaluation or merge.
+Verify current-head CI and expand synthetic time extraction evaluation,
+including missed activities, unsupported duration/date forms and ambiguous
+references. Build separate durable time drafts, review/revisions and
+idempotent approval with current authorization checks. Keep orders
+untouched. Full-worker order replay and the hard benchmark deadline
+remain mandatory before live evaluation or merge.
 
 ## Validation and continuation
 

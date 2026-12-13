@@ -525,6 +525,10 @@ See MODULE_ACCEPTANCE.md for limitations, especially external local
 server lifecycle, declared profile hash, and remaining installer parity.
 Current-head CI required.
 
+On 45868979df63cb83440f62497eddb538966cff4e, Tests 49155189359
+passed Ruff lint but flagged five formatting-only files. Apply exact
+formatter corrections; verify current-head platform and other workflows.
+
 ## Next increment
 
 Verify increment 22 CI, fix regressions only. Complete M6 selected-module

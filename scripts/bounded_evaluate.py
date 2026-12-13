@@ -65,7 +65,9 @@ def child(args: argparse.Namespace) -> None:
             except TimeoutError:
                 break
             with httpx.Client(
-                timeout=timeout, trust_env=False, follow_redirects=False,
+                timeout=timeout,
+                trust_env=False,
+                follow_redirects=False,
                 transport=httpx.HTTPTransport(retries=0),
             ) as client:
                 row = evaluate_case(case, client, settings, settings.model, catalog)
@@ -75,8 +77,9 @@ def child(args: argparse.Namespace) -> None:
     summary = {
         **metadata,
         **(summarize(rows) if rows else {"cases": 0}),
-        "evaluation_status": "complete" if len(rows) == len(cases)
-        and time.monotonic() < deadline else "incomplete",
+        "evaluation_status": "complete"
+        if len(rows) == len(cases) and time.monotonic() < deadline
+        else "incomplete",
     }
     (report / "summary.json").write_text(json.dumps(summary) + "\n", encoding="utf-8")
 
@@ -97,7 +100,9 @@ def main(argv: list[str] | None = None) -> None:
     if not args.run:
         parser.error("Explicit --run required.")
     for value, length in (
-        (args.source_sha, 40), (args.dataset_sha256, 64), (args.profile_sha256, 64)
+        (args.source_sha, 40),
+        (args.dataset_sha256, 64),
+        (args.profile_sha256, 64),
     ):
         if len(value) != length or any(c not in "0123456789abcdef" for c in value):
             parser.error("Expected lowercase hexadecimal fingerprints.")
@@ -120,8 +125,16 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("Expected the pinned clean source revision.")
     if os.name == "posix":
         os.umask(0o077)
-    command = [sys.executable, "-m", "scripts.bounded_evaluate", *(sys.argv[1:] if argv is None else argv), "--child"]
-    status = supervise(command, args.report, seconds=1800 - (time.monotonic() - started))
+    command = [
+        sys.executable,
+        "-m",
+        "scripts.bounded_evaluate",
+        *(sys.argv[1:] if argv is None else argv),
+        "--child",
+    ]
+    status = supervise(
+        command, args.report, seconds=1800 - (time.monotonic() - started)
+    )
     print(status)
     if status != "complete":
         raise SystemExit(1)

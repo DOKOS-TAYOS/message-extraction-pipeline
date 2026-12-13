@@ -23,19 +23,25 @@ def main(argv: list[str] | None = None) -> None:
         token = os.environ.get("MEP_PILOT_TOKEN", "")
         if settings.module == "time_tracking":
             if settings.ai_provider != "llama_cpp":
-                parser.error("Time pilot serves only a configured loopback llama-server.")
+                parser.error(
+                    "Time pilot serves only a configured loopback llama-server."
+                )
             settings.validate_provider(require_key=False)
             keys = {
                 source: os.environ.get(name, "")
                 for source, name in source_configs(settings.json_sources).items()
             }
             with httpx.Client(
-                timeout=settings.ai_timeout_seconds, trust_env=False,
+                timeout=settings.ai_timeout_seconds,
+                trust_env=False,
                 transport=httpx.HTTPTransport(retries=0),
             ) as client:
                 app = create_pilot_app(
-                    settings, token=token, actor=settings.admin_user,
-                    provider=make_provider(client, settings), secrets=keys,
+                    settings,
+                    token=token,
+                    actor=settings.admin_user,
+                    provider=make_provider(client, settings),
+                    secrets=keys,
                 )
                 uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)
         else:

@@ -87,7 +87,9 @@ def report_router(
                 item.text,
                 datetime.fromtimestamp(item.timestamp, timezone).date(),
             )
-            return pilot.store.stage(item.id, context, data.extraction, snapshot.catalog)
+            return pilot.store.stage(
+                item.id, context, data.extraction, snapshot.catalog
+            )
 
     @router.post("/reviews", status_code=201)
     async def submit(request: Request) -> JSONResponse:
@@ -131,7 +133,11 @@ def report_router(
         with pilot.catalogs.current(data.fingerprint) as snapshot:
             if data.extraction is not None:
                 revision = pilot.store.revise(
-                    draft_id, data.revision, data.extraction, snapshot.catalog, actor=actor
+                    draft_id,
+                    data.revision,
+                    data.extraction,
+                    snapshot.catalog,
+                    actor=actor,
                 )
                 return {"state": "review", "revision": revision}
             approve = data.action == "approve"
@@ -213,7 +219,10 @@ def create_pilot_app(
     if isinstance(pilot, TimePilot):
         assert provider is not None
         worker = TimeWorker(
-            pilot.queue, pilot.catalogs, provider, settings.model,
+            pilot.queue,
+            pilot.catalogs,
+            provider,
+            settings.model,
             daily_calls=settings.ai_daily_call_limit,
         )
     thread = None
@@ -240,7 +249,9 @@ def create_pilot_app(
         finally:
             stop.set()
             if thread is not None:
-                await run_in_threadpool(thread.join, max(5, settings.ai_timeout_seconds + 5))
+                await run_in_threadpool(
+                    thread.join, max(5, settings.ai_timeout_seconds + 5)
+                )
                 if thread.is_alive():
                     raise RuntimeError("Pilot worker did not stop; stop the process.")
 
@@ -254,11 +265,15 @@ def create_pilot_app(
 
     if isinstance(pilot, TimePilot):
         app.include_router(
-            time_ingress_router(pilot.queue, pilot.catalogs, secrets=keys, timezone=timezone)
+            time_ingress_router(
+                pilot.queue, pilot.catalogs, secrets=keys, timezone=timezone
+            )
         )
         app.include_router(
             time_operator_router(pilot.store, pilot.catalogs, token=token, actor=actor)
         )
     else:
-        app.include_router(report_router(pilot, token=token, actor=actor, timezone=timezone))
+        app.include_router(
+            report_router(pilot, token=token, actor=actor, timezone=timezone)
+        )
     return app

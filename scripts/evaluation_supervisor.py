@@ -20,7 +20,10 @@ def write_status(path: Path, data: dict) -> None:
 
 
 def supervise(
-    command: list[str], report: Path, *, seconds: float = MAX_SECONDS,
+    command: list[str],
+    report: Path,
+    *,
+    seconds: float = MAX_SECONDS,
     reserve: float = 10.0,
 ) -> str:
     """Own and kill one direct child; the child must never spawn other processes."""
@@ -46,8 +49,11 @@ def supervise(
         # Keep the final fraction of the reserve for kill/reap and status.
         kill_at = deadline - min(2.0, reserve / 2)
         process = subprocess.Popen(
-            command, env=env, stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            command,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         try:
             code = process.wait(timeout=max(0.0, kill_at - time.monotonic()))

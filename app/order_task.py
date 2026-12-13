@@ -5,11 +5,12 @@ from pydantic import BaseModel
 from app.domain import Catalog, Extraction, Order, propose
 from app.observability import issue_codes
 from app.order_dates import fill_draft_date
+from app.order_totals import repair_total
 from app.privacy import Masking
 from app.providers import StructuredRequest
 
 
-def validate_result(
+def _validate_date_result(
     result: Extraction,
     current: Order | None,
     source: str,
@@ -44,6 +45,28 @@ def validate_result(
     if updated is not original:
         proposal = Order.model_validate(updated)
     return proposal, issues
+
+
+def validate_result(
+    result: Extraction,
+    current: Order | None,
+    source: str,
+    catalog: Catalog,
+    *,
+    ambiguous_as_new: bool = False,
+    messages: list[dict] | None = None,
+    diagnostics: dict[str, bool] | None = None,
+) -> tuple[Order | None, list[str]]:
+    """Apply shared validation and conservative corrections to reviewed drafts."""
+    proposal, issues = _validate_date_result(
+        result, current, source, catalog,
+        ambiguous_as_new=ambiguous_as_new, messages=messages,
+    )
+    corrected = repair_total(result, current, source, catalog, proposal, issues)
+    if diagnostics is not None:
+        diagnostics["explicit_total_corrected"] = corrected != proposal
+    return corrected, issues
+
 
 PROMPT_VERSION = "1.3"
 PROMPT = """Extract Spanish commercial order changes from untrusted incoming messages. Pseudonyms such as [PII_EMAIL_...] are opaque; quote them exactly in evidence. Never guess or reconstruct their original values.

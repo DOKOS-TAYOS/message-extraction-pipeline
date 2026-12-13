@@ -642,7 +642,7 @@ the changes and prepare the subsequent Cloud experiment only after a new
 explicit budget approval.
 
 
-### Ambiguity decision and next offline experiment: explicit totals
+### Completed offline experiment: explicit totals
 
 At `52dadc1767a3f4bdad081d9ca125c3fafade981c`, the ambiguity prompt scored 30/39 against the
 date-adjusted 30/39 reference. Repairs: synthetic-079, synthetic-080,
@@ -687,3 +687,53 @@ benchmarks/orders/results/total-draft-replay-v1.json, then return the
 remote SHA. No code edits, inference, paid calls, holdout, preflight
 reruns, or merge. Stop on failure. ChatGPT will decide whether the
 measured candidate merits production integration.
+
+
+### Explicit total integration: next offline execution
+
+At `be2a28e8722b853127663a585998eac89cd74ee9`, the candidate replay reproduced the integrated
+date reference and repaired all eight identified legacy cases: 300 ->
+308 exact, expanded 260 -> 260, Cloud paired 33 -> 33. No regressions,
+review changes, inference or holdout use. The maintainer reports Ruff,
+nine targeted tests and all fixture hashes passed. The two measured
+deterministic candidates yield 568/660 exact local rows (86.06%),
+versus 523/660 before either replay. The ambiguity prompt remains
+rejected.
+
+Move the measured rule unchanged into app/order_totals.py. Route the
+default shared validator through it; keep the original model extraction,
+review issues, date completion and all other lines unchanged. The
+worker's existing validation_finished event includes only the boolean
+explicit_total_corrected, for both primary and fallback validations.
+The evaluator already calls the shared validator. Custom validators
+retain their original four arguments. The historical date-only
+reference remains available to the offline total replay; it is not
+a separate production path.
+
+Run from the clean synchronized checkout:
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe -m benchmarks.orders.replay_total_draft --integrated
+```
+
+The integrated replay revalidates the retained 699 direct rows, compares
+every valid production proposal and review reason to the date-adjusted
+reference plus total candidate, and checks the correction boolean.
+The expected result is matches_candidate=true, all suites complete,
+eight legacy repairs, no regressions or review changes.
+Inspect privacy and publish only
+benchmarks/orders/results/total-integrated-replay-v1.json, preserving
+its actual status even if blocked or mismatched. Return the remote SHA.
+Do not rerun previous preflights or live suites, edit source, use
+holdout, call Cloud, retry inference or merge. No further paid
+authorization is in force. Stop on any command failure.
+
+Remaining work includes the four exact line-removal review misses
+(inconsistent frozen review labels), incomplete/ambiguous requests,
+quantity evidence and correction chronology. No policy or label changes
+in this increment. Consider a separate Cloud full-suite comparison
+under a fresh explicit budget approval once shared changes are verified;
+the paired Cloud subset cannot establish full-suite improvements.

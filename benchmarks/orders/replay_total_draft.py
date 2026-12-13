@@ -1,12 +1,13 @@
 """Offline final-total candidate replay on the verified date-adjusted reference."""
 
+import argparse
 import json
 from pathlib import Path
 from typing import Any
 
 from app.domain import Extraction, Order, check_order
 from app.excel import read_catalog, read_mapping
-from app.order_task import validate_result
+from app.order_task import _validate_date_result, validate_result
 from benchmarks.orders.case_diagnostics import (
     labels,
     load_json,
@@ -33,6 +34,7 @@ def diagnostic(raw: dict, label: dict, draft: Order | None) -> dict[str, Any]:
 
 def replay(
     suite: str, summary: dict, original: list[dict], report: Path, reference: dict,
+    *, integrated: bool = False,
 ) -> dict[str, Any]:
     # Reuse the previously verified metadata, raw-row and production validation checks.
     if replay_suite(suite, summary, original, report, integrated=True) != reference:
@@ -59,10 +61,22 @@ def replay(
             if label["current"] is not None else None
         )
         source = "\n".join(message["text"] for message in label["messages"])
-        proposal, issues = validate_result(
+        proposal, issues = _validate_date_result(
             result, current, source, catalog, messages=label["messages"]
         )
         updated = repair_total(result, current, source, catalog, proposal, issues)
+        if integrated:
+            diagnostics: dict[str, bool] = {}
+            draft, integrated_issues = validate_result(
+                result, current, source, catalog, messages=label["messages"],
+                diagnostics=diagnostics,
+            )
+            if (
+                draft != updated or integrated_issues != issues
+                or diagnostics != {"explicit_total_corrected": updated != proposal}
+            ):
+                raise ValueError("Integrated validation differs from the total candidate")
+            updated = draft
 
         previous = diagnostic(raw, label, proposal)
         candidate = diagnostic(raw, label, updated)
@@ -89,22 +103,36 @@ def replay(
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--integrated", action="store_true")
+    args = parser.parse_args()
     verify_fixtures()
     if capture(["git", "status", "--porcelain"]):
         raise ValueError("Expected clean checkout")
-    if capture([
+    changed = set(capture([
         "git", "diff", "--name-only", CHECKPOINT, "HEAD", "--",
         "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
         "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
         "benchmarks/orders/dataset-hashes.json",
         "benchmarks/orders/action-clarification-v1.txt",
-    ]):
+    ]).splitlines())
+    allowed = {
+        "app/order_task.py", "app/order_totals.py", "app/worker.py",
+    } if args.integrated else set()
+    if changed != allowed:
         raise ValueError("Unexpected implementation change")
+    measured = (
+        load_json(ROOT / "results" / "total-draft-replay-v1.json")
+        if args.integrated else None
+    )
     reference = load_json(ROOT / "results" / "date-integrated-replay-v1.json")
     if reference["matches_candidate"] is not True:
         raise ValueError("Expected verified date reference")
     output: dict[str, Any] = {
-        "experiment": "review-only-final-total-v1",
+        "experiment": (
+            "integrated-final-total-v1" if args.integrated
+            else "review-only-final-total-v1"
+        ),
         "measurement_checkpoint": CHECKPOINT,
         "replay_revision": capture(["git", "rev-parse", "HEAD"]),
         "inference_calls": 0,
@@ -124,11 +152,18 @@ def main() -> None:
             run = find_run(summary)
             report = run / "marketing-profile" / suite if cases_file else run / suite
             output["suites"][suite] = replay(
-                suite, summary, original, report, reference["suites"][suite]
+                suite, summary, original, report, reference["suites"][suite],
+                integrated=args.integrated,
             )
         except (OSError, ValueError, KeyError, TypeError):
             output["suites"][suite] = {"status": "missing_or_unverified_artifacts"}
-    destination = ROOT / "results" / "total-draft-replay-v1.json"
+    if measured is not None:
+        output["matches_candidate"] = (
+            output["suites"] == measured["suites"]
+            and all(s["status"] == "complete" for s in output["suites"].values())
+        )
+    filename = "total-integrated-replay-v1.json" if args.integrated else "total-draft-replay-v1.json"
+    destination = ROOT / "results" / filename
     with destination.open("x", encoding="utf-8") as stream:
         json.dump(output, stream, indent=2)
         stream.write("\n")

@@ -8,7 +8,7 @@ from typing import Any
 from app.domain import Extraction, Order, check_order
 from app.excel import read_catalog, read_mapping
 from app.observability import issue_codes
-from app.order_task import validate_result
+from app.order_task import _validate_date_result
 from benchmarks.orders.case_diagnostics import (
     labels,
     load_json,
@@ -94,7 +94,7 @@ def replay_suite(
                 if label["current"] is not None else None
             )
             source = "\n".join(message["text"] for message in label["messages"])
-            draft, issues = validate_result(
+            draft, issues = _validate_date_result(
                 extraction, current, source, catalog, messages=label["messages"]
             )
             review = bool(issues) or (draft is None and extraction.intent != "non_order")

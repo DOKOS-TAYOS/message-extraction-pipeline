@@ -159,10 +159,14 @@ def process_one(
         messages = prepare(raw, sender, settings.timezone)
         source = "\n".join(m["text"] for m in messages)
 
+        validation_diagnostics: dict[str, bool] = {}
+
         def validate(extraction: Extraction) -> tuple[Order | None, list[str]]:
+            validation_diagnostics.clear()
             if validator is validate_result:
                 return validate_result(
-                    extraction, current, source, catalog, messages=messages
+                    extraction, current, source, catalog, messages=messages,
+                    diagnostics=validation_diagnostics,
                 )
             return validator(extraction, current, source, catalog)
 
@@ -254,6 +258,7 @@ def process_one(
                 "has_proposal": proposal is not None,
                 "issue_codes": issue_codes(issues, len(result.ambiguities)),
                 "relative_date_filled": date_filled(result, proposal),
+                **validation_diagnostics,
             },
         )
         stage = "storage"
@@ -305,6 +310,7 @@ def process_one(
                         "has_proposal": other_proposal is not None,
                         "issue_codes": issue_codes(other_issues, len(other.ambiguities)),
                         "relative_date_filled": date_filled(other, other_proposal),
+                        **validation_diagnostics,
                     },
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.

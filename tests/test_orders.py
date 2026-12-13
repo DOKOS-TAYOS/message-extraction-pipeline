@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
-from app.domain import Extraction, Line, Operation, Order, propose
+from app.domain import Catalog, Extraction, Line, Operation, Order, propose
 from app.excel import export_xlsx, read_catalog, read_mapping
 from app.llm import redact
 from app.main import create_app
@@ -18,6 +18,7 @@ from app.settings import Settings
 from app.store import Store
 from app.worker import process_one
 from scripts.demo import create_examples
+from scripts.evaluate import evaluate_case
 from scripts.maintenance import backup, purge_processed_text
 
 
@@ -861,3 +862,40 @@ def test_separate_evidence_for_same_product_is_valid(setup) -> None:
     proposal, issues = propose(result, None, source, catalog)
     assert not issues
     assert proposal is not None and proposal.lines[0].quantity == "5"
+
+
+def test_explicit_total_repair_worker_and_evaluator(
+    setup: tuple[Settings, Catalog, Store],
+) -> None:
+    settings, catalog, db = setup
+    first = "Ponme 5 kg de tomate pera"
+    ingest(db, "total-before", first)
+    with mock_client(extraction(first, qty="5")) as client:
+        assert process_one(db, settings, catalog, client)
+    assert state(db) == "applied"
+    previous = current(db)
+    text = "En total quiero 1 kg de tomate pera"
+    result = extraction(text, intent="modify", action="add", qty="1")
+    ingest(db, "total-after", text)
+    with mock_client(result, result) as client:
+        assert process_one(db, settings, catalog, client)
+        job = db.list_rows("SELECT id,state,proposed,result FROM jobs ORDER BY id")[-1]
+        assert job["state"] == "review"
+        assert current(db) == previous
+        proposed = Order.model_validate_json(job["proposed"])
+        assert proposed.lines == [Line(sku="P001", quantity="1", unit="kg")]
+        assert json.loads(job["result"])["extraction"]["operations"][0]["action"] == "add"
+        events = db.list_rows(
+            "SELECT data FROM flow_events WHERE phase='validation_finished' ORDER BY id"
+        )
+        assert json.loads(events[-1]["data"])["explicit_total_corrected"] is True
+        row = evaluate_case({
+            "case_id": "total-integration", "category": "modify", "line": 1,
+            "messages": [{"text": text, "date": "2026-12-10T10:00:00+01:00"}],
+            "source": text, "current": previous, "expected_intent": "modify",
+            "expected_order": proposed, "expected_review": True,
+        }, client, settings, settings.model, catalog, capture_extraction=True)
+    assert row["error"] is None
+    assert row["exact"] and row["review"]
+    assert row["issue_codes"] == ["operation_semantics"]
+    assert row["extraction"]["operations"][0]["action"] == "add"

@@ -3,6 +3,7 @@
 import pytest
 
 from app.domain import Catalog, Extraction, Line, Operation, Order, Product, propose
+from app.order_task import validate_result
 from benchmarks.orders.total_candidate import repair_total
 
 
@@ -45,6 +46,13 @@ def test_total_repair(
     original_issues = list(issues)
     after = repair_total(result, current, text, catalog, before, issues)
     assert (after != before) is expected
+    diagnostics: dict[str, bool] = {}
+    integrated, integrated_issues = validate_result(
+        result, current, text, catalog, diagnostics=diagnostics
+    )
+    assert integrated == after
+    assert integrated_issues == original_issues
+    assert diagnostics == {"explicit_total_corrected": expected}
     assert issues == original_issues
     assert result.operations[0].action == action
     if expected:

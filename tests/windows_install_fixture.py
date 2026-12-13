@@ -34,6 +34,10 @@ def main() -> None:
             "prepare-report-pilot",
             "seed-pilots",
             "verify-pilots",
+            "seed-installed-time",
+            "seed-installed-report",
+            "verify-installed-time",
+            "verify-installed-report",
         ],
     )
     parser.add_argument("directory", type=Path)
@@ -44,7 +48,17 @@ def main() -> None:
             "time_tracking" if args.action == "prepare-time-pilot" else "work_reports"
         )
         directory.mkdir(parents=True, exist_ok=False)
-        (directory / ".env").write_text("DEMO_MODE=1\n", encoding="utf-8")
+        (directory / ".env").write_text(
+            "DEMO_MODE=1\n"
+            f"MEP_PILOT_TOKEN={secrets.token_urlsafe(36)}\n"
+            "AI_PROVIDER=llama_cpp\n"
+            "AI_BASE_URL=http://127.0.0.1:8080/v1\n"
+            "AI_MODEL=synthetic-local\n"
+            "AI_DAILY_CALL_LIMIT=5\n"
+            'JSON_SOURCES={"bridge":"SYNTHETIC_INGRESS_KEY"}\n'
+            f"SYNTHETIC_INGRESS_KEY={secrets.token_urlsafe(36)}\n",
+            encoding="utf-8",
+        )
         (directory / "pipeline.toml").write_text(
             f'[task]\nmodule = "{module}"\n', encoding="utf-8"
         )
@@ -93,6 +107,24 @@ def main() -> None:
         # A later verification must still use the original backup, not overwrite it.
         recovered_time.path.unlink()
         recovered_report.path.unlink()
+        return
+    if args.action in {"seed-installed-time", "verify-installed-time"}:
+        store = TimeStore(directory / "data" / "time_tracking.sqlite3")
+        catalog, context, result = time_example()
+        if args.action.startswith("seed"):
+            batch = store.stage("native-time", context, result, catalog)
+            store.approve(batch, 0, catalog, actor="installer")
+        else:
+            assert store.approve(1, 0, catalog, actor="installer")[0].minutes == 25
+        return
+    if args.action in {"seed-installed-report", "verify-installed-report"}:
+        reports = ReportStore(directory / "data" / "work_reports.sqlite3")
+        catalog, context, result = report_example()
+        if args.action.startswith("seed"):
+            draft = reports.stage("native-report", context, result, catalog)
+            reports.resolve(draft, 0, catalog, actor="installer", approve=True)
+        else:
+            assert b"3 mm" in reports.render(1, catalog)[1]
         return
     if args.action == "prepare":
         create_examples(directory / "data")

@@ -42,9 +42,10 @@ var
 procedure InitializeWizard;
 begin
   ExistingConfig := FileExists(ExpandConstant('{commonappdata}\MessageExtractionPipeline\.env')) and
-    FileExists(ExpandConstant('{commonappdata}\MessageExtractionPipeline\data\catalog.xlsx'));
+    (FileExists(ExpandConstant('{commonappdata}\MessageExtractionPipeline\data\catalog.xlsx')) or
+     FileExists(ExpandConstant('{commonappdata}\MessageExtractionPipeline\data\catalog\current')));
   ConfigPage := CreateInputDirPage(wpWelcome, 'Private configuration', 'Choose the prepared setup folder',
-    'This folder contains .env and data\catalog.xlsx. Keep it private.', False, '');
+    'This folder contains .env and the selected module catalog. Keep it private.', False, '');
   ConfigPage.Add('Setup folder');
   ConfigPage.Values[0] := ExpandConstant('{param:CONFIGDIR|}');
   ProxyPage := CreateInputOptionPage(ConfigPage.ID, 'Incoming webhooks', 'Choose how requests reach this PC',
@@ -69,9 +70,10 @@ begin
   if not ExistingConfig then
   begin
     if (Pos('"', ConfigDir) > 0) or not FileExists(AddBackslash(ConfigDir) + '.env') or
-       not FileExists(AddBackslash(ConfigDir) + 'data\catalog.xlsx') then
+       (not FileExists(AddBackslash(ConfigDir) + 'data\catalog.xlsx') and
+        not FileExists(AddBackslash(ConfigDir) + 'data\catalog\current')) then
     begin
-      Result := 'Choose the private folder containing .env and data\catalog.xlsx.';
+      Result := 'Choose the private folder containing .env and the selected module catalog.';
       exit;
     end;
   end;

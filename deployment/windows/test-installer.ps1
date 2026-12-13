@@ -306,3 +306,45 @@ if (-not (Test-Path -LiteralPath (Join-Path $audioQualification 'runtime\catalog
 }
 Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify-pilots', $Fixture)
 Write-Host 'Uninstall removed the application runtime and preserved configuration, catalog, optional audio runtime, and the synthetic order.'
+
+
+# The preceding deployment was fully synthetic and has been uninstalled.
+# Preserve its state rather than repurposing it. Exercise each explicitly
+# selected module in the same native install/update/uninstall lifecycle.
+Move-Item -LiteralPath $state -Destination (Join-Path $Fixture 'preserved-orders-state')
+foreach ($pilot in @(
+    @{ Name = 'time'; Module = 'time_tracking'; Database = 'time_tracking.sqlite3' },
+    @{ Name = 'report'; Module = 'work_reports'; Database = 'work_reports.sqlite3' }
+)) {
+    $pilotState = Join-Path $Fixture ('pilot-' + $pilot.Name)
+    Invoke-InstallerTest $Installer @('/LOG', ('/CONFIGDIR="{0}"' -f $pilotState))
+    Wait-DeploymentReady
+    $pilotApp = Get-ManagedTask $appTask
+    $response = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/ready' -TimeoutSec 5
+    if ($response.module -ne $pilot.Module -or (Get-ManagedTask $proxyTask) -or (Get-ManagedFirewall)) {
+        throw 'Wrong selected module or unexpected public ingress.'
+    }
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $state 'data') -Filter '*.sqlite3' -File)
+    if ($files.Count -ne 1 -or $files[0].Name -ne $pilot.Database) {
+        throw 'Native module initialized an inactive database.'
+    }
+    Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', ('seed-installed-' + $pilot.Name), $state)
+    Invoke-InstallerTest $Update @('/LOG')
+    Wait-DeploymentReady
+    if ((Get-ManagedTask $appTask).Actions[0].Execute -eq $pilotApp.Actions[0].Execute) {
+        throw 'Selected module update did not replace its runtime.'
+    }
+    $response = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/ready' -TimeoutSec 5
+    if ($response.module -ne $pilot.Module) { throw 'Module changed during update.' }
+    Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', ('verify-installed-' + $pilot.Name), $state)
+    $uninstaller = @(Get-ChildItem -LiteralPath $receipt -Filter 'unins*.exe')
+    if ($uninstaller.Count -ne 1) { throw 'Expected one module uninstaller.' }
+    Invoke-InstallerTest $uninstaller[0].FullName @()
+    if ((Get-ManagedTask $appTask) -or (Get-ManagedTask $proxyTask) -or (Get-ManagedFirewall) -or
+        @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue).Count) {
+        throw 'Selected module remained active after uninstall.'
+    }
+    Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', ('verify-installed-' + $pilot.Name), $state)
+    Move-Item -LiteralPath $state -Destination (Join-Path $Fixture ('preserved-' + $pilot.Name + '-state'))
+    Write-Host "Native selected module install, update and uninstall passed: $($pilot.Module)"
+}

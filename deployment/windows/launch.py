@@ -43,11 +43,14 @@ def main() -> None:
             "pilot-preflight",
             "pilot-check",
             "pilot-serve",
+            "installation-module",
+            "seed-catalog",
         ],
     )
     parser.add_argument("--state-dir", required=True, type=Path)
     parser.add_argument("--public-json", action="append", default=[])
     parser.add_argument("--proxy-output", type=Path)
+    parser.add_argument("--catalog-source", type=Path)
     parser.add_argument("--proxy-storage", type=Path)
     args = parser.parse_args()
     state = args.state_dir.resolve(strict=True)
@@ -75,7 +78,41 @@ def main() -> None:
 
     from app.settings import Settings
 
-    settings = Settings.from_env()
+    settings = Settings.from_env(allow_pilot=True)
+    from app.module_spec import ORDERS, TIME_TRACKING, WORK_REPORTS
+
+    marker = state / "installation-module"
+    if marker.is_file() and marker.read_text(encoding="ascii").strip() != settings.module:
+        raise ValueError("An installation cannot change its active module.")
+    for module in (ORDERS, TIME_TRACKING, WORK_REPORTS):
+        if module.identifier != settings.module:
+            for suffix in ("", "-wal", "-shm", "-journal"):
+                path = settings.data / (module.database_filename + suffix)
+                if path.exists() or path.is_symlink():
+                    raise ValueError("Inactive module database in installed state.")
+    if args.mode == "installation-module":
+        print(settings.module)
+        return
+    if args.mode == "seed-catalog":
+        if settings.module == "orders" or args.catalog_source is None:
+            raise ValueError("An explicit pilot catalog is required.")
+        from app.install_catalog import seed_catalog
+
+        seed_catalog(args.catalog_source, settings.data / "catalog")
+        return
+    if settings.module != "orders":
+        from scripts.module_pilot import main as pilot
+
+        if args.mode == "preflight":
+            pilot(["preflight", "--service"])
+        elif args.mode == "check":
+            pilot(["check", "--service"])
+        elif args.mode == "serve":
+            pilot(["serve", "--port", "8000"], stop_file=state / "stop.request")
+        else:
+            raise ValueError("Public proxy is not supported for supervised modules.")
+        return
+
     settings.validate()
     if args.mode == "serve":
         from scripts.run import main as run

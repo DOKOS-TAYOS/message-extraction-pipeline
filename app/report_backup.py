@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app.report_store import (
     APPLICATION_ID,
+    SCHEMA_V1,
     SCHEMA_VERSION,
     ReportStore,
     _create,
@@ -17,14 +18,18 @@ from app.time_backup import SIDECARS, _copy
 
 
 def _require_identity(db: sqlite3.Connection) -> None:
-    if _identity(db) != (APPLICATION_ID, SCHEMA_VERSION):
+    application, version = _identity(db)
+    if application != APPLICATION_ID or version not in (1, SCHEMA_VERSION):
         raise ValueError("Incompatible work report database.")
 
 
 def _validate(db: sqlite3.Connection) -> None:
     _require_identity(db)
     with closing(sqlite3.connect(":memory:")) as expected:
-        _create(expected)
+        if _identity(db)[1] == 1:
+            _create(expected, SCHEMA_V1)
+        else:
+            _create(expected)
         if _schema(db) != _schema(expected):
             raise ValueError("Incompatible work report schema.")
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:

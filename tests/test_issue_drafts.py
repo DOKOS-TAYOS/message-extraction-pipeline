@@ -46,9 +46,10 @@ def test_draft_persists_and_reconciles_without_hours(tmp_path: Path) -> None:
     )
     assert result.state == "reconciled" and result.revision == 1
     assert result.provisional_id == pending.provisional_id
-    assert reopened.resolve(
-        batch, 0, catalog, actor="operator", target_issue_id="QS-1"
-    ) == result
+    assert (
+        reopened.resolve(batch, 0, catalog, actor="operator", target_issue_id="QS-1")
+        == result
+    )
     assert export_period(store, catalog, "bridge", "synthetic-a", "S1").entry_count == 0
     with pytest.raises(ValueError, match="Stale"):
         reopened.resolve(batch, 0, catalog, actor="operator", target_issue_id=None)
@@ -92,18 +93,17 @@ def test_reconciliation_checks_current_scope(tmp_path: Path) -> None:
     drafts = IssueDraftStore(store)
     drafts.stage(batch, 0, proposal, catalog, actor="operator")
     with pytest.raises(ValueError, match="outside draft scope"):
-        drafts.resolve(
-            batch, 0, catalog, actor="operator", target_issue_id="MEET-2"
-        )
+        drafts.resolve(batch, 0, catalog, actor="operator", target_issue_id="MEET-2")
     revoked = replace(catalog, assignments=frozenset())
     with pytest.raises(PermissionError):
         drafts.resolve(batch, 0, revoked, actor="operator", target_issue_id="QS-1")
     rebound = replace(catalog, bindings=(("bridge", "synthetic-a", "U2"),))
     with pytest.raises(PermissionError):
         drafts.resolve(batch, 0, rebound, actor="operator", target_issue_id=None)
-    assert drafts.resolve(
-        batch, 0, revoked, actor="operator", target_issue_id=None
-    ).state == "rejected"
+    assert (
+        drafts.resolve(batch, 0, revoked, actor="operator", target_issue_id=None).state
+        == "rejected"
+    )
 
 
 def test_exact_v3_migration_preserves_review(tmp_path: Path) -> None:
@@ -114,6 +114,9 @@ def test_exact_v3_migration_preserves_review(tmp_path: Path) -> None:
         db.commit()
     reopened = TimeStore(store.path)
     assert reopened.review(batch, catalog).state == "review"
-    assert IssueDraftStore(reopened).stage(
-        batch, 0, proposal, catalog, actor="operator"
-    ).state == "pending"
+    assert (
+        IssueDraftStore(reopened)
+        .stage(batch, 0, proposal, catalog, actor="operator")
+        .state
+        == "pending"
+    )

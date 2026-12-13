@@ -43,9 +43,7 @@ def _binding(context: TimeContext, catalog: TimeCatalog) -> None:
         raise PermissionError("Time tracking identity has changed.")
 
 
-def _scope(
-    context: TimeContext, catalog: TimeCatalog, proposal: IssueProposal
-) -> None:
+def _scope(context: TimeContext, catalog: TimeCatalog, proposal: IssueProposal) -> None:
     _binding(context, catalog)
     if not any(
         (issue.project_id, issue.epic_id) == (proposal.project_id, proposal.epic_id)

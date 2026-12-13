@@ -222,3 +222,45 @@ reports use exact line facts, reference and blocked/unblocked validation.
 The oracle tests exercise deterministic validators, not model accuracy.
 These cases are public development fixtures, never a holdout. Separate
 unseen datasets and scoring remain required before comparing models.
+
+## Offline scoring and native lifecycle evidence (increment 25)
+
+On exact head 3b9247da025607a4bf1da591e23aff8597df1e2c all five workflows
+passed. Windows installer run 49158223710 successfully exercised native
+install, update and uninstall for both pilot modules, with separate
+preserved synthetic state, and the original orders recovery/update/removal
+lifecycle. This establishes synthetic native installer lifecycle parity,
+not production acceptance or recovery from every failure for each pilot.
+The report and time backup/restore checks remain synthetic.
+
+The offline scorer consumes trusted independent gold labels and normalized,
+restored local predictions. It does not call models, load the orders
+holdout automatically, approve drafts, or record individual case evidence.
+For example, with explicitly prepared local JSONL files:
+
+```sh
+python -m scripts.module_evaluation labels.jsonl predictions.jsonl
+```
+
+Labels use case_id, module and expected_review; time labels contain
+expected_entries (issue_id, work_date, integer minutes). Report labels
+contain text, expected_reference and expected_facts (line, kind, evidence).
+Predictions use the same case_id, explicit review boolean and either
+entries or facts plus reference for reports. A failed attempt can instead
+have error=true. Missing cases and errors are reported separately. The
+summary prints per-module aggregate counts only; joint multiset matches
+do not inflate recall with duplicate predictions. Report reference,
+unsupported evidence, duplicate evidence, uncovered lines and the required
+activity field are counted separately. Required-review and unsafe-without-
+review counts cover scored predictions only; missing and failed cases
+remain outside that denominator. An exact label match is not permission
+to approve, and evidence matching is not semantic entailment.
+
+The nine public development cases exercise real deterministic validators
+with hand-written oracle responses, not model accuracy. Report gold facts
+are explicit, including the deliberately omitted measurement in R04.
+The existing supervised runtime review tests remain distinct from the
+scorer's review flag. The offline scorer is not a live module benchmark:
+latency, usage, actual WSL/model profile, private captured-response replay,
+independent unseen datasets and matched holdout results are still pending.
+No real or paid inference or holdout consumption is authorized here.

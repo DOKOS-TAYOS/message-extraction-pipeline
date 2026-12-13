@@ -10,6 +10,7 @@ from app.report_task import ReportExtraction, build_report_request, validate_rep
 from app.time_catalog import load_time_catalog
 from app.time_task import TimeExtraction, build_time_request
 from app.time_validation import validate_time
+from scripts.module_evaluation import score_module_case
 
 ROOT = Path(__file__).parent
 CASES = [
@@ -42,6 +43,16 @@ def test_module_development_oracle(case: dict) -> None:
         ]
         assert entries == case["expected_entries"]
         assert validation.requires_review
+        counts = score_module_case(
+            case,
+            {
+                "case_id": case["case_id"],
+                "entries": entries,
+                "review": validation.requires_review,
+            },
+        )
+        assert counts["exact"] == 1
+        assert counts["missed_required_reviews"] == 0
     else:
         context, _ = build_report_request(
             catalog,
@@ -55,3 +66,15 @@ def test_module_development_oracle(case: dict) -> None:
         assert (
             bool(validate_report(context, result, catalog)) == case["expected_blocked"]
         )
+        counts = score_module_case(
+            case,
+            {
+                "case_id": case["case_id"],
+                "facts": result.model_dump()["facts"],
+                "reference": context.issue_id,
+                "review": True,
+            },
+        )
+        assert counts["exact"] == int(case["expected_oracle_exact"])
+        if not case["expected_oracle_exact"]:
+            assert counts["missing_fields"] == counts["uncovered_lines"] == 1

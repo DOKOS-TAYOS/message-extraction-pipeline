@@ -600,15 +600,41 @@ On f5a6481b5ef2e6d3c855a577dd8dae916743fce0, Ruff lint passed;
 format flagged six files (Tests 49158090252). Apply exact formatter
 corrections only; verify the new head.
 
+## Increment 25: offline module scoring and native CI evidence
+
+On 3b9247da025607a4bf1da591e23aff8597df1e2c all five workflows passed:
+Tests 49158223590 (714 passed, 10 skipped, 1 warning on Linux Python
+3.13; four platform jobs and Ruff/history scan), security 49158223648,
+audio 49158223563, Cohere 49158223655 and installer 49158223710.
+Independent replay passed all five synthetic cases against baseline
+086cae965575cdb34e6ea7d5ca09d58cce180a61; replay SHA-256
+ec80191fe41d60b1dd6837d4e1c7437ef68e0b71f22326eadf9f9b5c3b5791fe.
+The installer log confirms both native pilot install/update/uninstall
+lifecycles and the original orders interrupted-update recovery.
+This is synthetic native parity, not production acceptance.
+
+Add the offline scoring helpers and a local JSONL aggregate command for
+time and reports, including coverage/errors, joint exact entries, report
+fields/references, unsupported or duplicate evidence and review counts.
+Integrate with the nine development oracle cases and separate explicit
+report gold facts; R04 intentionally omits a required measurement in
+the oracle. Seven isolated tests passed on Python 3.13.5; exact published
+scorer and unit-test blobs match the locally tested files. The execution
+sandbox cannot clone GitHub (DNS) and has no Ruff, so full-suite,
+validator-integration and Ruff verification rely on new-head CI.
+No production runtime, orders LLM, historical launchers, workflows,
+dependencies or database schema changed. No live/paid calls or holdout use.
+
 ## Next increment
 
-Verify increment 24 CI, correct only concrete regressions. Confirm actual
-native install/update/uninstall of each module and independent synthetic
-replay. Finish any demonstrated acceptance gaps; do not extend the
-architecture. Actual WSL/local model profile and historical captured
-response replay, independent time/report evaluation and matched orders
-holdout require maintainer-approved data/configuration. Do not consume
-holdout, make real or paid calls, or merge without explicit authorization.
+Verify increment 25 current-head CI and correct only concrete regressions.
+Complete any demonstrated offline acceptance gaps without expanding
+infrastructure. Synthetic native lifecycles and independent synthetic
+orders replay passed on increment 24; verify again at the new head.
+Actual WSL/local model profile, private historical captured-response replay,
+separate unseen time/report datasets and matched orders holdout require
+maintainer-approved data/configuration. Do not consume holdout, make real
+or paid calls or merge without explicit authorization.
 
 ## Validation and continuation
 

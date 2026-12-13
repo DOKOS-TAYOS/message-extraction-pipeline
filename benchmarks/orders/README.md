@@ -564,7 +564,7 @@ extractions as ambiguous to improve exactness. Decide the business
 contract before changing those semantics.
 
 
-### Ambiguity checkpoint and next bounded local experiment
+### Completed bounded local experiment: ambiguity checkpoint
 
 At `061f50ff2e53089e016ec4991f5c27b775380c28`, the integrated date replay exactly matches the
 candidate. The maintainer reports 475 tests passed, 10 skipped, Ruff
@@ -640,3 +640,50 @@ Commit only these reports and return the SHA. No paid calls, holdout,
 worker/full-suite reruns, production edits or merge. ChatGPT will assess
 the changes and prepare the subsequent Cloud experiment only after a new
 explicit budget approval.
+
+
+### Ambiguity decision and next offline experiment: explicit totals
+
+At `52dadc1767a3f4bdad081d9ca125c3fafade981c`, the ambiguity prompt scored 30/39 against the
+date-adjusted 30/39 reference. Repairs: synthetic-079, synthetic-080,
+expanded-249. Regressions: expanded-146 (output limit), expanded-197
+(valid lines discarded for ambiguous date), expanded-225 (price inquiry
+misclassified). Reviews 21 -> 22; one missed mandatory review
+(expanded-205) unchanged; zero wrong unreviewed results. Cloud preflight
+passed all 39 simulated requests (9034 bytes maximum), but the local
+candidate is not accepted. Do not execute its paid counterpart or
+install its prompt. Preserve all reports. The preflight had already
+completed before the duplicate invocation was stopped by the clean
+checkout gate; no repetition is needed.
+
+Eight legacy errors have a single add action and an operation_semantics
+review reason for an explicit final total. The observed requests have
+the form "En total quiero N unit de product". Test a narrow candidate
+on the existing clarification extractions, not the rejected ambiguity
+run. It recognizes a single explicit total request with one exact
+catalog product, matching numeric amount and unit, existing line and
+no other review issue. It tries a set operation through the existing
+validator, abstains on any new issue or other line/date change, and
+retains the original extraction and all review reasons. This is a
+benchmark-only experiment, not yet installed production behavior.
+No changes to review policy or labels. The same candidate applies to
+both providers; the Cloud paired reference already gets these totals
+right. No claims of Cloud improvement until measured.
+
+From the clean synchronized checkout, run once:
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest -q tests/test_order_total_candidate.py
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe -m benchmarks.orders.replay_total_draft
+```
+
+The replay first reproduces the integrated-date reference for each
+suite, then measures before/after of the total-only candidate on the
+same 699 retained rows. Preserve actual blocked/mismatched statuses.
+Review privacy and publish only
+benchmarks/orders/results/total-draft-replay-v1.json, then return the
+remote SHA. No code edits, inference, paid calls, holdout, preflight
+reruns, or merge. Stop on failure. ChatGPT will decide whether the
+measured candidate merits production integration.

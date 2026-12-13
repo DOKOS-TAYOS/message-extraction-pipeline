@@ -37,7 +37,9 @@ def run_cases(
     settings: Settings,
     catalog: Any,
     report: Path,
-    *, capture_extraction: bool = True, deadline: float | None = None,
+    *,
+    capture_extraction: bool = True,
+    deadline: float | None = None,
 ) -> tuple[list[dict], str]:
     rows: list[dict] = []
     consecutive = 0
@@ -48,7 +50,11 @@ def run_cases(
                 status = "stopped: deadline"
                 break
             row = evaluate_case(
-                case, client, settings, settings.model, catalog,
+                case,
+                client,
+                settings,
+                settings.model,
+                catalog,
                 capture_extraction=capture_extraction,
             )
             stream.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -62,8 +68,12 @@ def run_cases(
 
 
 def evaluate(
-    suite: str, report: Path, settings: Settings, client: httpx.Client,
-    *, ambiguity_candidate: bool = False,
+    suite: str,
+    report: Path,
+    settings: Settings,
+    client: httpx.Client,
+    *,
+    ambiguity_candidate: bool = False,
 ) -> dict[str, Any]:
     verify_fixtures()
     if ambiguity_candidate:
@@ -73,11 +83,18 @@ def evaluate(
     instructions = AMBIGUITY if ambiguity_candidate else CLARIFICATION
     if (
         suite not in (*FULL_SUITES, CLOUD_SUITE)
-        or not report.resolve().is_relative_to((REPO / "data" / "order-benchmark").resolve())
-        or not settings.data.resolve().is_relative_to((REPO / "data" / "order-benchmark").resolve())
+        or not report.resolve().is_relative_to(
+            (REPO / "data" / "order-benchmark").resolve()
+        )
+        or not settings.data.resolve().is_relative_to(
+            (REPO / "data" / "order-benchmark").resolve()
+        )
         or settings.config.resolve() != (REPO / "config" / "mapping.json").resolve()
-        or settings.fallback or settings.auto_accept or settings.demo
-        or settings.extra_instructions != instructions.read_text(encoding="utf-8").strip()
+        or settings.fallback
+        or settings.auto_accept
+        or settings.demo
+        or settings.extra_instructions
+        != instructions.read_text(encoding="utf-8").strip()
         or settings.max_output_tokens != 2000
         or settings.ai_timeout_seconds != 120
     ):
@@ -86,7 +103,8 @@ def evaluate(
         if suite != CLOUD_SUITE or settings.model != "gpt-6-luna":
             raise ValueError("Unexpected Cloud provider")
     elif (
-        settings.ai_provider != "llama_cpp" or settings.model != MODEL
+        settings.ai_provider != "llama_cpp"
+        or settings.model != MODEL
         or settings.ai_base_url != URL + "/v1"
         or (suite == PAIRED_SUITE and not ambiguity_candidate)
     ):
@@ -130,11 +148,15 @@ def main() -> None:
     if settings.ai_provider != "llama_cpp":
         parser.error("The direct CLI is local-only")
     with httpx.Client(
-        timeout=httpx.Timeout(120, connect=10), trust_env=False,
+        timeout=httpx.Timeout(120, connect=10),
+        trust_env=False,
         follow_redirects=False,
     ) as client:
         evaluate(
-            args.suite, args.report, settings, client,
+            args.suite,
+            args.report,
+            settings,
+            client,
             ambiguity_candidate=args.ambiguity_candidate,
         )
 

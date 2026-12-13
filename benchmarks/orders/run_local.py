@@ -23,7 +23,7 @@ ALIAS_REVISION = "14d7993513f5d7e940e89b96481c8f5be632c58e"
 REVIEW_GUARD_BLOBS = {
     "app/domain.py": "18adb259b397e491e8b78be0a01997d61a73b5a8",
     "app/order_review.py": "fe2287877dfc67b0859dffdfde2ce54b89ca1a00",
-    "scripts/evaluation_report.py": "cccd4d82297c4354c6513918f40152065a30e7c7"
+    "scripts/evaluation_report.py": "cccd4d82297c4354c6513918f40152065a30e7c7",
 }
 REVIEW_REVISION = "22fdc1fa0c3b90241dc2be3aaddb711430dfafa6"
 OBSERVABILITY_BLOBS = {
@@ -31,7 +31,7 @@ OBSERVABILITY_BLOBS = {
     "app/providers.py": "29257aa5f7aff8a9d02adaa7dbd5439cbac101ca",
     "app/worker.py": "6a61ea77f27ab0c4b467bb710cb53584f6550cd6",
     "scripts/evaluation_report.py": "6eb0d655ea8daeff42c5fafed26c22efc302db6a",
-    "scripts/evaluate.py": "e66b99745f8fc2fd4827987be8348343e9442d5e"
+    "scripts/evaluate.py": "e66b99745f8fc2fd4827987be8348343e9442d5e",
 }
 DIRECTION_REVISION = "0cd11ca52ef8a9a0e3704bd844e1b57330111f5a"
 FULL_SUITES = ("legacy-360", "expanded-main-300")
@@ -83,7 +83,9 @@ def read_json(path: Path) -> Any:
 
 
 def write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def sha(path: Path) -> str:
@@ -106,9 +108,25 @@ def port_open() -> bool:
 
 def profile_args(server: str, model_path: str, profile: str) -> list[str]:
     args = [
-        server, "--model", model_path, "--alias", MODEL, "--host", "127.0.0.1",
-        "--port", "8080", "--ctx-size", "16384", "--n-gpu-layers", "99",
-        "--threads", "4", "--temp", "0.0", "--reasoning-budget", "0",
+        server,
+        "--model",
+        model_path,
+        "--alias",
+        MODEL,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--ctx-size",
+        "16384",
+        "--n-gpu-layers",
+        "99",
+        "--threads",
+        "4",
+        "--temp",
+        "0.0",
+        "--reasoning-budget",
+        "0",
     ]
     if profile == "marketing-profile":
         args += ["-np", "1", "--jinja", "--no-mmproj", "--no-webui"]
@@ -122,13 +140,17 @@ def running_server(
     wsl: list[str], args: list[str], folder: Path, deadline: float
 ) -> Iterator[None]:
     if port_open():
-        raise RuntimeError("Port 8080 is already occupied; no existing server was touched.")
+        raise RuntimeError(
+            "Port 8080 is already occupied; no existing server was touched."
+        )
     folder.mkdir()
     write_json(folder / "profile.json", {"argv": args})
     with (folder / "server.log").open("wb") as log:
         proc = subprocess.Popen(
             wsl + ["python3", "-c", SUPERVISOR, *args],
-            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+            stdin=subprocess.PIPE,
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
         try:
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -154,30 +176,45 @@ def running_server(
             except subprocess.TimeoutExpired:
                 proc.terminate()
                 proc.wait(timeout=10)
-                raise RuntimeError("Supervisor shutdown failed; verify owned server cleanup.")
+                raise RuntimeError(
+                    "Supervisor shutdown failed; verify owned server cleanup."
+                )
             if port_open():
                 raise RuntimeError("Port still occupied after owned server shutdown.")
 
 
-def execute(
-    argv: list[str], env: dict[str, str], deadline: float, log: Path
-) -> None:
+def execute(argv: list[str], env: dict[str, str], deadline: float, log: Path) -> None:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise TimeoutError("Diagnostic deadline")
     with log.open("wb") as stream:
         subprocess.run(
-            argv, cwd=REPO, env=env, stdout=stream, stderr=subprocess.STDOUT,
-            timeout=remaining, check=True,
+            argv,
+            cwd=REPO,
+            env=env,
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            timeout=remaining,
+            check=True,
         )
 
 
 def public_summary(summary: dict[str, Any]) -> dict[str, Any]:
     # Only fixed counters and timings; never raw messages, evidence, paths or errors.
     keys = (
-        "cases", "errors", "exact", "intent_exact", "order_exact", "review",
-        "required_review_cases", "missed_required_reviews", "unsafe_without_review",
-        "correct_with_review", "input_tokens", "output_tokens", "case_latency_seconds",
+        "cases",
+        "errors",
+        "exact",
+        "intent_exact",
+        "order_exact",
+        "review",
+        "required_review_cases",
+        "missed_required_reviews",
+        "unsafe_without_review",
+        "correct_with_review",
+        "input_tokens",
+        "output_tokens",
+        "case_latency_seconds",
     )
     result = {key: summary[key] for key in keys}
     valid = result["cases"] - result["errors"]
@@ -187,22 +224,36 @@ def public_summary(summary: dict[str, Any]) -> dict[str, Any]:
 
 
 def direct(
-    name: str, folder: Path, env: dict[str, str], deadline: float,
-    *, capture_extraction: bool = False,
+    name: str,
+    folder: Path,
+    env: dict[str, str],
+    deadline: float,
+    *,
+    capture_extraction: bool = False,
 ) -> dict[str, Any]:
     data = ROOT / "fixtures" / f"{name}.v2.jsonl"
     report = folder / name
     argv = [
-        sys.executable, "-m", "scripts.evaluate", str(data), "--model", MODEL,
-        "--allow-paid-api", "--report-dir", str(report),
+        sys.executable,
+        "-m",
+        "scripts.evaluate",
+        str(data),
+        "--model",
+        MODEL,
+        "--allow-paid-api",
+        "--report-dir",
+        str(report),
     ]
     bounded = name in FULL_SUITES or name == PAIRED_SUITE
     if bounded:
         if not capture_extraction:
             raise ValueError("Full suites require synthetic capture")
         argv = [
-            sys.executable, "-m", "benchmarks.orders.bounded_direct",
-            name, str(report),
+            sys.executable,
+            "-m",
+            "benchmarks.orders.bounded_direct",
+            name,
+            str(report),
         ]
         if name == PAIRED_SUITE:
             argv.append("--ambiguity-candidate")
@@ -210,7 +261,9 @@ def direct(
         argv.append("--capture-synthetic-extractions")
     execute(
         argv,
-        env, deadline, folder / f"{name}.log",
+        env,
+        deadline,
+        folder / f"{name}.log",
     )
     summary = read_json(report / "summary.json")
     if summary["provider"] != "llama_cpp" or summary["model"] != MODEL:
@@ -219,7 +272,9 @@ def direct(
         raise RuntimeError("Unexpected dataset hash in report")
     version = "1.3"
     if env["TASK_INSTRUCTIONS_FILE"]:
-        content = Path(env["TASK_INSTRUCTIONS_FILE"]).read_text(encoding="utf-8").strip()
+        content = (
+            Path(env["TASK_INSTRUCTIONS_FILE"]).read_text(encoding="utf-8").strip()
+        )
         version += "+" + hashlib.sha256(content.encode("utf-8")).hexdigest()
     if summary["prompt_version"] != version:
         raise RuntimeError("Unexpected prompt version in report")
@@ -253,35 +308,40 @@ def prepare_catalog(out: Path) -> Path:
 
 
 def prepare_environment(
-    out: Path, *, clarify: bool = False, ambiguity: bool = False,
+    out: Path,
+    *,
+    clarify: bool = False,
+    ambiguity: bool = False,
 ) -> dict[str, str]:
     instructions = AMBIGUITY if ambiguity else CLARIFICATION if clarify else None
     data = prepare_catalog(out)
     for filename in ("isolated.env", "isolated.toml"):
         (out / filename).write_text("", encoding="utf-8")
     env = dict(os.environ)
-    env.update({
-        "MEP_ENV_FILE": str(out / "isolated.env"),
-        "MEP_PIPELINE_FILE": str(out / "isolated.toml"),
-        "DATA_DIR": str(data),
-        "MAPPING_FILE": str(REPO / "config" / "mapping.json"),
-        "AI_PROVIDER": "llama_cpp",
-        "AI_MODEL": MODEL,
-        "AI_BASE_URL": URL + "/v1",
-        "AI_API_KEY": "",
-        "OPENAI_API_KEY": "",
-        "OPENAI_FALLBACK_MODEL": "",
-        "AI_TIMEOUT_SECONDS": "120",
-        "TASK_INSTRUCTIONS_FILE": str(instructions) if instructions else "",
-        "DEMO_MODE": "0",
-        "AUTO_ACCEPT": "0",
-        "TIMEZONE": "Europe/Madrid",
-        "AI_DAILY_CALL_LIMIT": "0",
-        "AI_MONTHLY_CALL_LIMIT": "0",
-        "AI_DAILY_TOKEN_LIMIT": "0",
-        "AI_MONTHLY_TOKEN_LIMIT": "0",
-        "PYTHONPATH": str(REPO),
-    })
+    env.update(
+        {
+            "MEP_ENV_FILE": str(out / "isolated.env"),
+            "MEP_PIPELINE_FILE": str(out / "isolated.toml"),
+            "DATA_DIR": str(data),
+            "MAPPING_FILE": str(REPO / "config" / "mapping.json"),
+            "AI_PROVIDER": "llama_cpp",
+            "AI_MODEL": MODEL,
+            "AI_BASE_URL": URL + "/v1",
+            "AI_API_KEY": "",
+            "OPENAI_API_KEY": "",
+            "OPENAI_FALLBACK_MODEL": "",
+            "AI_TIMEOUT_SECONDS": "120",
+            "TASK_INSTRUCTIONS_FILE": str(instructions) if instructions else "",
+            "DEMO_MODE": "0",
+            "AUTO_ACCEPT": "0",
+            "TIMEZONE": "Europe/Madrid",
+            "AI_DAILY_CALL_LIMIT": "0",
+            "AI_MONTHLY_CALL_LIMIT": "0",
+            "AI_DAILY_TOKEN_LIMIT": "0",
+            "AI_MONTHLY_TOKEN_LIMIT": "0",
+            "PYTHONPATH": str(REPO),
+        }
+    )
     check = (
         "from app.settings import Settings; s=Settings.from_env(); "
         "assert (s.ai_provider,s.model,s.ai_base_url,s.max_output_tokens,"
@@ -291,7 +351,9 @@ def prepare_environment(
         + ",False,False); "
         "s.validate_provider()"
     )
-    subprocess.run([sys.executable, "-c", check], cwd=REPO, env=env, check=True, timeout=30)
+    subprocess.run(
+        [sys.executable, "-c", check], cwd=REPO, env=env, check=True, timeout=30
+    )
     return env
 
 
@@ -306,15 +368,22 @@ def verify_source(
     candidate: bool, review_guard: bool = False, observability: bool = False
 ) -> None:
     paths = [
-        "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
-        "constraints.txt", "pyproject.toml",
+        "app",
+        "scripts",
+        "config",
+        "requirements.txt",
+        "requirements-dev.txt",
+        "constraints.txt",
+        "pyproject.toml",
     ]
     if observability:
         changed = capture(
             ["git", "diff", "--name-only", REVIEW_REVISION, "HEAD", "--", *paths]
         )
         if set(changed.splitlines()) != set(OBSERVABILITY_BLOBS):
-            raise RuntimeError("Unexpected source diff for the observability candidate.")
+            raise RuntimeError(
+                "Unexpected source diff for the observability candidate."
+            )
         for path, expected in OBSERVABILITY_BLOBS.items():
             if capture(["git", "rev-parse", f"HEAD:{path}"]) != expected:
                 raise RuntimeError(f"Unexpected source blob: {path}")
@@ -324,7 +393,9 @@ def verify_source(
             ["git", "diff", "--name-only", ALIAS_REVISION, "HEAD", "--", *paths]
         )
         if set(changed.splitlines()) != set(REVIEW_GUARD_BLOBS):
-            raise RuntimeError("Unexpected production diff for the review-guard candidate.")
+            raise RuntimeError(
+                "Unexpected production diff for the review-guard candidate."
+            )
         for path, expected in REVIEW_GUARD_BLOBS.items():
             if capture(["git", "rev-parse", f"HEAD:{path}"]) != expected:
                 raise RuntimeError(f"Unexpected source blob: {path}")
@@ -332,7 +403,8 @@ def verify_source(
     if not candidate:
         subprocess.run(
             ["git", "diff", "--quiet", BASELINE, "HEAD", "--", *paths],
-            cwd=REPO, check=True,
+            cwd=REPO,
+            check=True,
         )
         return
     changed = capture(["git", "diff", "--name-only", BASELINE, "HEAD", "--", *paths])
@@ -347,23 +419,48 @@ def verify_source(
         '    "latas": "lata",\n'
     )
     actual = (REPO / "app" / "domain.py").read_text(encoding="utf-8").strip()
-    if original.count(anchor) != 1 or actual != original.replace(anchor, anchor + additions):
-        raise RuntimeError("Unit-alias candidate contains additional production changes.")
+    if original.count(anchor) != 1 or actual != original.replace(
+        anchor, anchor + additions
+    ):
+        raise RuntimeError(
+            "Unit-alias candidate contains additional production changes."
+        )
 
 
 def verify_ambiguity_source() -> None:
     subprocess.run(
-        ["git", "diff", "--quiet", DATE_REVISION, "HEAD", "--",
-         "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
-         "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
-         "benchmarks/orders/dataset-hashes.json",
-         "benchmarks/orders/action-clarification-v1.txt"],
-        cwd=REPO, check=True,
+        [
+            "git",
+            "diff",
+            "--quiet",
+            DATE_REVISION,
+            "HEAD",
+            "--",
+            "app",
+            "scripts",
+            "config",
+            "requirements.txt",
+            "requirements-dev.txt",
+            "constraints.txt",
+            "pyproject.toml",
+            "benchmarks/orders/fixtures",
+            "benchmarks/orders/dataset-hashes.json",
+            "benchmarks/orders/action-clarification-v1.txt",
+        ],
+        cwd=REPO,
+        check=True,
     )
-    if capture([
-        "git", "hash-object", "--path=benchmarks/orders/action-ambiguity-v1.txt",
-        str(AMBIGUITY),
-    ]) != AMBIGUITY_BLOB:
+    if (
+        capture(
+            [
+                "git",
+                "hash-object",
+                "--path=benchmarks/orders/action-ambiguity-v1.txt",
+                str(AMBIGUITY),
+            ]
+        )
+        != AMBIGUITY_BLOB
+    ):
         raise ValueError("Unexpected ambiguity candidate instructions")
 
 
@@ -384,13 +481,19 @@ def main() -> None:
     experiment.add_argument("--ambiguity-candidate", action="store_true")
     args = parser.parse_args()
     if (args.runtime_probe or args.ambiguity_candidate) and args.minutes > 10:
-        parser.error("Bounded paired diagnostics require a limit of at most 10 minutes.")
+        parser.error(
+            "Bounded paired diagnostics require a limit of at most 10 minutes."
+        )
     clarify = (
-        args.clarification_candidate or args.full_suite is not None
-        or args.runtime_probe or args.ambiguity_candidate
+        args.clarification_candidate
+        or args.full_suite is not None
+        or args.runtime_probe
+        or args.ambiguity_candidate
     )
     capture_trace = args.observability_candidate or clarify
-    candidate = args.unit_alias_candidate or args.review_guard_candidate or capture_trace
+    candidate = (
+        args.unit_alias_candidate or args.review_guard_candidate or capture_trace
+    )
     verify_fixtures()
     if args.check_fixtures:
         print("Frozen fixture hashes verified.")
@@ -403,21 +506,41 @@ def main() -> None:
         verify_ambiguity_source()
     elif args.full_suite or args.runtime_probe:
         subprocess.run(
-            ["git", "diff", "--quiet", DIRECTION_REVISION, "HEAD", "--",
-             "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
-             "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
-             "benchmarks/orders/dataset-hashes.json",
-             "benchmarks/orders/action-clarification-v1.txt"],
-            cwd=REPO, check=True,
+            [
+                "git",
+                "diff",
+                "--quiet",
+                DIRECTION_REVISION,
+                "HEAD",
+                "--",
+                "app",
+                "scripts",
+                "config",
+                "requirements.txt",
+                "requirements-dev.txt",
+                "constraints.txt",
+                "pyproject.toml",
+                "benchmarks/orders/fixtures",
+                "benchmarks/orders/dataset-hashes.json",
+                "benchmarks/orders/action-clarification-v1.txt",
+            ],
+            cwd=REPO,
+            check=True,
         )
     else:
-        verify_source(args.unit_alias_candidate, args.review_guard_candidate, capture_trace)
+        verify_source(
+            args.unit_alias_candidate, args.review_guard_candidate, capture_trace
+        )
     head = capture(["git", "rev-parse", "HEAD"])
     if port_open():
         raise SystemExit("Port 8080 occupied; no existing server touched.")
     wsl = ["wsl.exe", "-d", args.distribution, "--exec"]
-    home = capture(wsl + ["python3", "-c", "from pathlib import Path; print(Path.home())"])
-    server = args.server or home + "/.local/share/mwa/llama.cpp/build-mwa/bin/llama-server"
+    home = capture(
+        wsl + ["python3", "-c", "from pathlib import Path; print(Path.home())"]
+    )
+    server = (
+        args.server or home + "/.local/share/mwa/llama.cpp/build-mwa/bin/llama-server"
+    )
     gguf = args.gguf or (
         home + "/.cache/huggingface/hub/models--ggml-org--Qwen3.5-4B-GGUF/"
         "snapshots/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf"
@@ -426,7 +549,9 @@ def main() -> None:
         raise SystemExit("GGUF hash mismatch; no inference performed.")
     if BUILD not in capture(wsl + [server, "--version"]):
         raise SystemExit("llama.cpp build mismatch; no inference performed.")
-    out = REPO / "data" / "order-benchmark" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    out = (
+        REPO / "data" / "order-benchmark" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    )
     out.mkdir(parents=True)
     sys.path.insert(0, str(REPO))
     env = prepare_environment(out, clarify=clarify, ambiguity=args.ambiguity_candidate)
@@ -450,7 +575,9 @@ def main() -> None:
     }
     if candidate:
         status["experiment"] = (
-            "review-guard-candidate" if args.review_guard_candidate else "unit-alias-candidate"
+            "review-guard-candidate"
+            if args.review_guard_candidate
+            else "unit-alias-candidate"
         )
         status["baseline_source_revision"] = BASELINE
     if args.review_guard_candidate:
@@ -460,9 +587,15 @@ def main() -> None:
         status["comparison_source_revision"] = REVIEW_REVISION
     if clarify:
         status["experiment"] = "clarification-candidate"
-        status["comparison_source_revision"] = "8b423d55ef7eb42aeeaeda3cd930eb8c8c7a6d7b"
-        content = Path(env["TASK_INSTRUCTIONS_FILE"]).read_text(encoding="utf-8").strip()
-        status["prompt_version"] = "1.3+" + hashlib.sha256(content.encode("utf-8")).hexdigest()
+        status["comparison_source_revision"] = (
+            "8b423d55ef7eb42aeeaeda3cd930eb8c8c7a6d7b"
+        )
+        content = (
+            Path(env["TASK_INSTRUCTIONS_FILE"]).read_text(encoding="utf-8").strip()
+        )
+        status["prompt_version"] = (
+            "1.3+" + hashlib.sha256(content.encode("utf-8")).hexdigest()
+        )
     if args.full_suite:
         status["experiment"] = "full-direct-candidate"
         status["suite"] = args.full_suite
@@ -479,16 +612,28 @@ def main() -> None:
         if not candidate:
             folder = out / "reasoning-only"
             try:
-                with running_server(wsl, profile_args(server, gguf, "reasoning-only"), folder, deadline):
-                    status["stages"]["reasoning-only-smoke"] = direct("local-smoke-3", folder, env, deadline)
+                with running_server(
+                    wsl, profile_args(server, gguf, "reasoning-only"), folder, deadline
+                ):
+                    status["stages"]["reasoning-only-smoke"] = direct(
+                        "local-smoke-3", folder, env, deadline
+                    )
             except (RuntimeError, subprocess.CalledProcessError) as exc:
                 if port_open():
                     raise
-                status["stages"]["reasoning-only-smoke"] = {"status": "failed", "error_type": type(exc).__name__}
+                status["stages"]["reasoning-only-smoke"] = {
+                    "status": "failed",
+                    "error_type": type(exc).__name__,
+                }
         folder = out / "marketing-profile"
-        with running_server(wsl, profile_args(server, gguf, "marketing-profile"), folder, deadline):
+        with running_server(
+            wsl, profile_args(server, gguf, "marketing-profile"), folder, deadline
+        ):
             smoke = direct(
-                "local-smoke-3", folder, env, deadline,
+                "local-smoke-3",
+                folder,
+                env,
+                deadline,
                 capture_extraction=capture_trace,
             )
             status["stages"]["marketing-smoke"] = smoke
@@ -497,9 +642,17 @@ def main() -> None:
                 return
             if args.runtime_probe:
                 execute(
-                    [sys.executable, "-m", "benchmarks.orders.runtime_probe",
-                     str(folder / "runtime-probe"), "--distribution", args.distribution],
-                    env, deadline, folder / "runtime-probe.log",
+                    [
+                        sys.executable,
+                        "-m",
+                        "benchmarks.orders.runtime_probe",
+                        str(folder / "runtime-probe"),
+                        "--distribution",
+                        args.distribution,
+                    ],
+                    env,
+                    deadline,
+                    folder / "runtime-probe.log",
                 )
                 status["stages"]["runtime-probe"] = read_json(
                     folder / "runtime-probe" / "summary.json"
@@ -523,7 +676,10 @@ def main() -> None:
                 return
             for name in ("paired-local-legacy-16", "paired-local-expanded-23"):
                 result = direct(
-                    name, folder, env, deadline,
+                    name,
+                    folder,
+                    env,
+                    deadline,
                     capture_extraction=capture_trace,
                 )
                 status["stages"][name] = result
@@ -531,14 +687,25 @@ def main() -> None:
                     status["status"] = "blocked: repeated inference failures"
                     return
             execute(
-                [sys.executable, str(ROOT / "worker.py"), str(folder / "worker"),
-                 *(["--clarification"] if args.clarification_candidate else [])],
-                env, deadline, folder / "worker.log",
+                [
+                    sys.executable,
+                    str(ROOT / "worker.py"),
+                    str(folder / "worker"),
+                    *(["--clarification"] if args.clarification_candidate else []),
+                ],
+                env,
+                deadline,
+                folder / "worker.log",
             )
-            status["stages"]["worker"] = public_summary(read_json(folder / "worker" / "summary.json"))
+            status["stages"]["worker"] = public_summary(
+                read_json(folder / "worker" / "summary.json")
+            )
             if candidate:
                 status["stages"]["unit-alias-focus-9"] = direct(
-                    "unit-alias-focus-9", folder, env, deadline,
+                    "unit-alias-focus-9",
+                    folder,
+                    env,
+                    deadline,
                     capture_extraction=capture_trace,
                 )
             status["status"] = "completed paired diagnostic"

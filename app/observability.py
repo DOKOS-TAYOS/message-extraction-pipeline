@@ -21,7 +21,9 @@ class ModelResponseError(ValueError):
 
     def __init__(self, code: str) -> None:
         self.code = (
-            code if code in {"output_limit", "response_refused"} else "response_incomplete"
+            code
+            if code in {"output_limit", "response_refused"}
+            else "response_incomplete"
         )
         super().__init__("Incomplete or refused model response")
 

@@ -165,7 +165,11 @@ def process_one(
             validation_diagnostics.clear()
             if validator is validate_result:
                 return validate_result(
-                    extraction, current, source, catalog, messages=messages,
+                    extraction,
+                    current,
+                    source,
+                    catalog,
+                    messages=messages,
                     diagnostics=validation_diagnostics,
                 )
             return validator(extraction, current, source, catalog)
@@ -308,7 +312,9 @@ def process_one(
                     {
                         "issues": len(other_issues),
                         "has_proposal": other_proposal is not None,
-                        "issue_codes": issue_codes(other_issues, len(other.ambiguities)),
+                        "issue_codes": issue_codes(
+                            other_issues, len(other.ambiguities)
+                        ),
                         "relative_date_filled": date_filled(other, other_proposal),
                         **validation_diagnostics,
                     },

@@ -81,20 +81,29 @@ def inspect_run(run: Path, suite: str, summary: dict[str, Any]) -> dict[str, Any
     private, truncated = read_prefix(report / "cases.jsonl")
     if len(private) > len(gold):
         raise ValueError("unexpected rows")
-    cases = [safe_case(row, label) for row, label in zip(private, gold[:len(private)], strict=True)]
+    cases = [
+        safe_case(row, label)
+        for row, label in zip(private, gold[: len(private)], strict=True)
+    ]
     seconds = []
     slow = []
     errors = Counter()
     for raw, case in zip(private, cases, strict=True):
         duration = raw["seconds"]
-        if type(duration) not in (int, float) or not math.isfinite(duration) or duration < 0:
+        if (
+            type(duration) not in (int, float)
+            or not math.isfinite(duration)
+            or duration < 0
+        ):
             raise ValueError("invalid latency")
         seconds.append(duration)
         code = (case.get("trace") or {}).get("failure_code")
         if case["error"]:
             errors[code or "processing_error"] += 1
         if case["error"] or duration >= 10:
-            slow.append({"case_id": case["case_id"], "seconds": duration, "failure_code": code})
+            slow.append(
+                {"case_id": case["case_id"], "seconds": duration, "failure_code": code}
+            )
     counts = stage_counts(cases)
     if summary["status"] == "completed paired diagnostic":
         if truncated or len(cases) != len(gold):
@@ -103,7 +112,9 @@ def inspect_run(run: Path, suite: str, summary: dict[str, Any]) -> dict[str, Any
             raise ValueError("aggregate mismatch")
     ordered = sorted(seconds)
     return {
-        "status": "complete" if len(cases) == len(gold) and not truncated else "partial",
+        "status": "complete"
+        if len(cases) == len(gold) and not truncated
+        else "partial",
         "planned": len(gold),
         "truncated_final_row": truncated,
         "counts": counts,
@@ -140,17 +151,24 @@ def legacy_candidates(original: dict[str, Any]) -> dict[str, Any]:
                 meta.get("provider") != "llama_cpp"
                 or meta.get("model") != "qwen3.5-4b"
                 or meta.get("prompt_version") != original["prompt_version"]
-                or meta.get("dataset_sha256") != sha(ROOT / "fixtures" / "legacy-360.v2.jsonl")
+                or meta.get("dataset_sha256")
+                != sha(ROOT / "fixtures" / "legacy-360.v2.jsonl")
             ):
                 continue
             summary_path = run / "public-summary.json"
-            summary = {"prompt_version": original["prompt_version"], "status": "unavailable"}
+            summary = {
+                "prompt_version": original["prompt_version"],
+                "status": "unavailable",
+            }
             summary_state = "missing"
             if summary_path.is_file():
                 summary_state = "invalid"
                 try:
                     loaded = load_json(summary_path)
-                    if isinstance(loaded, dict) and loaded.get("prompt_version") == original["prompt_version"]:
+                    if (
+                        isinstance(loaded, dict)
+                        and loaded.get("prompt_version") == original["prompt_version"]
+                    ):
                         summary = loaded
                         summary_state = "present"
                 except (OSError, ValueError):
@@ -167,16 +185,35 @@ def legacy_candidates(original: dict[str, Any]) -> dict[str, Any]:
                 and isinstance(revision, str)
                 and re.fullmatch(r"[a-f0-9]{40}", revision)
             ):
-                verified = subprocess.run(
-                    ["git", "diff", "--quiet", REVISION, revision, "--",
-                     "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
-                     "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
-                     "benchmarks/orders/dataset-hashes.json",
-                     "benchmarks/orders/action-clarification-v1.txt",
-                     "benchmarks/orders/run_local.py"],
-                    cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    timeout=10, check=False,
-                ).returncode == 0
+                verified = (
+                    subprocess.run(
+                        [
+                            "git",
+                            "diff",
+                            "--quiet",
+                            REVISION,
+                            revision,
+                            "--",
+                            "app",
+                            "scripts",
+                            "config",
+                            "requirements.txt",
+                            "requirements-dev.txt",
+                            "constraints.txt",
+                            "pyproject.toml",
+                            "benchmarks/orders/fixtures",
+                            "benchmarks/orders/dataset-hashes.json",
+                            "benchmarks/orders/action-clarification-v1.txt",
+                            "benchmarks/orders/run_local.py",
+                        ],
+                        cwd=REPO,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=10,
+                        check=False,
+                    ).returncode
+                    == 0
+                )
             result["summary_state"] = summary_state
             result["source_verified"] = verified
             result["matches_reported_prefix"] = result["counts"]["cases"] == 18
@@ -213,7 +250,10 @@ def main() -> None:
     }
     for suite, candidates in matches.items():
         if len(candidates) != 1:
-            result["runs"][suite] = {"status": "missing_or_ambiguous_run", "matches": len(candidates)}
+            result["runs"][suite] = {
+                "status": "missing_or_ambiguous_run",
+                "matches": len(candidates),
+            }
             continue
         try:
             run, summary = candidates[0]

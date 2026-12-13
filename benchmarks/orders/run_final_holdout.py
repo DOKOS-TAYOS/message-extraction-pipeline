@@ -51,12 +51,26 @@ def verify_source() -> None:
     if capture(["git", "status", "--porcelain"]):
         raise ValueError("Expected clean checkout")
     subprocess.run(
-        ["git", "diff", "--quiet", FROZEN, "HEAD", "--",
-         "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
-         "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
-         "benchmarks/orders/dataset-hashes.json",
-         "benchmarks/orders/action-clarification-v1.txt"],
-        cwd=REPO, check=True,
+        [
+            "git",
+            "diff",
+            "--quiet",
+            FROZEN,
+            "HEAD",
+            "--",
+            "app",
+            "scripts",
+            "config",
+            "requirements.txt",
+            "requirements-dev.txt",
+            "constraints.txt",
+            "pyproject.toml",
+            "benchmarks/orders/fixtures",
+            "benchmarks/orders/dataset-hashes.json",
+            "benchmarks/orders/action-clarification-v1.txt",
+        ],
+        cwd=REPO,
+        check=True,
     )
     subprocess.run(
         ["git", "check-ignore", "--quiet", str(HOLDOUT)], cwd=REPO, check=True
@@ -68,10 +82,13 @@ def verify_source() -> None:
 def policy_exceptions(cases: list[dict], rows: list[dict]) -> int:
     """Count exact pure line deletions with a legacy mandatory-review label."""
     count = 0
-    for case, row in zip(cases[:len(rows)], rows, strict=True):
+    for case, row in zip(cases[: len(rows)], rows, strict=True):
         if (
-            row["error"] or not row["exact"] or row["review"]
-            or not row["expected_review"] or row["expected_intent"] != "modify"
+            row["error"]
+            or not row["exact"]
+            or row["review"]
+            or not row["expected_review"]
+            or row["expected_intent"] != "modify"
         ):
             continue
         current, expected = case["current"], case["expected_order"]
@@ -121,20 +138,32 @@ def run_preflight(settings: Settings, cases: list[dict], catalog: Any) -> dict:
     if guard.calls != PLANNED:
         raise ValueError("Incomplete offline preflight")
     return {
-        "status": "ready", "network_calls": 0, "planned_requests": guard.calls,
-        "max_request_bytes": guard.max_body_bytes, "request_byte_limit": BODY_LIMIT,
+        "status": "ready",
+        "network_calls": 0,
+        "planned_requests": guard.calls,
+        "max_request_bytes": guard.max_body_bytes,
+        "request_byte_limit": BODY_LIMIT,
         "estimated_reservation_usd": round(PLANNED * 0.006, 3),
         "cost_note": "Planning estimate, not a billing guarantee.",
     }
 
 
 def evaluate(
-    settings: Settings, cases: list[dict], catalog: Any, out: Path,
-    client: httpx.Client, deadline: float,
+    settings: Settings,
+    cases: list[dict],
+    catalog: Any,
+    out: Path,
+    client: httpx.Client,
+    deadline: float,
 ) -> dict[str, Any]:
     rows, status = run_cases(
-        cases, client, settings, catalog, out,
-        capture_extraction=False, deadline=deadline,
+        cases,
+        client,
+        settings,
+        catalog,
+        out,
+        capture_extraction=False,
+        deadline=deadline,
     )
     result: dict[str, Any] = {"status": status, "completed_cases": len(rows)}
     if rows:
@@ -157,14 +186,17 @@ def main() -> None:
     parser.add_argument("--gguf")
     args = parser.parse_args()
     if (args.mode == "cloud") != bool(args.approved_budget_usd):
-        parser.error("Cloud requires a separate explicit USD 0.50 estimated budget approval")
+        parser.error(
+            "Cloud requires a separate explicit USD 0.50 estimated budget approval"
+        )
     verify_source()
     if args.mode == "local" and (os.name != "nt" or port_open()):
         raise SystemExit("Local run requires original Windows/WSL setup and free port")
     if args.mode == "cloud":
         prior = read_json(PRIVATE / "preflight" / "public-summary.json")
         if (
-            prior["status"] != "ready" or prior["network_calls"] != 0
+            prior["status"] != "ready"
+            or prior["network_calls"] != 0
             or prior["dataset_sha256"] != HOLDOUT_SHA
             or prior["frozen_revision"] != FROZEN
             or prior["planned_requests"] != PLANNED
@@ -184,15 +216,22 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=False)
     local = args.mode == "local"
     settings = Settings(
-        data=prepare_catalog(out), config=REPO / "config" / "mapping.json",
-        demo=False, auto_accept=False, ai_provider="llama_cpp" if local else "openai",
-        model=MODEL if local else CLOUD_MODEL, api_key=key,
-        ai_base_url=URL + "/v1" if local else "", ai_timeout_seconds=120,
+        data=prepare_catalog(out),
+        config=REPO / "config" / "mapping.json",
+        demo=False,
+        auto_accept=False,
+        ai_provider="llama_cpp" if local else "openai",
+        model=MODEL if local else CLOUD_MODEL,
+        api_key=key,
+        ai_base_url=URL + "/v1" if local else "",
+        ai_timeout_seconds=120,
         max_output_tokens=2000,
         extra_instructions=CLARIFICATION.read_text(encoding="utf-8").strip(),
     )
     settings.validate_provider()
-    catalog = read_catalog(settings.data / "catalog.xlsx", read_mapping(settings.config))
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
     cases = prepare_cases(HOLDOUT, settings, catalog)
     if len(cases) != PLANNED:
         raise ValueError("Unexpected frozen holdout size")
@@ -201,8 +240,13 @@ def main() -> None:
     try:
         if local:
             wsl = ["wsl.exe", "-d", args.distribution, "--exec"]
-            home = capture(wsl + ["python3", "-c", "from pathlib import Path; print(Path.home())"])
-            server = args.server or home + "/.local/share/mwa/llama.cpp/build-mwa/bin/llama-server"
+            home = capture(
+                wsl + ["python3", "-c", "from pathlib import Path; print(Path.home())"]
+            )
+            server = (
+                args.server
+                or home + "/.local/share/mwa/llama.cpp/build-mwa/bin/llama-server"
+            )
             gguf = args.gguf or (
                 home + "/.cache/huggingface/hub/models--ggml-org--Qwen3.5-4B-GGUF/"
                 "snapshots/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf"
@@ -213,39 +257,61 @@ def main() -> None:
                 raise ValueError("llama.cpp build mismatch")
             status.update(gguf_sha256=MODEL_HASH, llama_cpp_commit=BUILD)
             deadline = time.monotonic() + 600
-            with running_server(
-                wsl, profile_args(server, gguf, "marketing-profile"), out / "server", deadline
-            ), httpx.Client(
-                timeout=httpx.Timeout(120, connect=10), trust_env=False,
-                follow_redirects=False, transport=httpx.HTTPTransport(retries=0),
-            ) as client:
+            with (
+                running_server(
+                    wsl,
+                    profile_args(server, gguf, "marketing-profile"),
+                    out / "server",
+                    deadline,
+                ),
+                httpx.Client(
+                    timeout=httpx.Timeout(120, connect=10),
+                    trust_env=False,
+                    follow_redirects=False,
+                    transport=httpx.HTTPTransport(retries=0),
+                ) as client,
+            ):
                 status.update(evaluate(settings, cases, catalog, out, client, deadline))
         elif args.mode == "preflight":
             status.update(run_preflight(settings, cases, catalog))
         else:
             if any(
-                prior[key] != status[key] for key in (
-                    "provider", "model", "prompt_version", "catalog_cells_sha256",
-                    "mapping_sha256", "max_output_tokens", "timeout_seconds",
+                prior[key] != status[key]
+                for key in (
+                    "provider",
+                    "model",
+                    "prompt_version",
+                    "catalog_cells_sha256",
+                    "mapping_sha256",
+                    "max_output_tokens",
+                    "timeout_seconds",
                 )
             ):
                 raise ValueError("Preflight configuration mismatch")
             guard = RequestGuard(settings.api_base, call_limit=PLANNED)
             with httpx.Client(
-                timeout=httpx.Timeout(120, connect=10), trust_env=False,
-                follow_redirects=False, transport=httpx.HTTPTransport(retries=0),
+                timeout=httpx.Timeout(120, connect=10),
+                trust_env=False,
+                follow_redirects=False,
+                transport=httpx.HTTPTransport(retries=0),
                 event_hooks={"request": [guard.check]},
             ) as client:
-                status.update(evaluate(
-                    settings, cases, catalog, out, client, time.monotonic() + 600
-                ))
+                status.update(
+                    evaluate(
+                        settings, cases, catalog, out, client, time.monotonic() + 600
+                    )
+                )
             status["approved_estimated_budget_usd"] = APPROVAL
             metrics = status.get("metrics")
             if metrics:
                 status["estimated_usage_usd"] = round(
-                    (metrics["input_tokens"] * 0.10 + metrics["output_tokens"] * 0.50) / 1e6, 6
+                    (metrics["input_tokens"] * 0.10 + metrics["output_tokens"] * 0.50)
+                    / 1e6,
+                    6,
                 )
-                status["cost_note"] = "Historical-rate token estimate, not a billing receipt."
+                status["cost_note"] = (
+                    "Historical-rate token estimate, not a billing receipt."
+                )
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         status["status"] = "blocked"
         status["error_type"] = type(exc).__name__

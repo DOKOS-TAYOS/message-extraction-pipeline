@@ -49,7 +49,10 @@ def repair_total(
     product, issue = catalog.match(mention)
     extracted, extracted_issue = catalog.match(op.product)
     if (
-        product is None or issue or extracted is None or extracted_issue
+        product is None
+        or issue
+        or extracted is None
+        or extracted_issue
         or product.sku != extracted.sku
         or product.sku not in {line.sku for line in current.lines}
         or unit_key(unit) != unit_key(op.unit)
@@ -63,9 +66,11 @@ def repair_total(
             return proposal
     except ValueError:
         return proposal
-    fixed = result.model_copy(update={
-        "operations": [op.model_copy(update={"action": "set"})],
-    })
+    fixed = result.model_copy(
+        update={
+            "operations": [op.model_copy(update={"action": "set"})],
+        }
+    )
     updated, new_issues = propose(fixed, current, source, catalog)
     if updated is None or new_issues or updated.delivery_date != proposal.delivery_date:
         return proposal

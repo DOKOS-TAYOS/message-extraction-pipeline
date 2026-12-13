@@ -10,9 +10,7 @@ from scripts.evaluation_report import issue_codes
 
 @pytest.fixture
 def catalog() -> Catalog:
-    return Catalog(
-        [Product(sku="P001", name="Tomate pera", unit="kg", aliases=[])]
-    )
+    return Catalog([Product(sku="P001", name="Tomate pera", unit="kg", aliases=[])])
 
 
 def evaluate(
@@ -210,11 +208,17 @@ def test_direction_uses_operation_specific_evidence(catalog: Catalog) -> None:
         intent="modify",
         operations=[
             Operation(
-                action="subtract", product="tomate pera", quantity="2", unit="kg",
+                action="subtract",
+                product="tomate pera",
+                quantity="2",
+                unit="kg",
                 evidence="Suma 2 kg de tomate pera",
             ),
             Operation(
-                action="subtract", product="tomate pera", quantity="1", unit="kg",
+                action="subtract",
+                product="tomate pera",
+                quantity="1",
+                unit="kg",
                 evidence="Resta 1 kg de tomate pera",
             ),
         ],

@@ -42,14 +42,20 @@ def health(distribution: str) -> dict[str, str]:
         with httpx.Client(timeout=3, trust_env=False, follow_redirects=False) as client:
             response = client.get(URL + "/v1/models")
             response.raise_for_status()
-            windows = "ok" if any(m["id"] == MODEL for m in response.json()["data"]) else "unexpected_model"
+            windows = (
+                "ok"
+                if any(m["id"] == MODEL for m in response.json()["data"])
+                else "unexpected_model"
+            )
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         windows = "unavailable"
     try:
         result = subprocess.run(
             ["wsl.exe", "-d", distribution, "--exec", "python3", "-c", WSL_HEALTH],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=8, check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+            check=False,
         )
         wsl = "ok" if result.returncode == 0 else "unavailable"
     except (OSError, subprocess.TimeoutExpired):
@@ -74,16 +80,22 @@ def main() -> None:
         or settings.ai_provider != "llama_cpp"
         or settings.ai_base_url != URL + "/v1"
         or settings.model != MODEL
-        or settings.api_key or settings.ai_api_key or settings.fallback
-        or settings.demo or settings.auto_accept
+        or settings.api_key
+        or settings.ai_api_key
+        or settings.fallback
+        or settings.demo
+        or settings.auto_accept
         or settings.max_output_tokens != 2000
         or settings.ai_timeout_seconds != 120
-        or settings.extra_instructions != CLARIFICATION.read_text(encoding="utf-8").strip()
+        or settings.extra_instructions
+        != CLARIFICATION.read_text(encoding="utf-8").strip()
     ):
         raise ValueError("Unexpected synthetic probe configuration")
     verify_fixtures()
     settings.validate_provider()
-    catalog = read_catalog(settings.data / "catalog.xlsx", read_mapping(settings.config))
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
     report.mkdir()
     rows: list[dict[str, Any]] = []
     start_health = health(args.distribution)
@@ -97,16 +109,24 @@ def main() -> None:
                 break
             fixture = ROOT / "fixtures" / f"{suite}.v2.jsonl"
             gold = {case["case_id"]: case for case in labels(suite)}
-            cases = {case["case_id"]: case for case in prepare_cases(fixture, settings, catalog)}
+            cases = {
+                case["case_id"]: case
+                for case in prepare_cases(fixture, settings, catalog)
+            }
             if not set(selected) <= cases.keys():
                 raise ValueError("Missing selected probe cases")
             with httpx.Client(
                 timeout=httpx.Timeout(120, connect=10),
-                trust_env=False, follow_redirects=False,
+                trust_env=False,
+                follow_redirects=False,
             ) as client:
                 for case_id in selected:
                     raw = evaluate_case(
-                        cases[case_id], client, settings, MODEL, catalog,
+                        cases[case_id],
+                        client,
+                        settings,
+                        MODEL,
+                        catalog,
                         capture_extraction=True,
                     )
                     stream.write(json.dumps(raw, ensure_ascii=False) + "\n")

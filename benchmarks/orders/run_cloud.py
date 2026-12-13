@@ -54,9 +54,12 @@ class RequestGuard:
             raise ValueError("Unexpected Cloud endpoint")
         body = json.loads(request.content)
         if (
-            self.calls >= self.call_limit or len(request.content) > BODY_LIMIT
-            or set(body) != {"model", "store", "instructions", "input", "max_output_tokens", "text"}
-            or body["model"] != MODEL or body["store"] is not False
+            self.calls >= self.call_limit
+            or len(request.content) > BODY_LIMIT
+            or set(body)
+            != {"model", "store", "instructions", "input", "max_output_tokens", "text"}
+            or body["model"] != MODEL
+            or body["store"] is not False
             or body["max_output_tokens"] != OUTPUT_LIMIT
             or body["text"]["format"]["strict"] is not True
         ):
@@ -67,8 +70,12 @@ class RequestGuard:
 
 def offline_preflight(settings: Settings) -> dict[str, Any]:
     guard = RequestGuard(settings.api_base)
-    catalog = read_catalog(settings.data / "catalog.xlsx", read_mapping(settings.config))
-    cases = prepare_cases(ROOT / "fixtures" / f"{CLOUD_SUITE}.v2.jsonl", settings, catalog)
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    cases = prepare_cases(
+        ROOT / "fixtures" / f"{CLOUD_SUITE}.v2.jsonl", settings, catalog
+    )
     if len(cases) != CALL_LIMIT:
         raise ValueError("Unexpected paired fixture size")
 
@@ -110,24 +117,46 @@ def main() -> None:
         instructions = AMBIGUITY
     else:
         subprocess.run(
-            ["git", "diff", "--quiet", DIRECTION_REVISION, "HEAD", "--",
-             "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
-             "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
-             "benchmarks/orders/dataset-hashes.json",
-             "benchmarks/orders/action-clarification-v1.txt"],
-            cwd=REPO, check=True,
+            [
+                "git",
+                "diff",
+                "--quiet",
+                DIRECTION_REVISION,
+                "HEAD",
+                "--",
+                "app",
+                "scripts",
+                "config",
+                "requirements.txt",
+                "requirements-dev.txt",
+                "constraints.txt",
+                "pyproject.toml",
+                "benchmarks/orders/fixtures",
+                "benchmarks/orders/dataset-hashes.json",
+                "benchmarks/orders/action-clarification-v1.txt",
+            ],
+            cwd=REPO,
+            check=True,
         )
         instructions = CLARIFICATION
-    out = REPO / "data" / "order-benchmark" / (
-        "cloud-paired-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    out = (
+        REPO
+        / "data"
+        / "order-benchmark"
+        / ("cloud-paired-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     )
     out.mkdir(parents=True)
     data = prepare_catalog(out)
     # No credentials are loaded in default offline mode.
     settings = Settings(
-        data=data, config=REPO / "config" / "mapping.json",
-        demo=False, auto_accept=False, ai_provider="openai",
-        model=MODEL, api_key="offline-preflight", ai_timeout_seconds=120,
+        data=data,
+        config=REPO / "config" / "mapping.json",
+        demo=False,
+        auto_accept=False,
+        ai_provider="openai",
+        model=MODEL,
+        api_key="offline-preflight",
+        ai_timeout_seconds=120,
         max_output_tokens=OUTPUT_LIMIT,
         extra_instructions=instructions.read_text(encoding="utf-8").strip(),
     )
@@ -135,7 +164,8 @@ def main() -> None:
     preflight["source_revision"] = capture(["git", "rev-parse", "HEAD"])
     if not args.approved_budget_usd:
         filename = (
-            "cloud-ambiguity-preflight-v1.json" if args.ambiguity_candidate
+            "cloud-ambiguity-preflight-v1.json"
+            if args.ambiguity_candidate
             else "cloud-paired-preflight-v1.json"
         )
         destination = ROOT / "results" / filename
@@ -162,23 +192,31 @@ def main() -> None:
         timeout=httpx.Timeout(120, connect=10),
         transport=httpx.HTTPTransport(retries=0),
         event_hooks={"request": [guard.check]},
-        trust_env=False, follow_redirects=False,
+        trust_env=False,
+        follow_redirects=False,
     ) as client:
         summary = evaluate(
-            CLOUD_SUITE, report, settings, client,
+            CLOUD_SUITE,
+            report,
+            settings,
+            client,
             ambiguity_candidate=args.ambiguity_candidate,
         )
     private = rows(report / "cases.jsonl")
     gold = labels(CLOUD_SUITE)
     if len(private) > len(gold):
         raise ValueError("Unexpected number of rows")
-    cases = [safe_case(row, label) for row, label in zip(private, gold[:len(private)], strict=True)]
+    cases = [
+        safe_case(row, label)
+        for row, label in zip(private, gold[: len(private)], strict=True)
+    ]
     counts = stage_counts(cases)
     if any(summary[key] != value for key, value in counts.items()):
         raise ValueError("Aggregate mismatch")
     output = {
         "experiment": (
-            "cloud-ambiguity-candidate-v1" if args.ambiguity_candidate
+            "cloud-ambiguity-candidate-v1"
+            if args.ambiguity_candidate
             else "cloud-paired-candidate-v1"
         ),
         "source_revision": preflight["source_revision"],

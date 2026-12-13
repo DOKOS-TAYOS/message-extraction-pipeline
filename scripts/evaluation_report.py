@@ -9,6 +9,7 @@ from app.observability import issue_codes as issue_codes
 ORDER_INTENTS = {"new", "modify", "cancel"}
 INTENTS = ORDER_INTENTS | {"non_order", "ambiguous"}
 
+
 def counts(rows: list[dict]) -> dict:
     result = Counter(
         dict(

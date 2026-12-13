@@ -33,10 +33,15 @@ def test_direct_tomorrow(text: str) -> None:
 
 
 def test_uses_message_day_not_batch_end_or_utc() -> None:
-    assert tomorrow_date([
-        message("Lista para mañana:", "2028-02-28T00:01:00+01:00"),
-        message("1 kg de tomate", "2028-02-29T01:00:00+01:00"),
-    ]) == "2028-02-29"
+    assert (
+        tomorrow_date(
+            [
+                message("Lista para mañana:", "2028-02-28T00:01:00+01:00"),
+                message("1 kg de tomate", "2028-02-29T01:00:00+01:00"),
+            ]
+        )
+        == "2028-02-29"
+    )
 
 
 @pytest.mark.parametrize(
@@ -61,15 +66,23 @@ def test_declines_uncertain_dates(messages: list[dict]) -> None:
 def test_only_reviewed_missing_date_draft() -> None:
     proposal = {"delivery_date": None, "lines": [{"sku": "P001"}]}
     args = {
-        "intent": "new", "current": None, "review": True,
+        "intent": "new",
+        "current": None,
+        "review": True,
         "issue_codes": ["delivery_date_mention"],
         "messages": [message("Tomate para mañana")],
     }
-    assert fill_draft_date(proposal, **args) == {**proposal, "delivery_date": "2027-01-01"}
+    assert fill_draft_date(proposal, **args) == {
+        **proposal,
+        "delivery_date": "2027-01-01",
+    }
     assert proposal["delivery_date"] is None
     for changes in (
-        {"review": False}, {"intent": "modify"}, {"intent": "ambiguous"},
-        {"current": proposal}, {"issue_codes": []},
+        {"review": False},
+        {"intent": "modify"},
+        {"intent": "ambiguous"},
+        {"current": proposal},
+        {"issue_codes": []},
     ):
         assert fill_draft_date(proposal, **{**args, **changes}) is proposal
     existing = {**proposal, "delivery_date": "2027-01-03"}
@@ -83,18 +96,26 @@ MESSAGE_DATE = "2026-12-10T10:00:00+01:00"
 
 
 def order_catalog() -> Catalog:
-    return Catalog([
-        Product(sku="P001", name="Tomate pera", unit="kg", aliases=["tomate pera"]),
-    ])
+    return Catalog(
+        [
+            Product(sku="P001", name="Tomate pera", unit="kg", aliases=["tomate pera"]),
+        ]
+    )
 
 
 def extraction() -> Extraction:
     return Extraction(
-        intent="new", delivery_date=None, evidence=SOURCE, ambiguities=[],
+        intent="new",
+        delivery_date=None,
+        evidence=SOURCE,
+        ambiguities=[],
         operations=[
             Operation(
-                action="add", product="tomate pera", quantity="1",
-                unit="kg", evidence="1 kg de tomate pera",
+                action="add",
+                product="tomate pera",
+                quantity="1",
+                unit="kg",
+                evidence="1 kg de tomate pera",
             )
         ],
     )
@@ -120,13 +141,21 @@ def test_integrated_validation_only_fills_reviewed_draft() -> None:
 
 
 @pytest.mark.parametrize("provider", ["llama_cpp", "openai"])
-def test_worker_and_evaluator_share_date_completion(tmp_path: Path, provider: str) -> None:
+def test_worker_and_evaluator_share_date_completion(
+    tmp_path: Path, provider: str
+) -> None:
     result = extraction()
     catalog = order_catalog()
     model = "qwen3.5-4b" if provider == "llama_cpp" else "gpt-6-luna"
     settings = Settings(
-        data=tmp_path, demo=False, auto_accept=True, debounce=0, max_wait=0,
-        ai_provider=provider, model=model, api_key="synthetic-key",
+        data=tmp_path,
+        demo=False,
+        auto_accept=True,
+        debounce=0,
+        max_wait=0,
+        ai_provider=provider,
+        model=model,
+        api_key="synthetic-key",
         ai_base_url="http://127.0.0.1:8080/v1" if provider == "llama_cpp" else "",
     )
     requests = []
@@ -135,22 +164,37 @@ def test_worker_and_evaluator_share_date_completion(tmp_path: Path, provider: st
         requests.append(request.url.path)
         if provider == "openai":
             assert request.url.path == "/v1/responses"
-            return httpx.Response(200, json={
-                "status": "completed",
-                "output": [{
-                    "type": "message",
-                    "content": [{"type": "output_text", "text": result.model_dump_json()}],
-                }],
-                "usage": {"input_tokens": 10, "output_tokens": 5},
-            })
+            return httpx.Response(
+                200,
+                json={
+                    "status": "completed",
+                    "output": [
+                        {
+                            "type": "message",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": result.model_dump_json(),
+                                }
+                            ],
+                        }
+                    ],
+                    "usage": {"input_tokens": 10, "output_tokens": 5},
+                },
+            )
         assert request.url.path == "/v1/chat/completions"
-        return httpx.Response(200, json={
-            "choices": [{
-                "finish_reason": "stop",
-                "message": {"content": result.model_dump_json()},
-            }],
-            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": result.model_dump_json()},
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            },
+        )
 
     store = Store(tmp_path / "orders.sqlite3")
     timestamp = int(datetime.fromisoformat(MESSAGE_DATE).timestamp())
@@ -168,12 +212,19 @@ def test_worker_and_evaluator_share_date_completion(tmp_path: Path, provider: st
         assert json.loads(event["data"])["relative_date_filled"] is True
 
         case = {
-            "case_id": "date-test", "category": "date", "line": 1,
-            "messages": [message(SOURCE, MESSAGE_DATE)], "source": SOURCE,
-            "current": None, "expected_intent": "new", "expected_order": proposed,
+            "case_id": "date-test",
+            "category": "date",
+            "line": 1,
+            "messages": [message(SOURCE, MESSAGE_DATE)],
+            "source": SOURCE,
+            "current": None,
+            "expected_intent": "new",
+            "expected_order": proposed,
             "expected_review": True,
         }
-        row = evaluate_case(case, client, settings, model, catalog, capture_extraction=True)
+        row = evaluate_case(
+            case, client, settings, model, catalog, capture_extraction=True
+        )
     assert len(requests) == 2
     assert row["error"] is None
     assert row["exact"] and row["review"]

@@ -20,7 +20,8 @@ _UNCERTAIN = re.compile(
 def fold(text: str) -> str:
     return " ".join(
         "".join(
-            c for c in unicodedata.normalize("NFKD", text.casefold())
+            c
+            for c in unicodedata.normalize("NFKD", text.casefold())
             if not unicodedata.combining(c)
         ).split()
     )
@@ -34,7 +35,8 @@ def tomorrow_date(messages: list[dict]) -> str | None:
     if any(_UNCERTAIN.search(text) for text in normalized):
         return None
     matches = [
-        message for message, text in zip(messages, normalized, strict=True)
+        message
+        for message, text in zip(messages, normalized, strict=True)
         if _DELIVERY.search(text)
     ]
     if len(matches) != 1:
@@ -59,9 +61,12 @@ def fill_draft_date(
 ) -> dict | None:
     """Do not change intent, existing dates, lines or review status."""
     if (
-        intent != "new" or current is not None or not review
+        intent != "new"
+        or current is not None
+        or not review
         or "delivery_date_mention" not in issue_codes
-        or proposal is None or not proposal["lines"]
+        or proposal is None
+        or not proposal["lines"]
         or proposal["delivery_date"] is not None
     ):
         return proposal

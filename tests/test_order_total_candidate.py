@@ -9,10 +9,12 @@ from benchmarks.orders.total_candidate import repair_total
 
 @pytest.fixture
 def catalog() -> Catalog:
-    return Catalog([
-        Product(sku="P001", name="Tomate pera", unit="kg", aliases=["tomate pera"]),
-        Product(sku="P002", name="Patata", unit="kg", aliases=["patata"]),
-    ])
+    return Catalog(
+        [
+            Product(sku="P001", name="Tomate pera", unit="kg", aliases=["tomate pera"]),
+            Product(sku="P002", name="Patata", unit="kg", aliases=["patata"]),
+        ]
+    )
 
 
 @pytest.mark.parametrize(
@@ -24,23 +26,46 @@ def catalog() -> Catalog:
         ("En total quiero 1 kg de tomate pera", "subtract", "1", "tomate pera", False),
         ("En total quiero 1 kg de tomate pera", "add", "2", "tomate pera", False),
         ("No quiero en total 1 kg de tomate pera", "add", "1", "tomate pera", False),
-        ("En total quiero 1 kg de tomate pera\nAñade 2 kg de patata", "add", "1",
-         "tomate pera", False),
+        (
+            "En total quiero 1 kg de tomate pera\nAñade 2 kg de patata",
+            "add",
+            "1",
+            "tomate pera",
+            False,
+        ),
         ("En total quiero 1 kg de tomate pera", "add", "1", "patata", False),
         ("En total quiero 1.500 kg de tomate pera", "add", "1.5", "tomate pera", False),
     ],
 )
 def test_total_repair(
-    catalog: Catalog, text: str, action: str, amount: str, product: str, expected: bool,
+    catalog: Catalog,
+    text: str,
+    action: str,
+    amount: str,
+    product: str,
+    expected: bool,
 ) -> None:
-    current = Order(lines=[
-        Line(sku="P001", quantity="5", unit="kg"),
-        Line(sku="P002", quantity="2", unit="kg"),
-    ], delivery_date="2026-12-11")
+    current = Order(
+        lines=[
+            Line(sku="P001", quantity="5", unit="kg"),
+            Line(sku="P002", quantity="2", unit="kg"),
+        ],
+        delivery_date="2026-12-11",
+    )
     result = Extraction(
-        intent="modify", delivery_date=None, evidence=text, ambiguities=[],
-        operations=[Operation(action=action, product=product, quantity=amount,
-                              unit="kg", evidence=text)],
+        intent="modify",
+        delivery_date=None,
+        evidence=text,
+        ambiguities=[],
+        operations=[
+            Operation(
+                action=action,
+                product=product,
+                quantity=amount,
+                unit="kg",
+                evidence=text,
+            )
+        ],
     )
     before, issues = propose(result, current, text, catalog)
     original_issues = list(issues)

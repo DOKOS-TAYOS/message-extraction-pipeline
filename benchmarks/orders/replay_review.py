@@ -34,7 +34,9 @@ def find_run(summary: dict[str, Any]) -> Path:
         if load_json(path) == summary
     ]
     if len(matches) != 1:
-        raise ValueError("Expected one private run matching the published clarification.")
+        raise ValueError(
+            "Expected one private run matching the published clarification."
+        )
     return matches[0]
 
 
@@ -96,18 +98,23 @@ def main() -> None:
                 extraction = Extraction.model_validate(raw["extraction"])
                 current = (
                     check_order(Order.model_validate(previous), catalog)
-                    if previous is not None else None
+                    if previous is not None
+                    else None
                 )
                 proposal, issues = propose(extraction, current, source, catalog)
                 codes = set(issue_codes(issues, len(extraction.ambiguities)))
-                review = bool(issues) or (proposal is None and extraction.intent != "non_order")
+                review = bool(issues) or (
+                    proposal is None and extraction.intent != "non_order"
+                )
                 if review and not codes:
                     codes.add("missing_proposal")
                 old_codes = set(safe["issue_codes"])
                 if (
                     safe["error"]
                     or extraction.intent != safe["actual_intent"]
-                    or snapshot_key(proposal.model_dump() if proposal is not None else None)
+                    or snapshot_key(
+                        proposal.model_dump() if proposal is not None else None
+                    )
                     != snapshot_key(raw["proposed_order"])
                     or not old_codes <= codes
                     or codes - old_codes - {"operation_semantics"}

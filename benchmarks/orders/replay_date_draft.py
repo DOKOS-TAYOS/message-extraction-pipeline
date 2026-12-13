@@ -23,7 +23,11 @@ from benchmarks.orders.run_local import REPO, ROOT, capture, sha, verify_fixture
 CHECKPOINT = "dbd5afaf1cb07046412eea2e158727ce92ee6d77"
 EXPERIMENTS = (
     ("legacy-360", "local-full-legacy-v1.json", "local-full-legacy-cases-v1.json"),
-    ("expanded-main-300", "local-full-expanded-v1.json", "local-full-expanded-cases-v1.json"),
+    (
+        "expanded-main-300",
+        "local-full-expanded-v1.json",
+        "local-full-expanded-cases-v1.json",
+    ),
     ("paired-local-direct-39", "cloud-paired-candidate-v1.json", None),
 )
 
@@ -37,13 +41,19 @@ def find_run(summary: dict) -> Path:
         except (OSError, ValueError):
             continue
     if len(matches) != 1:
-        raise ValueError("Expected exactly one private run matching the published summary")
+        raise ValueError(
+            "Expected exactly one private run matching the published summary"
+        )
     return matches[0]
 
 
 def replay_suite(
-    suite: str, summary: dict, original: list[dict], report: Path,
-    *, integrated: bool = False,
+    suite: str,
+    summary: dict,
+    original: list[dict],
+    report: Path,
+    *,
+    integrated: bool = False,
 ) -> dict[str, Any]:
     fixture = ROOT / "fixtures" / f"{suite}.v2.jsonl"
     gold = labels(suite)
@@ -56,7 +66,9 @@ def replay_suite(
     ):
         raise ValueError("Unexpected report metadata")
     cloud = suite == "paired-local-direct-39"
-    catalog_path = (report.parent if cloud else report.parents[1]) / "data" / "catalog.xlsx"
+    catalog_path = (
+        (report.parent if cloud else report.parents[1]) / "data" / "catalog.xlsx"
+    )
     if (
         metadata["provider"] != ("openai" if cloud else "llama_cpp")
         or metadata["model"] != summary["model"]
@@ -72,7 +84,8 @@ def replay_suite(
         raise ValueError("Published summary and cases disagree")
     catalog = (
         read_catalog(catalog_path, read_mapping(REPO / "config" / "mapping.json"))
-        if integrated else None
+        if integrated
+        else None
     )
     after = []
     changed = []
@@ -82,22 +95,32 @@ def replay_suite(
         if safe_case(raw, label) != old:
             raise ValueError("Private row does not match the published diagnostics")
         proposal = raw["proposed_order"]
-        updated = proposal if raw["error"] else fill_draft_date(
-            proposal, intent=raw["actual_intent"], current=label["current"],
-            review=raw["review"], issue_codes=old["issue_codes"],
-            messages=label["messages"],
+        updated = (
+            proposal
+            if raw["error"]
+            else fill_draft_date(
+                proposal,
+                intent=raw["actual_intent"],
+                current=label["current"],
+                review=raw["review"],
+                issue_codes=old["issue_codes"],
+                messages=label["messages"],
+            )
         )
         if integrated and not raw["error"]:
             extraction = Extraction.model_validate(raw["extraction"])
             current = (
                 check_order(Order.model_validate(label["current"]), catalog)
-                if label["current"] is not None else None
+                if label["current"] is not None
+                else None
             )
             source = "\n".join(message["text"] for message in label["messages"])
             draft, issues = _validate_date_result(
                 extraction, current, source, catalog, messages=label["messages"]
             )
-            review = bool(issues) or (draft is None and extraction.intent != "non_order")
+            review = bool(issues) or (
+                draft is None and extraction.intent != "non_order"
+            )
             codes = issue_codes(issues, len(extraction.ambiguities))
             if review and not codes:
                 codes = ["missing_proposal"]
@@ -108,21 +131,30 @@ def replay_suite(
                 or snapshot_key(draft.model_dump() if draft is not None else None)
                 != snapshot_key(updated)
             ):
-                raise ValueError("Integrated validation differs from the measured candidate")
+                raise ValueError(
+                    "Integrated validation differs from the measured candidate"
+                )
         if updated == proposal:
             after.append(old)
             continue
         if (
-            proposal is None or updated is None or not raw["review"]
+            proposal is None
+            or updated is None
+            or not raw["review"]
             or {**updated, "delivery_date": None} != proposal
             or raw["error"]
         ):
             raise ValueError("Change outside the date-only review contract")
         order_exact = snapshot_key(updated) == snapshot_key(raw["expected_order"])
-        new = safe_case({
-            **raw, "proposed_order": updated, "order_exact": order_exact,
-            "exact": raw["intent_exact"] and order_exact,
-        }, label)
+        new = safe_case(
+            {
+                **raw,
+                "proposed_order": updated,
+                "order_exact": order_exact,
+                "exact": raw["intent_exact"] and order_exact,
+            },
+            label,
+        )
         changed.append(old["case_id"])
         if new["exact"] and not old["exact"]:
             repaired.append(old["case_id"])
@@ -137,7 +169,8 @@ def replay_suite(
         "repaired_case_ids": repaired,
         "regressed_case_ids": regressed,
         "changed_but_nonexact_case_ids": [
-            case["case_id"] for case in after
+            case["case_id"]
+            for case in after
             if case["case_id"] in changed and not case["exact"]
         ],
     }
@@ -148,25 +181,49 @@ def main() -> None:
     parser.add_argument("--integrated", action="store_true")
     args = parser.parse_args()
     verify_fixtures()
-    changed = set(capture([
-        "git", "diff", "--name-only", CHECKPOINT, "HEAD", "--",
-        "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
-        "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
-        "benchmarks/orders/dataset-hashes.json",
-        "benchmarks/orders/action-clarification-v1.txt",
-    ]).splitlines())
-    allowed = {
-        "app/order_dates.py", "app/order_task.py", "app/worker.py", "scripts/evaluate.py",
-    } if args.integrated else set()
+    changed = set(
+        capture(
+            [
+                "git",
+                "diff",
+                "--name-only",
+                CHECKPOINT,
+                "HEAD",
+                "--",
+                "app",
+                "scripts",
+                "config",
+                "requirements.txt",
+                "requirements-dev.txt",
+                "constraints.txt",
+                "pyproject.toml",
+                "benchmarks/orders/fixtures",
+                "benchmarks/orders/dataset-hashes.json",
+                "benchmarks/orders/action-clarification-v1.txt",
+            ]
+        ).splitlines()
+    )
+    allowed = (
+        {
+            "app/order_dates.py",
+            "app/order_task.py",
+            "app/worker.py",
+            "scripts/evaluate.py",
+        }
+        if args.integrated
+        else set()
+    )
     if changed != allowed:
         raise ValueError("Unexpected measured implementation or fixture changes")
     measured_replay = (
         load_json(ROOT / "results" / "date-draft-replay-v1.json")
-        if args.integrated else None
+        if args.integrated
+        else None
     )
     result: dict[str, Any] = {
         "experiment": (
-            "integrated-tomorrow-replay-v1" if args.integrated
+            "integrated-tomorrow-replay-v1"
+            if args.integrated
             else "review-only-tomorrow-replay-v1"
         ),
         "measurement_checkpoint": CHECKPOINT,
@@ -182,7 +239,8 @@ def main() -> None:
             raise ValueError("Unexpected holdout report")
         original = (
             load_json(ROOT / "results" / cases_file)["stages"][suite]
-            if cases_file else summary["cases"]
+            if cases_file
+            else summary["cases"]
         )
         try:
             run = find_run(summary)
@@ -194,7 +252,11 @@ def main() -> None:
             result["suites"][suite] = {"status": "missing_or_unverified_artifacts"}
     if measured_replay is not None:
         result["matches_candidate"] = result["suites"] == measured_replay["suites"]
-    filename = "date-integrated-replay-v1.json" if args.integrated else "date-draft-replay-v1.json"
+    filename = (
+        "date-integrated-replay-v1.json"
+        if args.integrated
+        else "date-draft-replay-v1.json"
+    )
     destination = ROOT / "results" / filename
     with destination.open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)

@@ -9,7 +9,9 @@ if TYPE_CHECKING:
 
 _RELATIVE_DAY = r"(?:pasado\s+manana|manana|hoy)"
 _NON_ISO_DELIVERY = re.compile(
-    r"\bpara\s+(?:el\s+)?(?:" + _RELATIVE_DAY + r"\b|\d{1,2}[/.-]\d{1,2}(?![\w/]|\.\d|-\d))"
+    r"\bpara\s+(?:el\s+)?(?:"
+    + _RELATIVE_DAY
+    + r"\b|\d{1,2}[/.-]\d{1,2}(?![\w/]|\.\d|-\d))"
     r"|\b" + _RELATIVE_DAY + r"\s+(?:me|nos)\s+"
     r"(?:traes|trae|entregas|entrega|mandas|manda|envias|envia|llevas|lleva)\b"
 )
@@ -48,15 +50,21 @@ def semantic_review_issues(
         issues.append("Fecha de entrega relativa o ambigua; revisar mensaje")
     explicit = set(_ISO_DELIVERY.findall(text))
     if explicit and explicit != {result.delivery_date}:
-        issues.append("Fecha de entrega explícita omitida o contradictoria; revisar mensaje")
+        issues.append(
+            "Fecha de entrega explícita omitida o contradictoria; revisar mensaje"
+        )
     if result.intent == "modify" and current is not None:
         for op in result.operations:
             total_in_quote = _TOTAL.search(_fold(op.evidence))
-            total_in_single_operation_batch = (
-                len(result.operations) == 1 and _TOTAL.search(text)
-            )
-            if op.action != "set" and (total_in_quote or total_in_single_operation_batch):
-                issues.append("Operación contradictoria con cantidad total; revisar alcance")
+            total_in_single_operation_batch = len(
+                result.operations
+            ) == 1 and _TOTAL.search(text)
+            if op.action != "set" and (
+                total_in_quote or total_in_single_operation_batch
+            ):
+                issues.append(
+                    "Operación contradictoria con cantidad total; revisar alcance"
+                )
                 break
         for op in result.operations:
             directions = _directions(_fold(op.evidence))

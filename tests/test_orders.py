@@ -884,17 +884,31 @@ def test_explicit_total_repair_worker_and_evaluator(
         assert current(db) == previous
         proposed = Order.model_validate_json(job["proposed"])
         assert proposed.lines == [Line(sku="P001", quantity="1", unit="kg")]
-        assert json.loads(job["result"])["extraction"]["operations"][0]["action"] == "add"
+        assert (
+            json.loads(job["result"])["extraction"]["operations"][0]["action"] == "add"
+        )
         events = db.list_rows(
             "SELECT data FROM flow_events WHERE phase='validation_finished' ORDER BY id"
         )
         assert json.loads(events[-1]["data"])["explicit_total_corrected"] is True
-        row = evaluate_case({
-            "case_id": "total-integration", "category": "modify", "line": 1,
-            "messages": [{"text": text, "date": "2026-12-10T10:00:00+01:00"}],
-            "source": text, "current": previous, "expected_intent": "modify",
-            "expected_order": proposed, "expected_review": True,
-        }, client, settings, settings.model, catalog, capture_extraction=True)
+        row = evaluate_case(
+            {
+                "case_id": "total-integration",
+                "category": "modify",
+                "line": 1,
+                "messages": [{"text": text, "date": "2026-12-10T10:00:00+01:00"}],
+                "source": text,
+                "current": previous,
+                "expected_intent": "modify",
+                "expected_order": proposed,
+                "expected_review": True,
+            },
+            client,
+            settings,
+            settings.model,
+            catalog,
+            capture_extraction=True,
+        )
     assert row["error"] is None
     assert row["exact"] and row["review"]
     assert row["issue_codes"] == ["operation_semantics"]

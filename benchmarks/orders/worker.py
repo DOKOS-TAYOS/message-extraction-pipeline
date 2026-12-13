@@ -39,7 +39,8 @@ def main() -> None:
     settings = replace(Settings.from_env(), debounce=0, max_wait=0)
     expected_instructions = (
         (ROOT / "action-clarification-v1.txt").read_text(encoding="utf-8").strip()
-        if sys.argv[2:] == ["--clarification"] else ""
+        if sys.argv[2:] == ["--clarification"]
+        else ""
     )
     if (
         settings.ai_provider != "llama_cpp"
@@ -54,12 +55,14 @@ def main() -> None:
     ):
         raise RuntimeError("Expected the isolated local benchmark profile.")
     settings.validate_provider()
-    catalog = read_catalog(settings.data / "catalog.xlsx", read_mapping(settings.config))
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
     sequences = [
         json.loads(line)
-        for line in (ROOT / "fixtures" / "paired-local-worker-3.jsonl").read_text(
-            encoding="utf-8"
-        ).splitlines()
+        for line in (ROOT / "fixtures" / "paired-local-worker-3.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
         if line.strip()
     ]
     output.mkdir()
@@ -81,16 +84,24 @@ def main() -> None:
                     expected = check_order(Order.model_validate(turn["order"]), catalog)
                     case_id = f"{sequence['sequence_id']}-turn-{index}"
                     row: dict[str, Any] = {
-                        "case_id": case_id, "category": "worker_sequence",
+                        "case_id": case_id,
+                        "category": "worker_sequence",
                         "expected_intent": turn["intent"],
                         "expected_order": expected.model_dump(),
                         "expected_review": bool(turn.get("expected_review", False)),
-                        "actual_intent": None, "proposed_order": None,
-                        "intent_exact": False, "order_exact": False, "exact": False,
-                        "review": True, "issue_codes": ["prior_worker_failure"],
-                        "error": "prior_worker_failure", "input_tokens": 0,
-                        "output_tokens": 0, "seconds": 0.0,
-                        "extraction": None, "last_phase": None,
+                        "actual_intent": None,
+                        "proposed_order": None,
+                        "intent_exact": False,
+                        "order_exact": False,
+                        "exact": False,
+                        "review": True,
+                        "issue_codes": ["prior_worker_failure"],
+                        "error": "prior_worker_failure",
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "seconds": 0.0,
+                        "extraction": None,
+                        "last_phase": None,
                     }
                     if not failed:
                         stamp = int(BASE.timestamp()) + index * 600
@@ -108,7 +119,9 @@ def main() -> None:
                         )[0]
                         record = json.loads(job["result"]) if job["result"] else {}
                         extraction = record.get("extraction") or {}
-                        if extraction and record.get("prompt_version") != prompt_version(settings):
+                        if extraction and record.get(
+                            "prompt_version"
+                        ) != prompt_version(settings):
                             raise RuntimeError("Unexpected worker prompt version.")
                         actual = extraction.get("intent")
                         # Synthetic-only private report. The worker's persisted
@@ -120,10 +133,16 @@ def main() -> None:
                         row["extraction"] = extraction or None
                         for event in events:
                             if event["phase"] == "failed":
-                                row["failure_code"] = json.loads(event["data"]).get("code")
+                                row["failure_code"] = json.loads(event["data"]).get(
+                                    "code"
+                                )
                             elif event["phase"] != "inference_deferred":
                                 row["last_phase"] = event["phase"]
-                        proposed = Order.model_validate_json(job["proposed"]) if job["proposed"] else None
+                        proposed = (
+                            Order.model_validate_json(job["proposed"])
+                            if job["proposed"]
+                            else None
+                        )
                         issues = json.loads(job["issues"] or "[]")
                         usage = store.list_rows(
                             "SELECT input_tokens,output_tokens FROM usage WHERE job_id=?",
@@ -131,22 +150,35 @@ def main() -> None:
                         )
                         failed = job["state"] != "review"
                         intent_exact = actual == turn["intent"] and not failed
-                        order_exact = canonical(proposed) == canonical(expected) and not failed
+                        order_exact = (
+                            canonical(proposed) == canonical(expected) and not failed
+                        )
                         row.update(
                             actual_intent=actual,
                             proposed_order=proposed.model_dump() if proposed else None,
-                            intent_exact=intent_exact, order_exact=order_exact,
+                            intent_exact=intent_exact,
+                            order_exact=order_exact,
                             exact=intent_exact and order_exact,
-                            review=failed or bool(issues) or (proposed is None and actual != "non_order"),
-                            issue_codes=issue_codes(issues, len(extraction.get("ambiguities", []))),
+                            review=failed
+                            or bool(issues)
+                            or (proposed is None and actual != "non_order"),
+                            issue_codes=issue_codes(
+                                issues, len(extraction.get("ambiguities", []))
+                            ),
                             error="inference_not_completed" if failed else None,
-                            input_tokens=sum(int(item["input_tokens"]) for item in usage),
-                            output_tokens=sum(int(item["output_tokens"]) for item in usage),
+                            input_tokens=sum(
+                                int(item["input_tokens"]) for item in usage
+                            ),
+                            output_tokens=sum(
+                                int(item["output_tokens"]) for item in usage
+                            ),
                             seconds=round(time.monotonic() - started, 4),
                         )
                         if not failed:
                             # Simulated manual approval/correction, not autonomous state propagation.
-                            store.resolve(job["id"], expected, "synthetic-evaluation-operator")
+                            store.resolve(
+                                job["id"], expected, "synthetic-evaluation-operator"
+                            )
                     rows.append(row)
                     stream.write(json.dumps(row, ensure_ascii=False) + "\n")
                     stream.flush()

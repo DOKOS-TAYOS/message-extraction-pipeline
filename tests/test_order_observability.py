@@ -29,9 +29,12 @@ class Output(BaseModel):
         ("unknown-private-reason", None, "response_incomplete"),
     ],
 )
-def test_incomplete_response_codes(reason: str, refusal: str | None, expected: str) -> None:
+def test_incomplete_response_codes(
+    reason: str, refusal: str | None, expected: str
+) -> None:
     response = httpx.Response(
-        200, request=httpx.Request("POST", "http://127.0.0.1:8080"),
+        200,
+        request=httpx.Request("POST", "http://127.0.0.1:8080"),
         json={"choices": [{"finish_reason": reason, "message": {"refusal": refusal}}]},
     )
     with pytest.raises(ModelResponseError) as caught:
@@ -42,7 +45,8 @@ def test_incomplete_response_codes(reason: str, refusal: str | None, expected: s
 
 def test_output_limit_without_message() -> None:
     response = httpx.Response(
-        200, request=httpx.Request("POST", "http://127.0.0.1:8080"),
+        200,
+        request=httpx.Request("POST", "http://127.0.0.1:8080"),
         json={"choices": [{"finish_reason": "length"}]},
     )
     with pytest.raises(ModelResponseError) as caught:
@@ -52,7 +56,10 @@ def test_output_limit_without_message() -> None:
 
 @pytest.mark.parametrize(
     ("body", "code"),
-    [('not JSON, private', "response_json_invalid"), ('{"value":123}', "schema_invalid")],
+    [
+        ("not JSON, private", "response_json_invalid"),
+        ('{"value":123}', "schema_invalid"),
+    ],
 )
 def test_structured_response_failure_codes(body: str, code: str) -> None:
     with pytest.raises(ValueError) as caught:
@@ -61,22 +68,38 @@ def test_structured_response_failure_codes(body: str, code: str) -> None:
 
 
 def test_private_trace_is_opt_in_and_public_trace_is_safe(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     create_examples(tmp_path)
     settings = Settings(data=tmp_path)
     catalog = read_catalog(tmp_path / "catalog.xlsx", read_mapping(settings.config))
     source = "Ponme 2 kg de patata. Correo: private@example.invalid"
     case = {
-        "case_id": "synthetic-001", "category": "new", "line": 1,
+        "case_id": "synthetic-001",
+        "category": "new",
+        "line": 1,
         "messages": [{"text": source, "date": "2026-12-10T10:00:00+01:00"}],
-        "source": source, "current": None, "expected_intent": "new",
-        "expected_order": None, "expected_review": True,
+        "source": source,
+        "current": None,
+        "expected_intent": "new",
+        "expected_order": None,
+        "expected_review": True,
     }
     result = Extraction(
-        intent="new", delivery_date=None, evidence=source, ambiguities=["private"],
-        operations=[Operation(action="add", product="patata", quantity="2",
-                              unit="kg", evidence="2 kg de patata")],
+        intent="new",
+        delivery_date=None,
+        evidence=source,
+        ambiguities=["private"],
+        operations=[
+            Operation(
+                action="add",
+                product="patata",
+                quantity="2",
+                unit="kg",
+                evidence="2 kg de patata",
+            )
+        ],
     )
 
     def fake_extract(*args: object, **kwargs: object) -> tuple[Extraction, dict]:
@@ -86,17 +109,27 @@ def test_private_trace_is_opt_in_and_public_trace_is_safe(
         return result, {"input_tokens": 10, "output_tokens": 5}
 
     monkeypatch.setattr(evaluate, "extract", fake_extract)
-    with httpx.Client(transport=httpx.MockTransport(lambda r: pytest.fail("network"))) as c:
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda r: pytest.fail("network"))
+    ) as c:
         standard = evaluate.evaluate_case(case, c, settings, "mock", catalog)
         captured = evaluate.evaluate_case(
-            case, c, settings, "mock", catalog, capture_extraction=True,
+            case,
+            c,
+            settings,
+            "mock",
+            catalog,
+            capture_extraction=True,
         )
     assert "extraction" not in standard
     assert "private" not in json.dumps(standard)
     assert captured["extraction"] == result.model_dump()
     assert captured["last_phase"] == "validation_finished"
     replay, issues = evaluate.propose(
-        Extraction.model_validate(captured["extraction"]), case["current"], source, catalog
+        Extraction.model_validate(captured["extraction"]),
+        case["current"],
+        source,
+        catalog,
     )
     assert replay is not None
     assert replay.model_dump() == captured["proposed_order"]

@@ -59,8 +59,12 @@ def validate_result(
 ) -> tuple[Order | None, list[str]]:
     """Apply shared validation and conservative corrections to reviewed drafts."""
     proposal, issues = _validate_date_result(
-        result, current, source, catalog,
-        ambiguous_as_new=ambiguous_as_new, messages=messages,
+        result,
+        current,
+        source,
+        catalog,
+        ambiguous_as_new=ambiguous_as_new,
+        messages=messages,
     )
     corrected = repair_total(result, current, source, catalog, proposal, issues)
     if diagnostics is not None:

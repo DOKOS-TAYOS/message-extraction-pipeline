@@ -118,7 +118,12 @@ def evaluate_case(
         row.update(extraction=None, last_phase=None)
     try:
         result, usage = extract(
-            client, settings, model, case["messages"], case["current"], catalog,
+            client,
+            settings,
+            model,
+            case["messages"],
+            case["current"],
+            catalog,
             **({"observer": observe} if capture_extraction else {}),
         )
         row["actual_intent"] = result.intent
@@ -163,9 +168,7 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def validate_capture(
-    cases: Path, report_dir: Path | None, settings: Settings
-) -> None:
+def validate_capture(cases: Path, report_dir: Path | None, settings: Settings) -> None:
     """Restrict full extraction capture to the frozen local synthetic benchmark."""
     root = Path(__file__).resolve().parents[1]
     benchmark = root / "benchmarks" / "orders"
@@ -177,8 +180,12 @@ def validate_capture(
         or not settings.data.resolve().is_relative_to(private_root)
         or cases.resolve().parent != (benchmark / "fixtures").resolve()
     ):
-        raise ValueError("Extraction capture requires the private local synthetic benchmark")
-    manifest = json.loads((benchmark / "dataset-hashes.json").read_text(encoding="utf-8"))
+        raise ValueError(
+            "Extraction capture requires the private local synthetic benchmark"
+        )
+    manifest = json.loads(
+        (benchmark / "dataset-hashes.json").read_text(encoding="utf-8")
+    )
     if manifest.get(cases.name) != sha256(cases):
         raise ValueError("Extraction capture requires a frozen synthetic fixture")
 
@@ -244,7 +251,11 @@ def main() -> None:
     ):
         for case in cases:
             row = evaluate_case(
-                case, client, settings, model, catalog,
+                case,
+                client,
+                settings,
+                model,
+                catalog,
                 capture_extraction=args.capture_synthetic_extractions,
             )
             rows.append(row)

@@ -107,7 +107,7 @@ The selected period uses inclusive work dates, not the issue's assigned
 sprint. A reassigned sender sees only the currently mapped user's own rows.
 If any selected entry is no longer assigned to that user, fail the entire
 export rather than silently understate totals. Use a fresh trusted catalog;
-operator reconciliation of revoked historical assignments remains future work.
+reconcile revoked historical assignments explicitly with the correction API.
 
 - Normalized CSV: entry_id,user_id,issue_id,work_date,minutes; one row per
   approved entry, sorted by work date, issue ID and entry ID.
@@ -156,3 +156,27 @@ or voided values. Daily limits also use effective entries. Entry IDs remain
 stable for reconciliation, but exports are still snapshots, not ERP updates.
 The original approved extraction and correction history retain private data;
 retention and authenticated runtime integration are not implemented.
+
+## Catalog generation consistency
+
+The original `load_time_catalog` is suitable for immutable trusted fixtures.
+For a mutable catalog, use `load_time_snapshot` from
+`app/time_catalog_snapshot.py`. A trusted publisher prepares canonical
+`catalog-manifest.json` bytes using `prepare_manifest` after validating all
+seven files. The manifest contains version 1 and SHA-256 digests of the
+exact CSV bytes (including encoding and line endings). Publish the manifest
+last, using an atomic same-directory replacement. Do not edit committed
+generations concurrently through multiple publishers.
+
+The reader bounds file sizes, captures each CSV once, compares the complete
+canonical manifest, parses precisely those captured bytes, and rereads the
+manifest before returning the immutable catalog and its fingerprint. Missing
+files, invalid data, altered bytes or a changed manifest fail closed; there
+is no fallback to a previously authorized snapshot. Reload before each
+authorization-sensitive operation. The fingerprint identifies content, not
+a signature, publication time or monotonic revision; this cannot prevent
+rollback by a trusted publisher or synchronize authorization changes during
+an ongoing operation. The future runtime must serialize catalog publication
+and authorization-sensitive writes, and must not cache authorization across
+operations. No external catalog synchronization, disk publication helper,
+runtime integration or persistence of the fingerprint is enabled here.

@@ -312,3 +312,52 @@ def test_migrate_exact_version_one(tmp_path: Path) -> None:
     assert scalar(reopened, "PRAGMA user_version") == 2
     assert reopened.approve(batch, 0, catalog, actor="operator") == (entry,)
     assert scalar(reopened, "SELECT COUNT(*) FROM time_corrections") == 0
+
+
+def test_concurrent_corrections_and_rollback(tmp_path: Path) -> None:
+    catalog, context, result = example()
+    store = TimeStore(tmp_path / "time.sqlite3")
+    batch = store.stage("m1", context, result, catalog)
+    entry = store.approve(batch, 0, catalog, actor="operator")[0]
+
+    def correct(minutes: int) -> int:
+        try:
+            updated = store.correct_entry(
+                entry.id,
+                0,
+                catalog,
+                actor="operator",
+                reason="Synthetic concurrent correction",
+                issue_id=entry.issue_id,
+                work_date=DAY,
+                minutes=minutes,
+            )
+        except ValueError as exc:
+            assert "Stale" in str(exc)
+            return 0
+        assert updated is not None
+        return updated.minutes
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(correct, (40, 50)))
+    assert outcomes.count(0) == 1
+    assert scalar(store, "SELECT COUNT(*) FROM time_corrections") == 1
+    effective = sum(outcomes)
+    with sqlite3.connect(store.path) as db:
+        db.execute(
+            """CREATE TRIGGER stop_correction BEFORE INSERT ON time_corrections
+            BEGIN SELECT RAISE(ABORT,'synthetic failure'); END"""
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="synthetic failure"):
+        store.correct_entry(
+            entry.id,
+            1,
+            catalog,
+            actor="operator",
+            reason="Synthetic rollback",
+            issue_id=entry.issue_id,
+            work_date=DAY,
+            minutes=60,
+        )
+    assert scalar(store, "SELECT SUM(minutes) FROM effective_time_entries") == effective
+    assert scalar(store, "SELECT COUNT(*) FROM time_corrections") == 1

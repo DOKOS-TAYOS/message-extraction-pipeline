@@ -275,14 +275,33 @@ format check in Tests 49148015124 reported four formatting changes in
 test_time_store.py. Apply those exact changes; no production logic change.
 Windows and the other workflows were still running when last inspected.
 
+All five workflows passed on 90d78365aa5d9d6f70c9a8191f8d8a8d22d5dcdb:
+Tests 49148138180 (all four platform jobs and Ruff/history scan; Linux 3.13:
+641 passed, 10 skipped), security 49148138120, installer 49148138100,
+CPU audio 49148138115 and Cohere 49148138089. Orders preservation passed.
+
+## Increment 14: consistent catalog generations
+
+Capture bounded CSV bytes once, validate exactly those bytes against a
+canonical SHA-256 manifest, and recheck the manifest before returning an
+immutable catalog snapshot and fingerprint. Fail closed on missing,
+inconsistent, invalid or changing generations. No cached fallback or
+automatic file publication; trusted publishers publish the manifest last.
+A digest is not a signature or monotonic version. Runtime serialization of
+publication and authorization-sensitive writes remains required.
+Extend synthetic coverage for catalog revocation, missing files, changed
+manifest, invalid catalog, limits, concurrent corrections, transaction
+rollback and exports following corrections/voids. No schema, orders code,
+dependencies or paid inference changes. Full local checkout remains blocked
+by DNS; current-head platform tests and Ruff must verify the increment.
+
 ## Next increment
 
-Verify increment 13 CI; extend correction concurrency, rollback and export
-coverage as needed. Add fresh catalog snapshot management and retention;
-prepare authenticated runtime/operator integration without enabling it
-prematurely. Keep orders inference untouched. Full-worker order replay,
-hard benchmark deadline and matched holdout remain mandatory before live
-evaluation or merge.
+Verify increment 14 CI. Implement explicit time-store retention and privacy
+controls; design backup/recovery for the separate store. Prepare authenticated
+runtime/operator integration without enabling it prematurely. Keep orders
+inference untouched. Full-worker order replay, hard benchmark deadline
+and matched holdout remain mandatory before live evaluation or merge.
 
 ## Validation and continuation
 

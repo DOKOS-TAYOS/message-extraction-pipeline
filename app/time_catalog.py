@@ -1,7 +1,9 @@
 """Validated local time-tracking catalog and exact sender authorization."""
 
 import csv
+import io
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -10,6 +12,15 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _SOURCE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MAX_ROWS = 100_000
 MAX_FILE_BYTES = 16_000_000
+CATALOG_NAMES = (
+    "assignments",
+    "bindings",
+    "epics",
+    "issues",
+    "periods",
+    "projects",
+    "users",
+)
 
 
 @dataclass(frozen=True)
@@ -69,12 +80,26 @@ class TimeCatalog:
         raise PermissionError("Issue is not authorized for this sender.")
 
 
-def _rows(directory: Path, name: str, fields: tuple[str, ...]) -> list[tuple[str, ...]]:
-    path = directory / f"{name}.csv"
-    if path.stat().st_size > MAX_FILE_BYTES:
+def read_catalog_files(directory: Path) -> dict[str, bytes]:
+    """Capture bounded bytes once; the manifest loader verifies consistency."""
+    files = {}
+    for name in CATALOG_NAMES:
+        with (directory / f"{name}.csv").open("rb") as stream:
+            content = stream.read(MAX_FILE_BYTES + 1)
+        if len(content) > MAX_FILE_BYTES:
+            raise ValueError(f"{name}: file too large")
+        files[name] = content
+    return files
+
+
+def _rows(
+    files: Mapping[str, bytes], name: str, fields: tuple[str, ...]
+) -> list[tuple[str, ...]]:
+    content = files[name]
+    if len(content) > MAX_FILE_BYTES:
         raise ValueError(f"{name}: file too large")
     result = []
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+    with io.StringIO(content.decode("utf-8-sig"), newline="") as stream:
         reader = csv.reader(stream, strict=True)
         if next(reader, None) != list(fields):
             raise ValueError(f"{name}: invalid header")
@@ -114,19 +139,26 @@ def _date(value: str) -> date:
 
 
 def load_time_catalog(directory: Path) -> TimeCatalog:
-    """Load a trusted CSV snapshot; reject dangling or conflicting references."""
-    users = _rows(directory, "users", ("user_id",))
+    """Load static trusted fixtures; use a manifest for mutable catalogs."""
+    return parse_time_catalog(read_catalog_files(directory))
+
+
+def parse_time_catalog(files: Mapping[str, bytes]) -> TimeCatalog:
+    """Validate the same captured bytes that a snapshot manifest authenticates."""
+    if set(files) != set(CATALOG_NAMES):
+        raise ValueError("Invalid catalog file set.")
+    users = _rows(files, "users", ("user_id",))
     user_ids = _unique(users, "users")
-    projects = _rows(directory, "projects", ("project_id", "title"))
+    projects = _rows(files, "projects", ("project_id", "title"))
     project_ids = _unique(projects, "projects")
-    epics = _rows(directory, "epics", ("epic_id", "project_id", "title"))
+    epics = _rows(files, "epics", ("epic_id", "project_id", "title"))
     epic_ids = _unique(epics, "epics")
     if any(not title.strip() for _, title in projects):
         raise ValueError("Missing project title.")
     if any(pid not in project_ids or not title.strip() for _, pid, title in epics):
         raise ValueError("Invalid epic reference or title.")
     epic_projects = {eid: pid for eid, pid, _ in epics}
-    period_rows = _rows(directory, "periods", ("period_id", "start", "end"))
+    period_rows = _rows(files, "periods", ("period_id", "start", "end"))
     period_ids = _unique(period_rows, "periods")
     periods = tuple(
         Period(pid, _date(start), _date(end)) for pid, start, end in period_rows
@@ -134,7 +166,7 @@ def load_time_catalog(directory: Path) -> TimeCatalog:
     if any(period.start > period.end for period in periods):
         raise ValueError("Reversed period dates.")
     issue_rows = _rows(
-        directory,
+        files,
         "issues",
         (
             "issue_id",
@@ -167,7 +199,7 @@ def load_time_catalog(directory: Path) -> TimeCatalog:
                 tuple(alias.strip() for alias in aliases.split("|") if alias.strip()),
             )
         )
-    bindings = _rows(directory, "bindings", ("source", "sender", "user_id"))
+    bindings = _rows(files, "bindings", ("source", "sender", "user_id"))
     identities = {(source, sender) for source, sender, _ in bindings}
     if len(identities) != len(bindings) or any(
         not _SOURCE.fullmatch(source)
@@ -177,7 +209,7 @@ def load_time_catalog(directory: Path) -> TimeCatalog:
         for source, sender, uid in bindings
     ):
         raise ValueError("Invalid or duplicate sender binding.")
-    assignments = _rows(directory, "assignments", ("user_id", "issue_id"))
+    assignments = _rows(files, "assignments", ("user_id", "issue_id"))
     assignment_set = frozenset(assignments)
     if len(assignment_set) != len(assignments) or any(
         uid not in user_ids or iid not in issue_ids for uid, iid in assignments

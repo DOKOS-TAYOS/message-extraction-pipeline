@@ -146,3 +146,43 @@ def test_rebound_sender_cannot_export_old_user_rows(tmp_path: Path) -> None:
     result = export_period(store, rebound, "bridge", "synthetic-a", "S1")
     assert result.user_id == "U2"
     assert result.entry_count == result.total_minutes == 0
+
+
+def test_exports_follow_corrections_and_voids(tmp_path: Path) -> None:
+    catalog = load_time_catalog(FIXTURES)
+    store = TimeStore(tmp_path / "time.sqlite3")
+    batch = stage(store, catalog, "a")
+    entry = store.approve(batch, 0, catalog, actor="operator")[0]
+    store.correct_entry(
+        entry.id,
+        0,
+        catalog,
+        actor="operator",
+        reason="Synthetic date correction",
+        issue_id="MEET-2",
+        work_date=date(2026, 11, 30),
+        minutes=35,
+    )
+    current = export_period(store, catalog, "bridge", "synthetic-a", "S1")
+    historical = export_period(store, catalog, "bridge", "synthetic-a", "S0")
+    assert current.total_minutes == 0
+    assert historical.total_minutes == 35
+    assert rows(historical.entries_csv)[1] == [
+        str(entry.id),
+        "U1",
+        "MEET-2",
+        "2026-11-30",
+        "35",
+    ]
+    assert rows(historical.matrix_csv)[-1][-1] == "35"
+    store.correct_entry(
+        entry.id,
+        1,
+        catalog,
+        actor="operator",
+        reason="Synthetic void",
+        issue_id=None,
+        work_date=None,
+        minutes=None,
+    )
+    assert export_period(store, catalog, "bridge", "synthetic-a", "S0").total_minutes == 0

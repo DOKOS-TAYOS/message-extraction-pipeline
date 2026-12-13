@@ -1,0 +1,799 @@
+{
+  "source_revision": "c5131dc8b50d1cb7907499cbbc8dfd606b63b762",
+  "benchmark_revision": "c5131dc8b50d1cb7907499cbbc8dfd606b63b762",
+  "model": "qwen3.5-4b",
+  "gguf_sha256": "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14",
+  "llama_cpp_commit": "c3e91d61",
+  "context_size": 16384,
+  "gpu_layers": 99,
+  "threads": 4,
+  "temperature": 0.0,
+  "max_output_tokens": 2000,
+  "timeout_seconds": 120,
+  "minute_limit": 10,
+  "cloud_calls": 0,
+  "holdout_used": false,
+  "stages": {
+    "marketing-smoke": {
+      "cases": 3,
+      "errors": 0,
+      "exact": 2,
+      "intent_exact": 2,
+      "order_exact": 2,
+      "review": 1,
+      "required_review_cases": 1,
+      "missed_required_reviews": 0,
+      "unsafe_without_review": 0,
+      "correct_with_review": 0,
+      "input_tokens": 4894,
+      "output_tokens": 435,
+      "case_latency_seconds": {
+        "p50": 2.016,
+        "p95": 2.344,
+        "max": 2.344
+      },
+      "valid_predictions": 3,
+      "conditional_exact_accuracy": 0.6666666666666666
+    },
+    "runtime-probe": {
+      "status": "complete",
+      "prompt_version": "1.3+d112c5d7dc99133aff8697567db77120394bf848369425897c268470e6a55c33",
+      "planned": 24,
+      "counts": {
+        "cases": 24,
+        "errors": 0,
+        "intent_exact": 24,
+        "order_exact": 21,
+        "exact": 21,
+        "review": 9,
+        "required_review_cases": 4,
+        "missed_required_reviews": 0,
+        "unsafe_without_review": 0,
+        "correct_with_review": 6
+      },
+      "start_health": {
+        "windows": "ok",
+        "wsl": "ok"
+      },
+      "end_health": {
+        "windows": "ok",
+        "wsl": "ok"
+      },
+      "cases": [
+        {
+          "case_id": "expanded-297",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "intent_evidence"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "set",
+              "set"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 2.344
+        },
+        {
+          "case_id": "expanded-298",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": true,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "contextual_product",
+            "intent_evidence",
+            "quantity_evidence"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add",
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 2.219
+        },
+        {
+          "case_id": "expanded-299",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "intent_evidence"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "set",
+              "set"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 2.421
+        },
+        {
+          "case_id": "expanded-300",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "intent_evidence"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "set"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.985
+        },
+        {
+          "case_id": "synthetic-001",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.688
+        },
+        {
+          "case_id": "synthetic-002",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.703
+        },
+        {
+          "case_id": "synthetic-003",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.687
+        },
+        {
+          "case_id": "synthetic-004",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.781
+        },
+        {
+          "case_id": "synthetic-005",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add",
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 2.297
+        },
+        {
+          "case_id": "synthetic-006",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.86
+        },
+        {
+          "case_id": "synthetic-007",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": false,
+          "exact": false,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "operation_semantics"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [
+            "P001"
+          ],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.875
+        },
+        {
+          "case_id": "synthetic-008",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "subtract"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.718
+        },
+        {
+          "case_id": "synthetic-009",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "model_ambiguity"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "remove"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 1
+          },
+          "seconds": 2.891
+        },
+        {
+          "case_id": "synthetic-010",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": true,
+          "intent_exact": true,
+          "order_exact": false,
+          "exact": false,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "contextual_product",
+            "intent_evidence",
+            "quantity_evidence"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [
+            "P001"
+          ],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add",
+              "set"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 2.313
+        },
+        {
+          "case_id": "synthetic-011",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": true,
+            "model_ambiguities": 0
+          },
+          "seconds": 2.093
+        },
+        {
+          "case_id": "synthetic-012",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": true,
+          "intent_exact": true,
+          "order_exact": false,
+          "exact": false,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "delivery_date_mention"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": false,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.75
+        },
+        {
+          "case_id": "synthetic-013",
+          "expected_intent": "cancel",
+          "actual_intent": "cancel",
+          "expected_review": true,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": true,
+          "error": false,
+          "issue_codes": [
+            "cancellation"
+          ],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.188
+        },
+        {
+          "case_id": "synthetic-014",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.594
+        },
+        {
+          "case_id": "synthetic-015",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.625
+        },
+        {
+          "case_id": "synthetic-016",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.625
+        },
+        {
+          "case_id": "synthetic-017",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.593
+        },
+        {
+          "case_id": "synthetic-018",
+          "expected_intent": "new",
+          "actual_intent": "new",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add",
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.969
+        },
+        {
+          "case_id": "synthetic-019",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "add"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.688
+        },
+        {
+          "case_id": "synthetic-020",
+          "expected_intent": "modify",
+          "actual_intent": "modify",
+          "expected_review": false,
+          "intent_exact": true,
+          "order_exact": true,
+          "exact": true,
+          "review": false,
+          "error": false,
+          "issue_codes": [],
+          "missing_skus": [],
+          "extra_skus": [],
+          "unknown_proposed_sku_count": 0,
+          "quantity_mismatch_skus": [],
+          "unit_mismatch_skus": [],
+          "proposal_is_null": false,
+          "delivery_date_match": true,
+          "trace": {
+            "last_phase": "validation_finished",
+            "failure_code": null,
+            "operation_actions": [
+              "set"
+            ],
+            "extracted_date_present": false,
+            "model_ambiguities": 0
+          },
+          "seconds": 1.703
+        }
+      ]
+    }
+  },
+  "status": "completed bounded probe",
+  "experiment": "runtime-probe-v1",
+  "baseline_source_revision": "3cb999071ff8dbebeb43d3e6a80719884e6eaf7a",
+  "comparison_source_revision": "0cd11ca52ef8a9a0e3704bd844e1b57330111f5a",
+  "prompt_version": "1.3+d112c5d7dc99133aff8697567db77120394bf848369425897c268470e6a55c33",
+  "port_8080_closed": true,
+  "checkout_clean": true
+}

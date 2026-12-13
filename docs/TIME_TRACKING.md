@@ -72,7 +72,7 @@ separate time_tracking.sqlite3 file (application ID 0x4D455054, schema version
 2). Migrate only the exact identified version 1 schema transactionally;
 reject other or unknown schemas before initialization. Existing file permissions may be tightened.
 Never share the orders database. The store persists original message/evidence
-and candidate references privately; no retention or backup integration yet.
+and candidate references privately; see the offline retention and backup API below.
 
 Stage by authenticated source/message ID, pin the mapped user and original
 candidate scope; retry returns the original batch without replacing its
@@ -95,7 +95,7 @@ minutes across batches. The audit records accepted warning codes, actor and
 revision. Repeated approval of the same revision returns the
 same entries, with current assignment checks, not duplicate writes.
 Rejection is terminal. Approved changes use the separate correction history described below;
-retention and runtime/operator access controls are future increments. No ERP writes.
+authenticated runtime/operator access controls are a future increment. No ERP writes.
 
 ## Approved period exports
 
@@ -155,7 +155,7 @@ Exports and approval retries return current effective entries, not superseded
 or voided values. Daily limits also use effective entries. Entry IDs remain
 stable for reconciliation, but exports are still snapshots, not ERP updates.
 The original approved extraction and correction history retain private data;
-retention and authenticated runtime integration are not implemented.
+see the retention scope below. Authenticated runtime integration remains pending.
 
 ## Catalog generation consistency
 
@@ -180,3 +180,45 @@ an ongoing operation. The future runtime must serialize catalog publication
 and authorization-sensitive writes, and must not cache authorization across
 operations. No external catalog synchronization, disk publication helper,
 runtime integration or persistence of the fingerprint is enabled here.
+
+## Explicit evidence retention and recovery
+
+The trusted local operator calls `purge_closed_evidence(cutoff, actor=...)`
+with an approved Unix timestamp cutoff, not a model-selected date. Purge
+only approved/rejected reviews whose terminal audit timestamp is strictly
+earlier than the cutoff; pending reviews remain intact. Each transaction
+handles at most 1,000 batches (a smaller explicit limit is supported).
+Clear raw message text, candidate references and every extraction revision
+payload, leaving a null marker and an audited purge action. Repeated
+purges skip already purged batches; replay of the same ingress identity
+fails closed without recreating evidence or entries. Evidence review of
+a purged batch fails explicitly; current authorized approval retry,
+correction and exports remain available. No schema migration is required.
+SQLite secure_delete is enabled for time-store writes, but this is logical
+retention, not guaranteed physical erasure of pages, journals, snapshots
+or OS storage.
+
+Keep sender/message IDs, mapped user, dates, audit actors, warning codes,
+approved entries, corrections and free-text correction reasons. They
+remain private data; do not put message excerpts in correction reasons.
+Retention of these records, pending reviews and external exports/backups
+requires a separate approved business policy. No automatic purge schedule,
+complete erasure workflow or authenticated API is enabled.
+
+`app/time_backup.py` provides `backup_time_store(store, destination)` and
+`restore_time_store(backup, destination)`. SQLite's backup API copies a
+consistent snapshot (including committed WAL data); validate application
+ID, exact current schema, integrity and foreign keys before publishing.
+Use an existing private destination directory on a filesystem supporting
+hard links. Publish the temporary validated file without overwriting an
+existing file or accepting preexisting sidecars. Restore only a standalone
+backup to a new path; do not replace a live database. Reopen the result
+with TimeStore and verify a known authorized export before adopting it
+while the application is stopped. The local copies are plaintext, not
+encrypted; restrict POSIX permissions/Windows ACLs and use encrypted
+off-host storage with a separate retention policy. The backup API progress
+budget is not a hard process deadline or power-loss durability guarantee.
+The catalog and manifest must be protected and backed up separately;
+restoration does not grant authorization or roll back the current catalog.
+Old backups may contain evidence purged later; expire them separately.
+Only synthetic data is used in CI.

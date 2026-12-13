@@ -300,13 +300,40 @@ passed. Ruff lint passed, but the formatting check in Tests 49149195012
 flagged two files; apply the exact logged changes without altering behavior.
 Windows and the other workflows were still running at last inspection.
 
+On c234cf44e969c7e6218358cd69940b2d95baf318, Tests 49149306262 passed
+both Linux jobs (3.13: 648 passed, 10 skipped) and Ruff/history scan,
+but both Windows jobs failed the catalog revocation test because the
+fixture uses CRLF on Windows. The literal LF bytes replacement did not
+remove the row. Normalize line endings via text reads and assert the
+row exists before replacement. Security 49149306357, audio 49149306274
+and Cohere 49149306260 passed; installer 49149306305 was still running.
+
+## Increment 15: evidence retention and private recovery
+
+Add explicit bounded terminal-review evidence purge using a trusted cutoff
+and actor, with atomic audit, replay rejection and preserved approved
+entries, corrections, deduplication and current authorization checks.
+Clear all extraction revision payloads, raw text and candidate references;
+do not erase unresolved reviews. SQLite secure_delete is enabled for
+time-store writes; this is logical retention, not complete physical
+erasure. Retained metadata and correction reasons are still private.
+Add independent SQLite online snapshot and checked restore to a new path,
+with exact schema/identity, integrity and foreign-key validation and atomic
+no-overwrite publication on a hard-link-capable filesystem. No encryption
+or automatic schedule; use private directories and separately encrypted
+off-host storage, catalog backups and retention. Add synthetic retention,
+retry, export, backup/restore and rejection tests. No schema, order code,
+dependencies or paid inference changes. Full local checkout remains blocked
+by DNS; current-head platform tests and Ruff must verify the increment.
+
 ## Next increment
 
-Verify increment 14 CI. Implement explicit time-store retention and privacy
-controls; design backup/recovery for the separate store. Prepare authenticated
-runtime/operator integration without enabling it prematurely. Keep orders
-inference untouched. Full-worker order replay, hard benchmark deadline
-and matched holdout remain mandatory before live evaluation or merge.
+Verify increment 15 CI and extend retention/recovery edge cases if needed.
+Prepare authenticated time operator/runtime integration, including catalog
+publication serialization and authorization rechecks, without enabling it
+prematurely. Keep orders inference untouched. Full-worker order replay,
+hard benchmark deadline and matched holdout remain mandatory before live
+evaluation or merge.
 
 ## Validation and continuation
 

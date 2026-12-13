@@ -28,7 +28,9 @@ def test_publish_and_refresh_revocation(tmp_path: Path) -> None:
     assert initial == load_time_snapshot(directory)
     initial.catalog.require_issue("bridge", "synthetic-a", "QS-1")
     assignments = directory / "assignments.csv"
-    assignments.write_bytes(assignments.read_bytes().replace(b"U1,QS-1\n", b""))
+    original = assignments.read_text(encoding="utf-8")
+    assert "U1,QS-1\n" in original
+    assignments.write_text(original.replace("U1,QS-1\n", ""), encoding="utf-8")
     with pytest.raises(ValueError, match="published manifest"):
         load_time_snapshot(directory)
     (directory / MANIFEST_FILENAME).write_bytes(prepare_manifest(directory))

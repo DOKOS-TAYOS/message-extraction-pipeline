@@ -1,6 +1,7 @@
 """Independent time-review persistence; all approval is explicitly human."""
 
 import json
+import math
 import sqlite3
 import time
 from collections.abc import Iterator
@@ -19,6 +20,7 @@ APPLICATION_ID = 0x4D455054
 SCHEMA_VERSION = 2
 MAX_EXPORT_DAYS = 366
 MAX_EXPORT_ENTRIES = 20_000
+MAX_PURGE_BATCHES = 1000
 SCHEMA = """
 CREATE TABLE time_messages (
     id INTEGER PRIMARY KEY,
@@ -255,6 +257,8 @@ class TimeStore:
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys=ON")
+            if write:
+                db.execute("PRAGMA secure_delete=ON")
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             _require_identity(db)
             yield db
@@ -286,6 +290,11 @@ class TimeStore:
                 (context.source, message_id),
             ).fetchone()
             if row is not None:
+                if db.execute(
+                    "SELECT 1 FROM time_audit WHERE batch_id=? AND action='purge_evidence'",
+                    (row["id"],),
+                ).fetchone():
+                    raise ValueError("Time message evidence has expired.")
                 if (
                     row["sender"],
                     row["user_id"],
@@ -324,6 +333,8 @@ class TimeStore:
     def review(self, batch_id: int, catalog: TimeCatalog) -> Review:
         with self._tx() as db:
             row = _load(db, batch_id)
+            if row["extraction"] == "null":
+                raise ValueError("Time message evidence has expired.")
             context = _context(row)
             result = TimeExtraction.model_validate_json(row["extraction"])
             return Review(
@@ -435,6 +446,49 @@ class TimeStore:
             )
             _audit(db, batch_id, revision, "approve", actor, tuple(sorted(warnings)))
             return _entries(db, batch_id)
+
+    def purge_closed_evidence(
+        self, cutoff: float, *, actor: str, limit: int = MAX_PURGE_BATCHES
+    ) -> int:
+        """Erase evidence for terminal reviews closed strictly before cutoff.
+
+        The trusted caller supplies an approved retention cutoff in Unix seconds.
+        Keep deduplication identities, approval/correction records and audit.
+        """
+        _operator(actor, 0)
+        if (
+            type(cutoff) not in (int, float)
+            or not math.isfinite(cutoff)
+            or not 0 <= cutoff <= time.time()
+            or type(limit) is not int
+            or not 1 <= limit <= MAX_PURGE_BATCHES
+        ):
+            raise ValueError("Invalid evidence retention cutoff or limit.")
+        with self._tx(True) as db:
+            rows = db.execute(
+                """SELECT m.id,m.revision FROM time_messages m
+                JOIN time_audit a ON a.batch_id=m.id AND a.revision=m.revision
+                AND a.action=CASE m.state
+                    WHEN 'approved' THEN 'approve' WHEN 'rejected' THEN 'reject' END
+                WHERE a.ts<? AND NOT EXISTS (
+                    SELECT 1 FROM time_audit p
+                    WHERE p.batch_id=m.id AND p.action='purge_evidence'
+                )
+                ORDER BY a.ts,m.id LIMIT ?""",
+                (cutoff, limit),
+            ).fetchall()
+            for row in rows:
+                batch_id = row["id"]
+                db.execute(
+                    "UPDATE time_messages SET text='',refs='[]' WHERE id=?",
+                    (batch_id,),
+                )
+                db.execute(
+                    "UPDATE time_revisions SET extraction='null' WHERE batch_id=?",
+                    (batch_id,),
+                )
+                _audit(db, batch_id, row["revision"], "purge_evidence", actor)
+            return len(rows)
 
     def correct_entry(
         self,

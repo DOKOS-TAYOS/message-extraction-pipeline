@@ -139,14 +139,17 @@ class ReportStore:
                 with closing(sqlite3.connect(":memory:")) as expected:
                     _create(expected)
                     if identity != (
-                        APPLICATION_ID, SCHEMA_VERSION
+                        APPLICATION_ID,
+                        SCHEMA_VERSION,
                     ) or actual != _schema(expected):
                         raise ValueError("Incompatible work report database.")
             db.commit()
 
     @contextmanager
     def _tx(self, write: bool = False) -> Iterator[sqlite3.Connection]:
-        with closing(sqlite3.connect(self.path, timeout=15, isolation_level=None)) as db:
+        with closing(
+            sqlite3.connect(self.path, timeout=15, isolation_level=None)
+        ) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             if write:

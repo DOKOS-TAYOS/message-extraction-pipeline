@@ -465,6 +465,11 @@ dependency or worker. Use synthetic provider and persistence tests.
 See docs/WORK_REPORTS.md for the first representative schema and limits.
 Current-head CI required.
 
+On f1126c66c2d55bb9cc1e5648fa0162773c6d1430, Ruff lint passed and
+format flagged two locations in app/report_store.py (Tests 49153526160).
+Apply exact formatter corrections only. Platform jobs were in progress
+at inspection; verify the resulting head.
+
 ## Next increment
 
 Verify increment 20 CI; correct only regressions. Review M5 acceptance

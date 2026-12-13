@@ -241,34 +241,64 @@ the 30-minute cap. Its partial report remains private and is not a full
 measurement. The cause of the slowdown is unknown; consecutive expanded
 timeouts and the legacy slowdown warrant diagnosis before another full run.
 
-### Next step: offline runtime diagnosis
+## Development contract: improve both models
 
-Do not start llama.cpp or rerun any inference yet. Inspect the two retained
-private full-suite run directories (the published expanded summary identifies
-one, the legacy timeout summary identifies the other) and their existing
-server.log, evaluator log, metadata, completed JSONL rows and supervisor
-summary. Preserve all originals. Verify the partial rows match the frozen
-fixture order and metadata, report valid/error counts, latency distribution
-and consecutive timeout positions, and distinguish server startup time,
-request execution and cleanup where the recorded evidence allows. Correlate
-the onset of latency or errors with server-log events: prompt processing,
-token generation, slot state, HTTP completion, CUDA/WSL errors or process
-shutdown. If accessible without changes, check existing Windows/WSL event
-records for the actual run interval (sleep/resume, GPU driver reset, resource
-pressure). Distinguish evidence recorded during the run from current machine
-state. Confirm no owned server remains. Do not stop unrelated processes,
-change drivers, restart WSL, alter runtime flags, increase timeouts or
-modify the repository source. Do not inspect the holdout or call Cloud.
+ChatGPT owns design, error analysis, code changes, tests and interpretation.
+Codex is a single GPT-6 Luna executor of prepared commands on the maintainer's
+machine: synchronize, run checks/inference, preserve private evidence, publish
+only the explicitly allowlisted result and return its SHA. If a command fails,
+report a bounded blocker; do not redesign, edit production code, select another
+model or delegate. GitHub is the coordination channel; credentials, raw logs,
+extractions and private data remain local. Keep this checkpoint current.
 
-Return a short sanitized diagnosis in the conversation with observed
-counts/timings, first failing case ID if known, evidence-backed cause or
-explicit uncertainty, and whether a fresh bounded probe is justified.
-Do not publish raw logs, message/evidence text, actual quantities, local
-paths or machine identifiers. No new result files or remote commit are
-required for this diagnostic. The earlier full-run commands are retained
-for reproducibility, not authorization to repeat them now. Wait for the
-diagnostic decision before restarting the full legacy suite.
+The project improves Qwen 3.5 4B and Cloud GPT-6 Luna independently against
+their own historical baselines. Cloud is not merely a fixed comparator.
+The shared changes to unit normalization, semantic validation and observation
+must be evaluated for both providers. Prefer a single call, shared contract
+and validation; specialize model instructions only for demonstrated failures.
 
-Keep automatic acceptance disabled. Freeze the prompt and validation
-pending runtime diagnosis and complete legacy measurement. A holdout
-evaluation remains reserved for a final frozen design.
+[Historical Cloud failure diagnostics](results/cloud-baseline-diagnostics-v2.json)
+were derived offline from 660 archived rescored rows, verified against frozen
+labels, dataset hashes and aggregate counts. No new paid calls. These reports
+are historical, not a current-candidate comparison. Raw extractions were not
+archived for that baseline. For the new Cloud candidate, prepare the same
+synthetic case-level diagnostics and private structured extraction capture
+as for local, with explicit provider/model preflight and approved call/cost
+limits. Compare the same 39 paired direct cases and nine worker turns first
+(and the separate alias focus if useful); then broaden to both full datasets
+only after reviewing results. Keep model identity, prompt hash, source revision,
+dataset/catalog hashes, accuracy, review misses, wrong unreviewed outcomes,
+latency, tokens and actual/estimated costs separate for each provider.
+Do not start paid inference without explicit approval for that run.
+No automatic acceptance or holdout use until the final candidate and review
+policy are frozen and independently evaluated. Do not trade safety or
+availability for exactness or tune the gold labels to the predictions.
+
+### Next local execution: collect offline runtime evidence
+
+Run only these commands in the clean development/order-benchmark checkout:
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe -m benchmarks.orders.runtime_diagnostics
+```
+
+The collector automatically locates the published expanded run and the
+interrupted legacy run, verifies the fixture prefix and metadata, and exports
+only fixed diagnostic codes, synthetic case IDs, counts, latency and log
+signal positions. It does not interpret logs or claim a root cause; patterns
+are non-exhaustive and may overlap. Missing/ambiguous runs and incomplete
+artifacts are explicitly reported. A partial suite is never a full result.
+It does not start llama.cpp, send model requests, read the holdout, change
+runtime settings or stop unrelated processes.
+
+Publish only benchmarks/orders/results/local-runtime-diagnostic-v1.json
+after inspecting it for privacy; commit it to this branch and return the SHA.
+Do not stage anything else. If Ruff, fixture hashes or the collector fails,
+stop and report the blocker; do not modify code or rerun inference.
+Do not overwrite a prior diagnostic. ChatGPT will interpret the report
+and prepare any targeted probe or correction in a new commit. The earlier
+full-run instructions are preserved for reproducibility, not authorization
+to repeat them now. No paid calls, holdout use, production edits or merge.
+

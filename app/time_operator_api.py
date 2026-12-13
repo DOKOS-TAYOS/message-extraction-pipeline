@@ -315,7 +315,11 @@ def time_operator_router(
         with catalogs.current(data.fingerprint) as snapshot:
             if isinstance(data, IssueStage):
                 draft = drafts.stage(
-                    batch_id, data.revision, data.proposal, snapshot.catalog, actor=actor
+                    batch_id,
+                    data.revision,
+                    data.proposal,
+                    snapshot.catalog,
+                    actor=actor,
                 )
             else:
                 draft = drafts.resolve(

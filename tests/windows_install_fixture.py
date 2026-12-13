@@ -88,9 +88,7 @@ def main() -> None:
                 report_root / "backup.sqlite3", report_root / "restored.sqlite3"
             )
         )
-        assert (
-            recovered_time.approve(1, 0, catalog, actor="installer")[0].minutes == 25
-        )
+        assert recovered_time.approve(1, 0, catalog, actor="installer")[0].minutes == 25
         assert recovered_report.render(1, refs) == expected
         # A later verification must still use the original backup, not overwrite it.
         recovered_time.path.unlink()

@@ -557,6 +557,12 @@ that and constrain native profile flags to explicit loopback, matching
 port/model alias and a local model file, with a synthetic refusal test.
 Do not start a live server or evaluator in this round.
 
+The original implementation passed both Linux platforms (700 passed,
+10 skipped on Python 3.13), including both worker replay cases and four
+recovery/operator/supervisor tests. On f076631aa5565de024af6b03ebd838b10e03bdfa,
+Tests 49156073058 passed Ruff lint; format flagged two lines. Apply the
+exact formatter corrections and verify current-head CI.
+
 ## Next increment
 
 Verify increment 23 CI, correct regressions only. Finish M6 installer

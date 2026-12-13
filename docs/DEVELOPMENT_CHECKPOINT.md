@@ -128,13 +128,37 @@ current-head CI and Ruff remain pending. A rejected file's content is
 unchanged by schema validation; existing POSIX permission tightening still
 applies before validation.
 
+## Increment 8: legacy fixture correction and M3 catalog
+
+At eb440a01bc84fd58e8c14450901fa98afd7d7322 security 49140386828,
+installer 49140386832, CPU audio 49140386816 and Cohere 49140386791
+passed. Tests 49140386908 passed Ruff/quality but failed the same
+test_old_schema_migration on all four platform jobs. The fixture
+had only jobs and nullable counters; the actual initial published
+schema (4d47711057e73a07449efb72588eeb9319331a34) had five core tables
+and NOT NULL counters. Share its SQL fixture, preserve the old
+migration assertions and explicitly reject partial jobs-only databases.
+Do not loosen identity validation. This is a deliberate compatibility
+boundary: partial synthetic/corrupt schemas are unsupported.
+
+Start M3 offline with app/time_catalog.py, seven CSVs and synthetic
+fixtures. Validate identities, hierarchy, periods, assignments and
+exact source/sender bindings. Scope issue IDs locally; no inference,
+time database or UI is enabled. See TIME_TRACKING.md. Current-head
+CI must verify the migration fixture correction and new catalog tests.
+Local isolated checks: 28 passed in 0.55 s on Python 3.13.5 (17 catalog
+cases and 11 database identity cases). Exact Git blobs verified for the
+catalog, catalog tests, identity tests and shared historical SQL fixture.
+The identity tests use the previous isolated Store initialization harness;
+the complete batching suite and Ruff remain pending in CI.
+
 ## Next increment
 
-After the identity and legacy compatibility gate passes, begin M3 with
-synthetic time-tracking catalog and authorization fixtures. Keep orders
-as the only selectable module until the time module has its own schema,
-identity, validation and review/export contracts. Do not introduce a
-universal business schema. See MODULAR_DEVELOPMENT.md for milestones.
+Confirm the order compatibility gate and catalog CI. Implement bounded
+authorized retrieval using exact IDs/aliases, normalized text and
+project/epic context; period is a ranking preference, not permission.
+Keep unauthorized catalog data out of model requests. Orders remains
+the only selectable module until M3 persistence and review are proven.
 
 ## Validation and continuation
 

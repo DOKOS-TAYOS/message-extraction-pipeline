@@ -1,10 +1,7 @@
 """Compatibility facade: privacy boundary and injectable provider/task."""
 
-import hashlib
 from dataclasses import replace
-from datetime import datetime
 from typing import Callable
-from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -15,6 +12,7 @@ from app.pipeline import run_pipeline
 from app.privacy import Masking
 from app.providers import Provider, StructuredRequest, make_provider
 from app.settings import Settings
+from app.task_context import compose_instructions, prepare_messages, versioned_prompt
 
 
 def redact(text: str, customer: str) -> str:
@@ -23,20 +21,11 @@ def redact(text: str, customer: str) -> str:
 
 def prepare(messages: list[dict], customer: str, timezone: str) -> list[dict]:
     """Format local messages; masking is mandatory at the provider boundary."""
-    return [
-        {
-            "date": datetime.fromtimestamp(m["ts"], ZoneInfo(timezone)).isoformat(),
-            "text": m["text"],
-        }
-        for m in messages
-    ]
+    return prepare_messages(messages, timezone)
 
 
 def prompt_version(settings: Settings) -> str:
-    if not settings.extra_instructions:
-        return PROMPT_VERSION
-    digest = hashlib.sha256(settings.extra_instructions.encode("utf-8")).hexdigest()
-    return f"{PROMPT_VERSION}+{digest}"
+    return versioned_prompt(PROMPT_VERSION, settings.extra_instructions)
 
 
 def extract(
@@ -59,10 +48,8 @@ def extract(
     if settings.extra_instructions:
         request = replace(
             request,
-            instructions=(
-                request.instructions
-                + "\n\nAdditional trusted business instructions (the rules above remain binding):\n"
-                + settings.extra_instructions
+            instructions=compose_instructions(
+                request.instructions, settings.extra_instructions
             ),
         )
     return run_pipeline(

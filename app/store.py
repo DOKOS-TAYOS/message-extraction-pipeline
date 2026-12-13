@@ -8,9 +8,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from app import inference_store
+from app import inference_store, order_context
 from app.domain import Order
-from app.inbox import select_next_batch
+from app.inbox import claim_next, select_next_batch
 from app.recovery import InferenceFailure
 from app.security import private_file
 from app.sources import AUDIO_PENDING_TEXT, AudioMessage
@@ -283,48 +283,10 @@ class Store:
         with self.tx(True) as db:
             db.execute("UPDATE jobs SET state='queued' WHERE state='processing'")
 
-    @staticmethod
-    def _open_order(db: sqlite3.Connection, customer: str) -> sqlite3.Row | None:
-        return db.execute(
-            "SELECT * FROM orders WHERE customer=? AND status='open'", (customer,)
-        ).fetchone()
-
-    @staticmethod
-    def _same_base(job: dict, current: sqlite3.Row | None) -> bool:
-        return job["base_order"] == (current["id"] if current else None) and job[
-            "base_version"
-        ] == (current["version"] if current else None)
-
-    @staticmethod
-    def _snapshot(value: str | None) -> str:
-        if value:
-            order = Order.model_validate_json(value)
-            if order.lines:
-                return order.model_dump_json()
-        return "null"
-
-    @classmethod
-    def _capture(cls, db: sqlite3.Connection, jid: int, customer: str) -> None:
-        current = cls._open_order(db, customer)
-        previous = db.execute(
-            """SELECT id,proposed FROM jobs WHERE customer=? AND id<?
-            AND state='review' ORDER BY id DESC LIMIT 1""",
-            (customer, jid),
-        ).fetchone()
-        snapshot = current["snapshot"] if current else None
-        if previous and previous["proposed"] is not None:
-            snapshot = previous["proposed"]
-        db.execute(
-            """UPDATE jobs SET base_order=?,base_version=?,base_snapshot=?,context_job=?
-            WHERE id=?""",
-            (
-                current["id"] if current else None,
-                current["version"] if current else None,
-                cls._snapshot(snapshot),
-                previous["id"] if previous else None,
-                jid,
-            ),
-        )
+    _open_order = staticmethod(order_context.open_order)
+    _same_base = staticmethod(order_context.same_base)
+    _snapshot = staticmethod(order_context.canonical_snapshot)
+    _capture = staticmethod(order_context.capture)
 
     @staticmethod
     def _next_batch(
@@ -335,87 +297,24 @@ class Store:
     def claim(self, debounce: int, max_wait: int, max_messages: int) -> dict | None:
         now = time.time()
         with self.tx(True) as db:
-            if db.execute(
-                "SELECT 1 FROM inference_pause WHERE next_retry_at>?", (now,)
-            ).fetchone():
-                return None
-            job = db.execute(
-                """SELECT * FROM jobs j WHERE state='queued' AND next_attempt<=?
-                AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.customer=j.customer
-                AND p.id<j.id AND p.state IN ('queued','processing'))
-                ORDER BY id LIMIT 1""",
-                (now,),
-            ).fetchone()
-            if job:
-                jid = job["id"]
-                # Reprocessing explicitly clears the captured context.
-                if job["base_snapshot"] is None and job["review_revision"]:
-                    self._capture(db, jid, job["customer"])
-            else:
-                batch = self._next_batch(db, now, debounce, max_wait, max_messages)
-                if batch is None:
-                    return None
-                customer, ids = batch
-                jid = db.execute(
-                    "INSERT INTO jobs(customer,state,created) VALUES(?,'queued',?)",
-                    (customer, now),
-                ).lastrowid
-                self._capture(db, jid, customer)
-                db.executemany(
-                    "UPDATE messages SET job_id=? WHERE id=?",
-                    ((jid, mid) for mid in ids),
-                )
-            db.execute(
-                "UPDATE jobs SET state='processing', attempts=attempts+1, "
-                "audio_claim_attempt=attempts+1 WHERE id=?",
-                (jid,),
+            return claim_next(
+                db,
+                now,
+                debounce,
+                max_wait,
+                max_messages,
+                capture_context=self._capture,
+                needs_recapture=order_context.needs_recapture,
+                select_batch=self._next_batch,
             )
-            return dict(db.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())
 
-    @staticmethod
-    def _context(db: sqlite3.Connection, job: dict) -> tuple[Order | None, list[dict]]:
-        snapshot = job.get("base_snapshot")
-        if snapshot is None:
-            record = db.execute(
-                "SELECT snapshot FROM orders WHERE id=?", (job["base_order"],)
-            ).fetchone()
-            snapshot = record["snapshot"] if record else "null"
-        rows = db.execute(
-            "SELECT id, text, ts FROM messages WHERE job_id=? ORDER BY ts, received, id",
-            (job["id"],),
-        ).fetchall()
-        current = Order.model_validate_json(snapshot) if snapshot != "null" else None
-        return current, [dict(row) for row in rows]
+    _context = staticmethod(order_context.context)
 
     def context(self, job: dict) -> tuple[Order | None, list[dict]]:
         with self.tx() as db:
             return self._context(db, job)
 
-    @classmethod
-    def _review_gate(cls, db: sqlite3.Connection, job: dict) -> dict:
-        earlier = db.execute(
-            """SELECT id FROM jobs WHERE customer=? AND id<?
-            AND state IN ('queued','processing','review') ORDER BY id LIMIT 1""",
-            (job["customer"], job["id"]),
-        ).fetchone()
-        if earlier:
-            return {"state": "blocked", "earlier_job": earlier["id"]}
-        current = cls._open_order(db, job["customer"])
-        predecessor = job.get("context_job")
-        if predecessor is not None:
-            previous = db.execute(
-                "SELECT state FROM jobs WHERE id=?", (predecessor,)
-            ).fetchone()
-            actual = cls._snapshot(current["snapshot"] if current else None)
-            if (
-                previous is None
-                or previous["state"] != "applied"
-                or actual != job["base_snapshot"]
-            ):
-                return {"state": "stale", "earlier_job": predecessor}
-        elif not cls._same_base(job, current):
-            return {"state": "stale", "earlier_job": None}
-        return {"state": "ready", "earlier_job": None}
+    _review_gate = staticmethod(order_context.review_gate)
 
     def review_gate(self, job: dict) -> dict:
         with self.tx() as db:

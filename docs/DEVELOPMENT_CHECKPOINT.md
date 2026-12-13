@@ -50,18 +50,32 @@ table is needed by these tests.
 
 On the second increment (0df87f6292d4b8f3b6462abf74289a88504f5340), Tests
 49129317728 and Dependency and image security 49129317744 passed.
-Windows installer 49129317702 was still running when this change was prepared.
+Windows installer 49129317702 also passed on that exact head.
 Eleven focused tests passed on Python 3.13.5 using exact Git blobs of the
 new module, tests and existing app/recovery.py. Full CI is still required
 on the new head before integration.
 
+## Increment 4: claim and order context
+
+The queue claim is now in app/inbox.py and calls explicit context capture
+and recapture callbacks within the existing Store write transaction.
+app/order_context.py owns order snapshots, previous proposals, context
+decoding and review gates. Preserve the existing Store entry points,
+SQL schema, job ordering, attempts and manual review rules.
+Synthetic tests exercise claim, retry, pause and rollback without order
+tables; Store integration tests exercise dependent reviews, stale proposals
+and explicit reprocessing. The three new isolated claim tests and the
+previous fourteen inbox/inference tests passed (17/17, Python 3.13.5,
+0.14 s). The new inbox and claim tests match the exact remote Git blobs.
+The two Store integration tests and Ruff remain pending in CI. Validate
+both increments on the combined head before integration.
+
 ## Next increment
 
-Store.claim couples durable queue claims with order-specific context capture
-through Store._capture. Store.context and Store._review_gate depend on
-order snapshots and revisions. Keep those invariants in the same SQLite
-transaction. Next consider a bounded explicit capture callback at claim time, with
-regression tests for retry context, dependent reviews and reprocessing.
+Inspect the remaining order-specific finish, resolve, apply and audit
+operations. Keep the existing transaction boundaries, separate only the
+proven reusable lifecycle/queue behavior, and avoid moving generic and
+domain-specific writes into separate transactions.
 Do not create a universal business schema or break the existing order API.
 Before enabling module selection, test legacy data and API compatibility
 and enforce database identity. See MODULAR_DEVELOPMENT.md for milestones.

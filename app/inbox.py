@@ -1,6 +1,7 @@
 """Select message batches without order state or opening a transaction."""
 
 import sqlite3
+from collections.abc import Callable
 
 
 def select_next_batch(
@@ -40,3 +41,54 @@ def select_next_batch(
         ):
             return customer, ids
     return None
+
+
+def claim_next(
+    db: sqlite3.Connection,
+    now: float,
+    debounce: int,
+    max_wait: int,
+    max_messages: int,
+    *,
+    capture_context: Callable[[sqlite3.Connection, int, str], None],
+    needs_recapture: Callable[[sqlite3.Row], bool],
+    select_batch: Callable[
+        [sqlite3.Connection, float, int, int, int], tuple[str, list[str]] | None
+    ] = select_next_batch,
+) -> dict | None:
+    """Claim a job and capture context within the caller's write transaction."""
+    if db.execute(
+        "SELECT 1 FROM inference_pause WHERE next_retry_at>?", (now,)
+    ).fetchone():
+        return None
+    job = db.execute(
+        """SELECT * FROM jobs j WHERE state='queued' AND next_attempt<=?
+        AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.customer=j.customer
+        AND p.id<j.id AND p.state IN ('queued','processing'))
+        ORDER BY id LIMIT 1""",
+        (now,),
+    ).fetchone()
+    if job:
+        jid = job["id"]
+        if needs_recapture(job):
+            capture_context(db, jid, job["customer"])
+    else:
+        batch = select_batch(db, now, debounce, max_wait, max_messages)
+        if batch is None:
+            return None
+        customer, ids = batch
+        jid = db.execute(
+            "INSERT INTO jobs(customer,state,created) VALUES(?,'queued',?)",
+            (customer, now),
+        ).lastrowid
+        capture_context(db, jid, customer)
+        db.executemany(
+            "UPDATE messages SET job_id=? WHERE id=?",
+            ((jid, mid) for mid in ids),
+        )
+    db.execute(
+        "UPDATE jobs SET state='processing', attempts=attempts+1, "
+        "audio_claim_attempt=attempts+1 WHERE id=?",
+        (jid,),
+    )
+    return dict(db.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())

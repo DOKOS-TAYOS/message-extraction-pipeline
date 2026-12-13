@@ -173,8 +173,7 @@ def main(argv: list[str] | None = None) -> None:
 
     def load(path: Path) -> list[dict]:
         return [
-            json.loads(line)
-            for line in path.read_text(encoding="utf-8").splitlines()
+            json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
         ]
 
     try:

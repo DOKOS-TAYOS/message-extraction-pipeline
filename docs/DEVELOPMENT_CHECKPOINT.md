@@ -625,6 +625,15 @@ validator-integration and Ruff verification rely on new-head CI.
 No production runtime, orders LLM, historical launchers, workflows,
 dependencies or database schema changed. No live/paid calls or holdout use.
 
+On 68af936a62bf4b5a52e8e95858f66dc22aaf6976, Tests 49160310004
+passed both Linux platform jobs (721 passed, 10 skipped, 1 warning on
+Python 3.13), including the nine validator/scorer integration cases.
+Independent replay passed all five cases, with the same replay SHA-256
+as increment 24. Ruff lint passed; format flagged exactly one list
+comprehension in scripts/module_evaluation.py. Apply only that exact
+formatting correction and recheck all five workflows on the new head.
+Seven isolated scorer tests passed again after the correction.
+
 ## Next increment
 
 Verify increment 25 current-head CI and correct only concrete regressions.

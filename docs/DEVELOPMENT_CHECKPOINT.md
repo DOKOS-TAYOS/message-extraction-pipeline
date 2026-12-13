@@ -1,6 +1,8 @@
 # Development checkpoint
 
-Tracking issue: #37. Baseline: `086cae965575cdb34e6ea7d5ca09d58cce180a61` on main.
+Tracking issue: [#37](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/issues/37).
+Development PR: [#38](https://github.com/DOKOS-TAYOS/message-extraction-pipeline/pull/38).
+Baseline: `086cae965575cdb34e6ea7d5ca09d58cce180a61` on main.
 
 ## Evidence at the baseline
 
@@ -10,33 +12,48 @@ Tracking issue: #37. Baseline: `086cae965575cdb34e6ea7d5ca09d58cce180a61` on mai
   holdout on f693dba0847bbb481a24e213b9ef58634e80334a: Qwen3.5-4B 64/75 exact,
   GPT-6 Luna 61/75 exact; zero observed unsafe-without-review and five
   missed mandatory-review labels each. Not evidence of new-domain quality.
-- The order inference core (app/pipeline.py, app/providers.py) is already
-  domain-independent; app/llm.py, app/worker.py, app/store.py and app/main.py
-  retain order coupling.
 
-## First increment
+## Increment 1: reusable task context
 
-Extract pure message/timezone preparation, trusted instruction composition
-and prompt versioning into app/task_context.py. Preserve app/llm.py as the
-existing order-facing compatibility facade; keep its public signatures and
-prompt text unchanged. Focused regression tests are included. No new runtime
-dependency, database migration, provider calls or module selection yet.
-Current change verification is tracked by the PR, not inferred from baseline CI.
+Commit `5273d158fd6e2dd462f5eed830798f6102834296`. Extracted message/timezone preparation, trusted
+instruction composition and prompt versioning into app/task_context.py.
+The order-facing compatibility facade, public signatures and prompt
+text remain unchanged. Tests 49128315127 and Dependency and image
+security 49128315129 and Windows installer 49128315116 all passed on
+that exact head. Do not apply these results to a later head.
+
+## Increment 2: worker lifecycle and inbox selection
+
+Extract the worker recovery/retention/polling loop into app/worker_runtime.py,
+with an explicit processing callback and a small storage protocol.
+Extract SQL batch selection into app/inbox.py, using the caller's existing
+transaction. Keep Store._next_batch and run_worker as compatible entry
+points. Do not change SQL predicates, ordering, job capture, claims, order
+processing, provider configuration, storage schema or review semantics.
+Add isolated synthetic tests for debounce, maximum batch span and size,
+retry isolation, nonblocking review, recovery, retention and stop handling.
+Five focused tests passed on Python 3.13.5 in isolation using exact Git
+blobs of both new modules, their tests and the existing observability
+module. Current-head CI is the integration gate; no new model calls or
+dependencies.
 
 ## Next increment
 
-Inspect the complete worker and store transaction boundaries and their tests.
-Separate domain-neutral inbox, usage, retry and audio operations from order
-state transitions in small behavior-preserving changes. Do not move the
-entire database or invent a generic domain persistence layer. Before enabling
-module selection, test legacy data and API compatibility and enforce database
-identity. See MODULAR_DEVELOPMENT.md for milestone acceptance criteria.
+Store.claim couples durable queue claims with order-specific context capture
+through Store._capture. Store.context and Store._review_gate depend on
+order snapshots and revisions. Keep those invariants in the same SQLite
+transaction. Next isolate shared inference budget/usage and deferral storage
+operations, then consider a bounded explicit capture callback at claim time.
+Do not create a universal business schema or break the existing order API.
+Before enabling module selection, test legacy data and API compatibility
+and enforce database identity. See MODULAR_DEVELOPMENT.md for milestones.
 
-## Local validation
+## Validation and continuation
 
-Use the repository's existing virtual environment, with Python 3.12/3.13,
-and run the commands in CONTRIBUTING.md. Do not modify the user's working
-tree or run against real data. Real-model tests are deferred until the
-bounded benchmark runner is implemented. No Work or Codex is required for
-this increment. The remote branch/PR and this document are the source of
-truth for continuation; check the current SHA and CI before further edits.
+Use Python 3.12/3.13 and CONTRIBUTING.md commands. No real data, API keys
+or paid inference in CI. The development branch and PR are authoritative;
+refresh their current SHA and CI before further edits. Full suite and Ruff
+must pass on the current head; the isolated execution environment cannot
+clone GitHub due to DNS restrictions. Do not merge without applicable
+authorization and verified checks. Real-model tests are deferred until
+the bounded benchmark runner exists; no Work or Codex is needed here.

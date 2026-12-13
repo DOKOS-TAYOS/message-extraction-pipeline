@@ -29,6 +29,7 @@ from app.security import InferenceBudgetExceeded
 from app.settings import Settings
 from app.sources import audio_source_names, identity, sender_of, source_configs
 from app.store import Store
+from app.worker_runtime import run_worker_loop
 
 log = logging.getLogger(__name__)
 
@@ -478,42 +479,24 @@ def run_worker(
         follow_redirects=False,
         trust_env=settings.ai_provider not in {"llama_cpp", "copilot_studio_gateway"},
     ) as client:
-        recover = False
-        next_purge = 0.0
-        try:
-            while not stop.is_set():
-                try:
-                    if recover:
-                        store.recover()
-                        recover = False
-                        if telemetry:
-                            telemetry.event("worker_recovered")
-                    if telemetry:
-                        telemetry.tick("idle")
-                    if settings.text_retention_days and time.monotonic() >= next_purge:
-                        next_purge = time.monotonic() + 86400
-                        count = store.purge_processed_text(settings.text_retention_days)
-                        if telemetry:
-                            telemetry.event("retention_purge", messages=count)
-                    if not process_one(
-                        store,
-                        settings,
-                        catalog,
-                        client,
-                        provider=provider,
-                        telemetry=telemetry,
-                        task=task,
-                        validator=validator,
-                    ):
-                        stop.wait(settings.worker_interval)
-                except Exception as exc:
-                    log.error("Worker error (%s)", type(exc).__name__)
-                    recover = True
-                    if telemetry:
-                        telemetry.tick("degraded")
-                        telemetry.event("worker_error", code=failure_code(exc))
-                    stop.wait(5)
-        finally:
-            if telemetry:
-                telemetry.tick("stopped")
-                telemetry.event("worker_stopped")
+
+        def process_next() -> bool:
+            return process_one(
+                store,
+                settings,
+                catalog,
+                client,
+                provider=provider,
+                telemetry=telemetry,
+                task=task,
+                validator=validator,
+            )
+
+        run_worker_loop(
+            store,
+            stop,
+            process_next,
+            worker_interval=settings.worker_interval,
+            text_retention_days=settings.text_retention_days,
+            telemetry=telemetry,
+        )

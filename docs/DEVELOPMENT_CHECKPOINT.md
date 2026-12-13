@@ -445,15 +445,35 @@ format flagged two files (Tests 49152888084). Apply exact formatter
 corrections only. Platform jobs were in progress at inspection;
 verify the resulting head.
 
+On d6e4b22c134961e7f369ee49f42094d024126079, Tests 49152964947
+passed all four platform jobs and quality-and-secrets (Linux 3.13:
+677 passed, 10 skipped). Security 49152964955, audio 49152965025 and
+Cohere 49152964942 passed; installer 49152964958 was in progress.
+Synthetic M4 acceptance passed; orders preservation passed.
+
+## Increment 20: M5 work reports
+
+Add an isolated work-report schema and provider task reusing the unchanged
+masking pipeline. Use the validated local catalog and operator-selected
+authorized issue as the reference; send only bounded message lines.
+Classify exact whole-line evidence; block unsupported, missing, duplicate
+or uncertain facts and missing activity. The receipt date is not a work
+date. Add independent SQLite report drafts, explicit revision/decision
+and deterministic approved JSON/plain text, no template evaluation.
+Keep one database per active installation; no new module mounting,
+dependency or worker. Use synthetic provider and persistence tests.
+See docs/WORK_REPORTS.md for the first representative schema and limits.
+Current-head CI required.
+
 ## Next increment
 
-Verify increment 19 CI and correct only regressions. If M4 synthetic
-acceptance passes, advance to M5 work reports: validated facts and local
-reference configuration, reviewed drafts and deterministic JSON/text or
-HTML rendering. Keep production activation, operational policy and live
-evaluation in M6. No new services or generic framework. Preserve orders;
-full-worker replay, hard 1800-second benchmark deadline and matched
-holdout remain mandatory before live evaluation or merge.
+Verify increment 20 CI; correct only regressions. Review M5 acceptance
+against MODULAR_DEVELOPMENT.md and advance to M6: explicit configuration
+and installer parity, migration/recovery, hard-bounded benchmark runner
+and supervised acceptance. No paid inference until authorized; no merge
+until full-worker order replay, matched 75-case holdout and all gates.
+Keep orders unchanged. Do not invent business-specific templates without
+representative examples.
 
 ## Validation and continuation
 

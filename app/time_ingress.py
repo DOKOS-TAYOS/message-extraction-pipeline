@@ -71,13 +71,17 @@ def time_ingress_router(
         try:
             item = Incoming.model_validate_json(body)
         except ValidationError:
-            raise HTTPException(422, "Invalid time message.", headers=_NO_STORE) from None
+            raise HTTPException(
+                422, "Invalid time message.", headers=_NO_STORE
+            ) from None
         try:
             job = await run_in_threadpool(enqueue, source, item)
         except PermissionError:
             raise HTTPException(403, headers=_NO_STORE) from None
         except (ValueError, OSError):
-            raise HTTPException(409, "Time message refused.", headers=_NO_STORE) from None
+            raise HTTPException(
+                409, "Time message refused.", headers=_NO_STORE
+            ) from None
         return JSONResponse({"job_id": job}, status_code=202, headers=_NO_STORE)
 
     return router

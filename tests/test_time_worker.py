@@ -81,7 +81,9 @@ class FakeProvider:
         self.calls = 0
         self.failures = failures
 
-    def generate(self, model: str, request: StructuredRequest) -> tuple[BaseModel, dict]:
+    def generate(
+        self, model: str, request: StructuredRequest
+    ) -> tuple[BaseModel, dict]:
         self.calls += 1
         assert request.name == "time_extraction"
         assert "synthetic-a" not in str(request.data)
@@ -132,11 +134,15 @@ def test_signed_ingress_and_manual_review(tmp_path: Path) -> None:
     path = "/api/v1/time/ingress/bridge"
     with TestClient(app) as client:
         assert client.post(path, content=body).status_code == 401
-        assert client.post(path, content=body + b" ", headers=headers).status_code == 401
+        assert (
+            client.post(path, content=body + b" ", headers=headers).status_code == 401
+        )
         response = client.post(path, content=body, headers=headers)
         assert response.status_code == 202
         job = response.json()["job_id"]
-        assert client.post(path, content=body, headers=headers).json() == response.json()
+        assert (
+            client.post(path, content=body, headers=headers).json() == response.json()
+        )
         changed = json.loads(body)
         changed["sender"] = "unknown"
         unauthorized = json.dumps(changed).encode()
@@ -148,7 +154,9 @@ def test_signed_ingress_and_manual_review(tmp_path: Path) -> None:
                 hashlib.sha256,
             ).hexdigest()
         )
-        assert client.post(path, content=unauthorized, headers=headers).status_code == 403
+        assert (
+            client.post(path, content=unauthorized, headers=headers).status_code == 403
+        )
     provider = FakeProvider()
     worker = TimeWorker(queue, catalogs, provider, "mock", daily_calls=5)
     assert worker.run_once()

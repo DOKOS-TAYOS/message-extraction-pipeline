@@ -388,6 +388,11 @@ pytest import before formatting. Add a conflict/retry exhaustion regression
 using pytest, apply formatting and verify persisted identity at completion.
 Recheck all workflows on the resulting head.
 
+On 3e17cf316d5104da6975ea259ea840227be2449c, lint passed but Ruff
+format flagged three files (Tests 49151729097). Apply exactly the
+reported formatting corrections. Platform jobs were still in progress
+at inspection. Verify current-head CI before further changes.
+
 ## Next increment
 
 Verify increment 17 CI. Harden worker edge cases and retention/recovery,

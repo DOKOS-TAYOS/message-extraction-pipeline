@@ -49,9 +49,10 @@ class TimeWorker:
                 return False
             catalog = snapshot.catalog
             try:
-                if (
-                    catalog.user_for_sender(job.source, job.sender) != job.user_id
-                    or not catalog.authorized_issues(job.source, job.sender)
+                if catalog.user_for_sender(
+                    job.source, job.sender
+                ) != job.user_id or not catalog.authorized_issues(
+                    job.source, job.sender
                 ):
                     raise PermissionError("Time tracking authorization changed.")
                 context, result, _ = extract_time(

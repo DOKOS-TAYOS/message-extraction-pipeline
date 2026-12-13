@@ -460,7 +460,7 @@ blocker and preserve private artifacts; do not retry or edit code.
 No Qwen runs, holdout, further paid experiments or merge to main.
 
 
-### Dual-provider checkpoint and next offline execution
+### Completed offline execution: dual-provider checkpoint
 
 At `dbd5afaf1cb07046412eea2e158727ce92ee6d77`, the single authorized Cloud run completed 39/39
 cases, 33 exact, zero errors, 20 reviews, no mandatory-review misses
@@ -513,3 +513,52 @@ publish only benchmarks/orders/results/date-draft-replay-v1.json,
 and return the remote SHA. Stop on any command failure; no code edits,
 inference, paid calls, holdout, full-suite reruns or merge. ChatGPT will
 interpret the replay and decide whether production integration is justified.
+
+
+### Date completion integration: next offline execution
+
+At `70e67ae2b8474949479a365d9b4502dcf3ffc374`, the candidate replay completed all 699 stored
+direct rows: local legacy 276 -> 300, expanded 247 -> 260, Cloud paired
+33 -> 33. All 37 changed drafts became exact, none regressed, review
+counts and review misses were unchanged. This is measured offline
+post-processing, not a new inference benchmark.
+
+Move the measured rule into app/order_dates.py and route the default
+order validator, worker primary/fallback and direct evaluator through
+it. Preserve the extraction, all review reasons, the prompt and the
+provider contract. The worker emits only a relative_date_filled boolean
+with its existing validation event. A custom four-argument validator
+continues receiving its original arguments. The benchmark entry point
+imports the same rule rather than duplicating it.
+
+Run from the clean synchronized checkout:
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe -m benchmarks.orders.replay_date_draft --integrated
+```
+
+The integrated replay revalidates every retained valid extraction using
+the real production validator and its original frozen message context
+and catalog. It compares intent, review, issue codes and snapshot to
+the previously measured candidate. Error rows remain unchanged.
+The expected result is matches_candidate=true, with every suite complete
+and the same 37 repairs, no regressions or review changes.
+This does not constitute a holdout or fresh model result.
+
+Inspect and publish only
+benchmarks/orders/results/date-integrated-replay-v1.json, preserving
+its actual status even if mismatched or blocked. Commit only that report
+and return the remote SHA. Stop on any check failure, do not edit code
+or retry inference. The old live runner source gates intentionally
+reject changed production code; do not bypass them. No new Cloud
+authorization, local model runs, holdout or merge to main.
+
+The remaining improvement priorities are a consistent line-removal
+review policy (four exact missed labels in expanded), shared handling
+of ambiguous drafts, and quantity/correction semantics. Do not silently
+change the removal policy or oracle, or relabel arbitrary reviewed
+extractions as ambiguous to improve exactness. Decide the business
+contract before changing those semantics.

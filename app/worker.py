@@ -158,6 +158,24 @@ def process_one(
         sender = sender_of(job["customer"])
         messages = prepare(raw, sender, settings.timezone)
         source = "\n".join(m["text"] for m in messages)
+
+        def validate(extraction: Extraction) -> tuple[Order | None, list[str]]:
+            if validator is validate_result:
+                return validate_result(
+                    extraction, current, source, catalog, messages=messages
+                )
+            return validator(extraction, current, source, catalog)
+
+        def date_filled(extraction: Extraction, draft: Order | None) -> bool:
+            return (
+                validator is validate_result
+                and extraction.intent == "new"
+                and current is None
+                and extraction.delivery_date is None
+                and draft is not None
+                and draft.delivery_date is not None
+            )
+
         observe(
             "batch_prepared",
             {
@@ -227,7 +245,7 @@ def process_one(
             },
         )
         observe("validation_started", {})
-        proposal, issues = validator(result, current, source, catalog)
+        proposal, issues = validate(result)
         primary_ambiguous = result.intent == "ambiguous"
         observe(
             "validation_finished",
@@ -235,6 +253,7 @@ def process_one(
                 "issues": len(issues),
                 "has_proposal": proposal is not None,
                 "issue_codes": issue_codes(issues, len(result.ambiguities)),
+                "relative_date_filled": date_filled(result, proposal),
             },
         )
         stage = "storage"
@@ -278,15 +297,14 @@ def process_one(
                     },
                 )
                 observe("validation_started", {})
-                other_proposal, other_issues = validator(
-                    other, current, source, catalog
-                )
+                other_proposal, other_issues = validate(other)
                 observe(
                     "validation_finished",
                     {
                         "issues": len(other_issues),
                         "has_proposal": other_proposal is not None,
                         "issue_codes": issue_codes(other_issues, len(other.ambiguities)),
+                        "relative_date_filled": date_filled(other, other_proposal),
                     },
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.

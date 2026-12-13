@@ -13,10 +13,11 @@ from pathlib import Path
 
 import httpx
 
-from app.domain import Catalog, Order, check_order, propose
+from app.domain import Catalog, Order, check_order
 from app.excel import read_catalog, read_mapping
 from app.llm import extract, prompt_version
 from app.observability import failure_code
+from app.order_task import validate_result as propose
 from app.settings import Settings
 from scripts.evaluation_report import INTENTS, issue_codes, summarize
 
@@ -125,7 +126,9 @@ def evaluate_case(
             row["extraction"] = result.model_dump()
             row["last_phase"] = "validation_started"
         stage = "validation"
-        proposed, issues = propose(result, case["current"], case["source"], catalog)
+        proposed, issues = propose(
+            result, case["current"], case["source"], catalog, messages=case["messages"]
+        )
         if capture_extraction:
             row["last_phase"] = "validation_finished"
         intent_exact = result.intent == case["expected_intent"]

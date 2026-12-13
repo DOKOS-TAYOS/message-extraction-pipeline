@@ -32,6 +32,21 @@ Do not force a universal schema for order, time and report state. Extract a
 shared contract only when its consumers and invariants are clear. Keep the
 order schema and historical data intact until migration tests justify changes.
 
+## Orders preservation gate
+
+Preserve the validated order prompts, request/schema, inference settings,
+privacy mapping, retrieval, business validation, fallback and review behavior.
+Prefer adapting a new module or retaining limited duplication over changing
+orders. Before merge compare the original baseline 086cae965575cdb34e6ea7d5ca09d58cce180a61
+and proposed head at the provider boundary and with identical captured model
+responses; run the existing 75-case holdout with matched model/configuration
+and the hard 1800-second budget per live run. Record exact matches, mandatory
+review recall and unsafe-without-review; investigate every regression. Full
+CI is necessary but does not establish real-model equivalence. The new
+frozen-source guard and synthetic facade comparison are partial evidence,
+not a substitute for holdout and full-worker replay. Do not merge until the
+maintainer authorizes integration after the preservation gate.
+
 ## Time tracking
 
 Use validated CSV catalogs for users and channel identity bindings, projects,

@@ -152,13 +152,39 @@ catalog, catalog tests, identity tests and shared historical SQL fixture.
 The identity tests use the previous isolated Store initialization harness;
 the complete batching suite and Ruff remain pending in CI.
 
+All five workflows passed on 076b8d31d4b813eb99698e42fd7ef4bf55971475:
+Tests 49141743630, security 49141743618, installer 49141743631,
+CPU audio 49141743608 and Cohere 49141743628. M2 implementation and
+compatibility CI are closed; the additional order preservation gate is
+mandatory before merge.
+
+## Increment 9: scoped retrieval and order preservation guard
+
+Add app/time_retrieval.py with bounded local candidate selection after
+exact sender authorization. Use exact IDs, normalized aliases/titles,
+RapidFuzz text similarity and project/epic context, with period tie-breaks.
+No inference, new dependencies or change to existing order production code.
+Freeze the nine existing order-critical modules by baseline Git blob ID.
+Compare the original llm.py facade from baseline against the current one
+using synthetic provider responses and deterministic test-only UUIDs.
+This checks preparation, instructions, protected requests, schema, evidence
+restoration, usage and deterministic validation for three scenarios.
+Full-worker replay and the matched 75-case real-model holdout remain
+required before merge. See the updated roadmap.
+Thirteen isolated retrieval cases passed in 0.16 s (Python 3.13.5,
+RapidFuzz 3.14.3). Exact Git blobs verified for the retrieval implementation,
+its tests and existing catalog. Nine frozen production modules and the
+baseline facade fixture match their original remote blobs. New facade
+comparison tests and full-suite/Ruff validation remain pending in CI.
+
 ## Next increment
 
-Confirm the order compatibility gate and catalog CI. Implement bounded
-authorized retrieval using exact IDs/aliases, normalized text and
-project/epic context; period is a ranking preference, not permission.
-Keep unauthorized catalog data out of model requests. Orders remains
-the only selectable module until M3 persistence and review are proven.
+Verify current-head CI and implement a time-specific strict extraction
+schema and bounded provider request projection. Validate integer minutes,
+dates and exact evidence against the authorized candidate list; no changes
+to orders prompts or inference path. Keep time tracking offline until
+persistence and review/export are proven. Implement the hard benchmark
+deadline and full-worker order replay before any live evaluation or merge.
 
 ## Validation and continuation
 

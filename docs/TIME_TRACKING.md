@@ -31,7 +31,15 @@ Periods are descriptive ranking information only, not authorization.
 `authorized_issues(source, sender)` yields only assigned issues. Before using
 any model-proposed issue ID, call `require_issue` again against the current
 trusted catalog. Do not send bindings or the complete catalog to a model.
-A later increment must implement bounded scoped retrieval and privacy masking,
-duration/date evidence validation, durable review and deterministic export.
+`retrieve_issues` ranks only authorized issues by exact case-sensitive ID,
+normalized alias/title, text similarity (RapidFuzz, cutoff 85) and project/epic
+context. Active period is a tie-breaker, not evidence or access. Return up to
+25 local candidates, deterministic ID tie-break, no candidates from dates
+alone. Query limit: 4,000 characters and 256 distinct meaningful terms;
+oversized input fails rather than silently truncating. Search per activity
+mention when possible. Scores are heuristic, not confidence or approval.
+The local candidate object is not yet a provider payload; explicit masking,
+bounded field projection, duration/date evidence validation, durable review
+and deterministic export remain pending.
 Real business CSV files must remain private. Synthetic examples are in
 tests/fixtures/time_tracking.

@@ -69,7 +69,7 @@ dates beyond yesterday, complex durations and corrections need manual review.
 
 `TimeStore` is an offline trusted local API, not an enabled module. Use a
 separate time_tracking.sqlite3 file (application ID 0x4D455054, schema version
-3). Migrate only the exact identified version 1 or 2 schemas transactionally;
+4). Migrate only the exact identified versions 1, 2 or 3 transactionally;
 reject other or unknown schemas before initialization. Existing file permissions may be tightened.
 Never share the orders database. The store persists original message/evidence
 and candidate references privately; see the offline retention and backup API below.
@@ -341,3 +341,34 @@ Do not grow a parallel runtime architecture. After verifying this slice,
 move to M4 (explicit new-issue drafts) and M5 (work reports); defer
 deployment enablement, operational policy, live benchmark and supervised
 acceptance to M6. The orders preservation gate is unchanged.
+
+## M4: explicit issue drafts
+
+`app/issue_drafts.py` adds a strict IssueProposal JSON schema (project, epic,
+title and description) and local operator preparation from an explicit
+new-issue request. For this conservative first slice the message starts
+with "Crea una tarea:", "Crear incidencia:", "Create an issue:" or the
+supported equivalent; the first line supplies the title and remaining
+lines supply the optional description. No paraphrasing or invented details.
+The existing time extraction must classify the review as new_issue with
+no activities. An operator selects project/epic; at least one current
+assignment must be in that exact scope. This is eligibility to draft, not
+permission to create remote issues. More natural phrasing is deferred
+until representative evaluation; unmatched text does not create drafts.
+
+Stage a single pending draft for the exact review revision, atomically
+close the original review as a rejected time claim, and audit both actions.
+The provisional ID draft:<batch_id> is stable within the database and
+cannot be a catalog issue ID (colon is disallowed). Identical retries
+return the original draft; conflicting payloads and stale revisions fail.
+Reconcile manually to an existing assigned issue in the same project/epic
+or reject, with current identity checks and one terminal revision.
+No remote creation, assignment, automatic time entry or ERP import.
+Reconciliation does not transfer hours. The trusted operator uses the
+current CatalogCoordinator snapshot through each call; no HTTP route or
+additional worker is introduced in M4.
+
+Schema v4 adds one draft table; exact v1-v3 migrations preserve time
+records. Draft payloads and audit actors are private; closed time-evidence
+purge does not erase the draft's title/description. Retention of these
+business drafts belongs to M6's agreed operational policy.

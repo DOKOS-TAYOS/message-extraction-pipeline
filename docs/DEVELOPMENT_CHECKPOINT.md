@@ -419,16 +419,36 @@ format flagged one assertion in tests/test_time_operator_api.py (Tests
 49152262606). Apply the exact formatting correction. Platform tests
 were not yet complete at inspection; recheck current-head CI.
 
+On c2bec552b5f73b7dede3c09cbe11251dcf86ab8f, Tests 49152322707
+passed all four platform jobs and quality-and-secrets (Linux 3.13:
+669 passed, 10 skipped). Security 49152322783, audio 49152322719 and
+Cohere 49152322730 passed; installer 49152322714 remained in progress.
+Synthetic M3 acceptance is implemented; no functional regression found.
+Orders preservation passed. Final M6 equivalence gate remains mandatory.
+
+## Increment 19: M4 explicit issue drafts
+
+Follow MODULAR_DEVELOPMENT.md without expanding runtime infrastructure.
+Use the existing new_issue review intent, strict IssueProposal JSON and
+a conservative explicit-request grammar with source-exact title and
+description. Operator selects a currently assigned project/epic scope.
+Add one schema v4 draft table, exact v1-v3 migration, stable database-local
+draft:<batch_id> IDs and audited atomic staging that closes the original
+as a rejected time claim. Reconcile only to existing authorized issues
+in the same scope or reject explicitly; terminal revision is idempotent.
+No remote creation, time entry, new worker, API route or dependency.
+Synthetic tests cover persistence, explicit intent, conflicting facts,
+authorization, export isolation and migration. Current-head CI required.
+
 ## Next increment
 
-Verify increment 18 CI; fix only regressions and complete synthetic M3
-acceptance before progressing to M4 explicit new-issue drafts (validated
-schema, stable provisional IDs, reviewed reconciliation, no remote
-creation or importable time rows). Then M5 work reports; defer deployment
-activation, broader operational hardening and model evaluation to M6.
-No new services or generic framework. Preserve orders; full-worker replay,
-hard 1800-second benchmark deadline and matched holdout remain mandatory
-before live evaluation or merge.
+Verify increment 19 CI and correct only regressions. If M4 synthetic
+acceptance passes, advance to M5 work reports: validated facts and local
+reference configuration, reviewed drafts and deterministic JSON/text or
+HTML rendering. Keep production activation, operational policy and live
+evaluation in M6. No new services or generic framework. Preserve orders;
+full-worker replay, hard 1800-second benchmark deadline and matched
+holdout remain mandatory before live evaluation or merge.
 
 ## Validation and continuation
 

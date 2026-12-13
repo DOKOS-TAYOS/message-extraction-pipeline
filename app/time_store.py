@@ -17,7 +17,7 @@ from app.time_validation import TimeValidation, validate_time
 
 DATABASE_FILENAME = "time_tracking.sqlite3"
 APPLICATION_ID = 0x4D455054
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_EXPORT_DAYS = 366
 MAX_EXPORT_ENTRIES = 20_000
 MAX_PURGE_BATCHES = 1000
@@ -121,6 +121,23 @@ CREATE TABLE time_call_budget (
 );
 """
 SCHEMA += QUEUE_SCHEMA
+SCHEMA_V3 = SCHEMA
+ISSUE_DRAFT_SCHEMA = """
+CREATE TABLE issue_drafts (
+    batch_id INTEGER PRIMARY KEY REFERENCES time_messages(id),
+    source_revision INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('pending','reconciled','rejected')),
+    revision INTEGER NOT NULL CHECK(revision IN (0,1)),
+    target_issue_id TEXT,
+    created_actor TEXT NOT NULL,
+    resolved_actor TEXT,
+    CHECK((state='pending')=(revision=0)),
+    CHECK((state='reconciled')=(target_issue_id IS NOT NULL)),
+    CHECK((state='pending')=(resolved_actor IS NULL))
+);
+"""
+SCHEMA += ISSUE_DRAFT_SCHEMA
 
 ACKNOWLEDGEABLE = frozenset({"implicit_date", "outside_period"})
 
@@ -259,13 +276,15 @@ class TimeStore:
                 if application_id != APPLICATION_ID or version not in (
                     1,
                     2,
+                    3,
                     SCHEMA_VERSION,
                 ):
                     raise ValueError("Incompatible time tracking database.")
                 expected = sqlite3.connect(":memory:")
                 try:
                     _create_schema(
-                        expected, {1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA}[version]
+                        expected,
+                        {1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA_V3, 4: SCHEMA}[version],
                     )
                     if actual != _schema(expected):
                         raise ValueError("Incompatible time tracking schema.")
@@ -275,6 +294,8 @@ class TimeStore:
                     _create_schema(db, CORRECTION_SCHEMA)
                 if version < 3:
                     _create_schema(db, QUEUE_SCHEMA)
+                if version < 4:
+                    _create_schema(db, ISSUE_DRAFT_SCHEMA)
                     db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             db.commit()
         except BaseException:

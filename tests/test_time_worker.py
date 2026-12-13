@@ -231,6 +231,7 @@ def test_rebinding_prevents_provider_call(tmp_path: Path) -> None:
 def test_migrate_version_two(tmp_path: Path) -> None:
     catalogs, queue, _ = setup(tmp_path)
     with closing(sqlite3.connect(queue.store.path)) as db:
+        db.execute("DROP TABLE issue_drafts")
         db.execute("DROP TABLE time_call_budget")
         db.execute("DROP TABLE time_jobs")
         db.execute("PRAGMA user_version=2")

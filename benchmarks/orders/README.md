@@ -361,7 +361,7 @@ in this local diagnostic round. Use the same safe diagnostic contract
 for both providers and keep the historical baselines unchanged.
 
 
-### Runtime checkpoint and next local execution
+### Completed local execution: runtime checkpoint
 
 At `b3843bd6083db0bf3e50f5dd075a4d491bb71221`, the recovered legacy prefix has four valid/exact
 rows followed by fourteen consecutive timeouts (synthetic-005..018).
@@ -409,12 +409,12 @@ Publish only the allowlisted files below, after both executions:
 No source changes, paid calls, holdout or merge; commit only the named
 reports and return the SHA. Historical source and results remain unchanged.
 
-### Prepared Cloud experiment (not authorized yet)
+### Cloud experiment: approved single paired run
 
 The launcher run_cloud.py is prepared for the same 39 frozen direct
-paired cases with the current shared candidate. A later explicit
-approval of USD 0.25 is required before passing --approved-budget-usd 0.25.
-Do not pass it in the current local execution. The live mode uses the
+paired cases with the current shared candidate. The maintainer approved the proposed USD 0.25 estimated budget for one
+39-case run after the successful offline preflight. This approval does not
+extend to repeat runs, worker sequences, full suites or holdout. The live mode uses the
 existing local OpenAI key, the official standard HTTPS Responses
 endpoint, no tools, store=false, no automatic retries, at most 39
 requests, 32768 request bytes per request and 2000 output tokens.
@@ -431,3 +431,30 @@ Compare against Cloud 32/39 historical and the local 28/39 clarification
 direct result, accounting for the new review guard and historical
 source differences. The Cloud worker comparison and full suites
 follow after the direct results are assessed.
+
+### Next execution: approved Cloud paired candidate
+
+The checkpoint at `915be32a22fbea9afe593cb7424daf0f864a51d8` contains the three authorized reports.
+Legacy completed 360 cases (276 exact, two output-limit errors, zero
+mandatory-review misses or wrong unreviewed results). The offline Cloud
+preflight verified all 39 request shapes, maximum 7787 bytes, zero network
+calls. The maintainer reports Ruff, nine targeted tests and fixture checks
+passed. Do not repeat the local suites or overwrite the preflight report.
+
+From the clean synchronized checkout, run once:
+
+```powershell
+.\.venv\Scripts\python.exe -m benchmarks.orders.run_cloud --approved-budget-usd 0.25
+```
+
+The launcher repeats its network-free preflight internally before any paid
+request. At most 39 requests, no automatic retries, estimated budget USD
+0.25 (not a guaranteed invoice ceiling). Use the existing local credential.
+Do not print credentials, raw responses, private extractions or logs.
+Copy the generated private run's public-summary.json to
+benchmarks/orders/results/cloud-paired-candidate-v1.json, preserving its
+actual completion status. Review the allowlisted report and commit only
+that file to development/order-benchmark; return the remote SHA.
+If execution fails or no summary is generated, report the sanitized
+blocker and preserve private artifacts; do not retry or edit code.
+No Qwen runs, holdout, further paid experiments or merge to main.

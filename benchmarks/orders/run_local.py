@@ -192,7 +192,14 @@ def direct(
         sys.executable, "-m", "scripts.evaluate", str(data), "--model", MODEL,
         "--allow-paid-api", "--report-dir", str(report),
     ]
-    if capture_extraction:
+    if name in FULL_SUITES:
+        if not capture_extraction:
+            raise ValueError("Full suites require synthetic capture")
+        argv = [
+            sys.executable, "-m", "benchmarks.orders.bounded_direct",
+            name, str(report),
+        ]
+    elif capture_extraction:
         argv.append("--capture-synthetic-extractions")
     execute(
         argv,
@@ -209,10 +216,16 @@ def direct(
         version += "+" + hashlib.sha256(content.encode("utf-8")).hexdigest()
     if summary["prompt_version"] != version:
         raise RuntimeError("Unexpected prompt version in report")
-    return public_summary(summary)
+    result = public_summary(summary)
+    if name in FULL_SUITES:
+        result.update(
+            evaluation_status=summary["evaluation_status"],
+            planned_cases=summary["planned_cases"],
+        )
+    return result
 
 
-def prepare_environment(out: Path, *, clarify: bool = False) -> dict[str, str]:
+def prepare_catalog(out: Path) -> Path:
     from openpyxl import load_workbook
 
     from scripts.demo import create_examples
@@ -229,6 +242,11 @@ def prepare_environment(out: Path, *, clarify: bool = False) -> dict[str, str]:
     ).hexdigest()
     if digest != CATALOG_HASH:
         raise RuntimeError("Synthetic catalog differs from the original baseline")
+    return data
+
+
+def prepare_environment(out: Path, *, clarify: bool = False) -> dict[str, str]:
+    data = prepare_catalog(out)
     for filename in ("isolated.env", "isolated.toml"):
         (out / filename).write_text("", encoding="utf-8")
     env = dict(os.environ)
@@ -460,7 +478,11 @@ def main() -> None:
                 status["stages"][args.full_suite] = direct(
                     args.full_suite, folder, env, deadline, capture_extraction=True
                 )
-                status["status"] = "completed paired diagnostic"
+                status["status"] = (
+                    "completed paired diagnostic"
+                    if status["stages"][args.full_suite]["evaluation_status"] == "complete"
+                    else "stopped: consecutive errors"
+                )
                 return
             for name in ("paired-local-legacy-16", "paired-local-expanded-23"):
                 result = direct(

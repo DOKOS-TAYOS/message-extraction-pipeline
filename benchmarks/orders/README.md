@@ -304,7 +304,7 @@ to repeat them now. No paid calls, holdout use, production edits or merge.
 
 
 
-### Next local execution: recover legacy evidence and bounded runtime probe
+### Completed local execution: recover legacy evidence and bounded runtime probe
 
 The diagnostic at [47c7eaa](results/local-runtime-diagnostic-v1.json)
 confirmed 300 expanded rows, 891.796 seconds accumulated case time and
@@ -359,3 +359,75 @@ against historical Cloud 32/39. Prepare the isolated Cloud launcher and
 cost/call bounds before requesting approval; do not make new paid calls
 in this local diagnostic round. Use the same safe diagnostic contract
 for both providers and keep the historical baselines unchanged.
+
+
+### Runtime checkpoint and next local execution
+
+At `b3843bd6083db0bf3e50f5dd075a4d491bb71221`, the recovered legacy prefix has four valid/exact
+rows followed by fourteen consecutive timeouts (synthetic-005..018).
+The expanded run also ended with three consecutive timeouts. The logs
+have seven and 300 timing pairs respectively (including smoke), not
+proof of the transport root cause. The fresh probe completed all 24
+cases, 21 exact, zero inference errors or review misses. All 17
+previously timed-out case IDs returned valid predictions; the three
+expanded errors became exact. Windows and WSL were healthy at both
+checks. This demonstrates recovery, not long-run stability.
+
+The full direct benchmark now stops after two consecutive failed cases.
+It retains the existing private report format and records planned cases
+and completion status; a partial result is not exportable as complete.
+No production, prompt, fixture, model, timeout or provider changes.
+No automatic retries, restarts or splicing earlier runs.
+
+Run the following from the clean checkout. **Do not stage any report
+until both commands requiring a clean checkout have finished.**
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest -q tests/test_bounded_order_benchmark.py
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --full-suite legacy-360 --minutes 30
+.\.venv\Scripts\python.exe -m benchmarks.orders.run_cloud
+```
+
+If a check fails or the local server does not close, stop and report.
+If the local run completes all 360 cases, export with the existing
+case_diagnostics.py --run-dir command; otherwise keep the partial rows
+private and publish only its actual public-summary.json as
+local-full-legacy-attempt-v1.json. Do not retry a blocked run.
+The Cloud command is strictly offline by default, using MockTransport,
+not credentials or network. Its fake HTTP 400 responses are preflight
+checks, not evaluation errors. It checks all 39 actual masked request
+shapes, byte bounds and output caps using the existing adapter.
+
+Publish only the allowlisted files below, after both executions:
+- benchmarks/orders/results/cloud-paired-preflight-v1.json
+- benchmarks/orders/results/local-full-legacy-v1.json and
+  local-full-legacy-cases-v1.json if complete (as described above)
+- OR benchmarks/orders/results/local-full-legacy-attempt-v1.json if partial
+
+No source changes, paid calls, holdout or merge; commit only the named
+reports and return the SHA. Historical source and results remain unchanged.
+
+### Prepared Cloud experiment (not authorized yet)
+
+The launcher run_cloud.py is prepared for the same 39 frozen direct
+paired cases with the current shared candidate. A later explicit
+approval of USD 0.25 is required before passing --approved-budget-usd 0.25.
+Do not pass it in the current local execution. The live mode uses the
+existing local OpenAI key, the official standard HTTPS Responses
+endpoint, no tools, store=false, no automatic retries, at most 39
+requests, 32768 request bytes per request and 2000 output tokens.
+It stops after two consecutive errors. The estimated reservation is
+USD 0.234 using Standard rates checked 2026-12-13 ($0.10/M input,
+$0.50/M output, $0.125/M cache write) and conservative overhead.
+This is not a hard provider invoice cap; actual billed usage can differ.
+The preflight is required to succeed before sending paid requests.
+Private structured extractions are retained only for these fixed
+synthetic cases. After approval, publish only the generated allowlisted
+public-summary.json as cloud-paired-candidate-v1.json; the report
+includes per-case diagnostics and separate usage/cost estimates.
+Compare against Cloud 32/39 historical and the local 28/39 clarification
+direct result, accounting for the new review guard and historical
+source differences. The Cloud worker comparison and full suites
+follow after the direct results are assessed.

@@ -18,6 +18,7 @@ from app.report_store import ReportStore
 from app.settings import Settings
 from app.time_store import TimeStore
 from app.time_task import TimeExtraction, build_time_request
+from scripts.bounded_evaluate import native_profile
 from scripts.evaluation_supervisor import supervise
 from tests.test_module_pilot import prepare
 from tests.test_pilot_runtime import HEADERS, SECRET, TOKEN
@@ -102,7 +103,16 @@ def test_owned_native_server_cleanup(tmp_path: Path) -> None:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    server = [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"]
+    server = [
+        sys.executable,
+        "-m",
+        "http.server",
+        str(port),
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        str(tmp_path),
+    ]
     child = [
         sys.executable,
         "-c",
@@ -149,3 +159,31 @@ def test_occupied_server_port_is_not_touched(tmp_path: Path) -> None:
             "port_in_use"
         )
         assert sock.fileno() >= 0
+
+
+def test_native_profile_must_bind_loopback(tmp_path: Path) -> None:
+    executable = tmp_path / "llama-server.exe"
+    model_file = tmp_path / "model.gguf"
+    executable.touch()
+    model_file.touch()
+    profile = [
+        str(executable),
+        "--model",
+        str(model_file),
+        "--alias",
+        "mock",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--no-webui",
+    ]
+    assert native_profile(profile, port=8080, model="mock") == profile
+    with pytest.raises(ValueError, match="loopback"):
+        native_profile(
+            ["0.0.0.0" if arg == "127.0.0.1" else arg for arg in profile],
+            port=8080,
+            model="mock",
+        )
+    with pytest.raises(ValueError, match="duplicate"):
+        native_profile(profile + ["--host", "0.0.0.0"], port=8080, model="mock")

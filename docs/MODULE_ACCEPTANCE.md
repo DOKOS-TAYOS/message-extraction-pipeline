@@ -146,7 +146,10 @@ report inference is enabled.
 The bounded evaluator can now optionally own a native llama-server
 process from a trusted absolute executable argv JSON profile
 (--native-server-profile, matching --profile-sha256). Only IPv4 loopback
-llama_cpp is supported. It refuses an occupied port, bounds startup and
+llama_cpp is supported. The profile permits only the known native launch
+options, requires explicit loopback host, matching port and model alias,
+a local model file, and disabled web UI. It refuses an occupied port,
+bounds startup and
 evaluation by the same budget, monitors direct-child exit and kills/reaps
 only the owned native server and evaluator. No shell, WSL wrapper or
 child descendants; a WSL-hosted server needs the existing Linux-side

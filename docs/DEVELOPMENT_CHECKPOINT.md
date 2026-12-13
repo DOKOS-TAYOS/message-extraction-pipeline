@@ -551,6 +551,12 @@ of two synthetic responses using the same current Store, no holdout or
 paid calls; independent baseline checkout and captured-response suite
 remain required. Current-head CI required.
 
+On 2f11a72765f6a9111ca6fbb07d20a939ce93d77f, Tests 49155911191
+flagged an import-order error in the installed smoke fixture. Correct
+that and constrain native profile flags to explicit loopback, matching
+port/model alias and a local model file, with a synthetic refusal test.
+Do not start a live server or evaluator in this round.
+
 ## Next increment
 
 Verify increment 23 CI, correct regressions only. Finish M6 installer

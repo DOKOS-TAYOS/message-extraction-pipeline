@@ -11,12 +11,12 @@ from app.report_store import ReportStore
 from app.store import Store
 from app.time_backup import backup_time_store, restore_time_store
 from app.time_catalog_coordinator import CatalogCoordinator
-from app.time_store import TimeStore
 from app.time_catalog_snapshot import (
     MANIFEST_FILENAME,
     load_time_snapshot,
     prepare_manifest,
 )
+from app.time_store import TimeStore
 from scripts.demo import create_examples
 from tests.test_time_store import example as time_example
 from tests.test_work_reports import example as report_example

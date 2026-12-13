@@ -23,6 +23,56 @@ from scripts.evaluation_report import summarize
 from scripts.evaluation_supervisor import remaining_call_seconds, supervise
 
 
+def native_profile(profile: object, *, port: int, model: str) -> list[str]:
+    """Accept only the existing native local benchmark's launch flags."""
+    if (
+        not isinstance(profile, list)
+        or not profile
+        or any(not isinstance(value, str) or not value for value in profile)
+        or not Path(profile[0]).is_absolute()
+        or not Path(profile[0]).is_file()
+        or Path(profile[0]).name.lower() not in {"llama-server", "llama-server.exe"}
+    ):
+        raise ValueError("Expected a trusted native llama-server argv JSON list.")
+    valued = {
+        "--model",
+        "--alias",
+        "--host",
+        "--port",
+        "--ctx-size",
+        "--n-gpu-layers",
+        "--threads",
+        "--temp",
+        "--reasoning-budget",
+        "-np",
+    }
+    switches = {"--jinja", "--no-mmproj", "--no-webui"}
+    options: dict[str, str] = {}
+    index = 1
+    while index < len(profile):
+        flag = profile[index]
+        if flag in options or flag not in valued | switches:
+            raise ValueError("Unexpected or duplicate local server option.")
+        if flag in switches:
+            options[flag] = ""
+            index += 1
+        else:
+            if index + 1 >= len(profile) or profile[index + 1].startswith("--"):
+                raise ValueError("Missing local server option value.")
+            options[flag] = profile[index + 1]
+            index += 2
+    if (
+        options.get("--host") != "127.0.0.1"
+        or options.get("--port") != str(port)
+        or options.get("--alias") != model
+        or not Path(options.get("--model", "")).is_absolute()
+        or not Path(options.get("--model", "")).is_file()
+        or "--no-webui" not in options
+    ):
+        raise ValueError("Local server profile must match loopback, model and port.")
+    return profile
+
+
 def child(args: argparse.Namespace) -> None:
     deadline = float(os.environ["MEP_EVALUATION_DEADLINE"])
     report = Path(os.environ["MEP_EVALUATION_REPORT"])
@@ -145,16 +195,9 @@ def main(argv: list[str] | None = None) -> None:
         if sha256(args.native_server_profile) != args.profile_sha256:
             parser.error("Native server profile hash mismatch.")
         profile = json.loads(args.native_server_profile.read_text(encoding="utf-8"))
-        if (
-            not isinstance(profile, list)
-            or not profile
-            or any(not isinstance(value, str) or not value for value in profile)
-            or not Path(profile[0]).is_absolute()
-            or Path(profile[0]).name.lower() not in {"llama-server", "llama-server.exe"}
-        ):
-            parser.error("Expected a trusted native llama-server argv JSON list.")
-        server_command = profile
         server_port = url.port
+        assert server_port is not None
+        server_command = native_profile(profile, port=server_port, model=args.model)
     status = supervise(
         command,
         args.report,

@@ -563,16 +563,37 @@ recovery/operator/supervisor tests. On f076631aa5565de024af6b03ebd838b10e03bdfa,
 Tests 49156073058 passed Ruff lint; format flagged two lines. Apply the
 exact formatter corrections and verify current-head CI.
 
+On 6ef5f785bed5c9e253c26abcda784c5896089a64 all five workflows passed:
+Tests 49156147657 (701 passed, 10 skipped, Linux 3.13), security
+49156147604, audio 49156147619, Cohere 49156147601 and native installer
+49156147705. Orders preservation passed.
+
+## Increment 24: native pilots, supervised report extraction and replay
+
+Enable explicit local report extraction via the authenticated operator
+with persistent UTC-day reservations, no automatic approval and exact
+v1-to-v2 migration. Reuse shared masking and catalog coordinator.
+Report backup accepts exact older schema for recovery. Native setup
+selects and pins one module, seeds a verified catalog generation, uses
+existing LocalService readiness/shutdown and refuses public proxy or
+in-place conversion. Extend the installer smoke to exercise each pilot
+with independent preserved synthetic state. Verify current-head CI.
+Add independent baseline/candidate worker replay in the existing Linux
+3.13 CI job (five synthetic cases). Record local binary/model SHA-256
+and verify local alias before live calls; run the supervisor inside WSL,
+not via a Windows wrapper. No real model or actual WSL instance verified.
+Add nine labeled synthetic development cases for time/report validation.
+No paid calls or holdout use. See MODULE_ACCEPTANCE.md for remaining gates.
+
 ## Next increment
 
-Verify increment 23 CI, correct regressions only. Finish M6 installer
-qualification without changing the orders setup; close any remaining
-selected-module lifecycle and supervised report extraction gaps.
-Complete independent baseline/candidate captured-response replay
-and WSL/local model profile verification under the hard deadline.
-Prepare separate synthetic time/report acceptance cases and explicit
-approval gate. No paid calls, holdout or merge without authorization.
-Preserve orders.
+Verify increment 24 CI, correct only concrete regressions. Confirm actual
+native install/update/uninstall of each module and independent synthetic
+replay. Finish any demonstrated acceptance gaps; do not extend the
+architecture. Actual WSL/local model profile and historical captured
+response replay, independent time/report evaluation and matched orders
+holdout require maintainer-approved data/configuration. Do not consume
+holdout, make real or paid calls, or merge without explicit authorization.
 
 ## Validation and continuation
 

@@ -149,6 +149,9 @@ try {
             $seed = Join-Path $ConfigDirectory 'data\catalog'
             Assert-RealDirectory $seed
             Invoke-Checked $venv @('-I', $launcher, 'seed-catalog', '--state-dir', $state, '--catalog-source', $seed)
+            # Moved staging directories may retain a private DACL on Python 3.13.
+            Set-InstallAcl $catalog 'RX'
+            Invoke-Checked 'icacls.exe' @((Join-Path $catalog '*'), '/reset', '/T')
         }
     }
 

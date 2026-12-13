@@ -1,5 +1,6 @@
 """Offline recovery, issue reconciliation and owned server supervision."""
 
+import hashlib
 import json
 import socket
 import sqlite3
@@ -18,7 +19,7 @@ from app.report_store import ReportStore
 from app.settings import Settings
 from app.time_store import TimeStore
 from app.time_task import TimeExtraction, build_time_request
-from scripts.bounded_evaluate import native_profile
+from scripts.bounded_evaluate import checked_file_hash, native_profile
 from scripts.evaluation_supervisor import supervise
 from tests.test_module_pilot import prepare
 from tests.test_pilot_runtime import HEADERS, SECRET, TOKEN
@@ -187,3 +188,14 @@ def test_native_profile_must_bind_loopback(tmp_path: Path) -> None:
         )
     with pytest.raises(ValueError, match="duplicate"):
         native_profile(profile + ["--host", "0.0.0.0"], port=8080, model="mock")
+
+
+def test_native_artifact_verification_is_bounded(tmp_path: Path) -> None:
+    artifact = tmp_path / "synthetic.gguf"
+    artifact.write_bytes(b"synthetic model fixture")
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    checked_file_hash(artifact, digest, time.monotonic() + 1)
+    with pytest.raises(ValueError, match="hash mismatch"):
+        checked_file_hash(artifact, "0" * 64, time.monotonic() + 1)
+    with pytest.raises(TimeoutError):
+        checked_file_hash(artifact, digest, time.monotonic() - 1)

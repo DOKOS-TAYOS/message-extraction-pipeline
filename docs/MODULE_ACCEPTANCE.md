@@ -164,3 +164,61 @@ proposal, masked result and usage. Both use the current store and
 dependencies; this is stronger than facade parity but not an independent
 baseline checkout/full captured-response suite. The private captured
 responses and matched holdout remain unconsumed.
+
+
+## Explicit native pilots and independent replay (increment 24)
+
+Native setup selects the module from the authoritative existing environment
+and TOML; orders remains the default. For a new pilot provide .env,
+pipeline.toml selecting time_tracking or work_reports, and the published
+data/catalog generation/current pointer. Setup copies only the verified
+current generation, pins an installation-module marker and refuses
+inactive database paths or a module change. No Caddy or public ingress
+for either pilot. The same LocalService task, release slots, /ready and
+stop.request lifecycle are reused; native service listens on port 8000.
+Manual pilot-serve still defaults to 8001. Configure the independent
+MEP_PILOT_TOKEN and, for time, source secrets and a local provider/budget.
+Updates and uninstall preserve state. The extended native smoke runs the
+two selected modules after the original orders lifecycle, preserving all
+three synthetic state roots. Do not claim parity until that smoke passes.
+
+Work reports now support POST /api/v1/reports/extract on the authenticated
+operator router when a loopback llama_cpp provider and positive daily
+call limit are explicitly configured. It reuses the masking pipeline and
+catalog lock, reserves one persistent UTC-day call before inference, returns
+the existing identical draft without inference, and charges failed attempts
+without hidden retries. Schema v2 migrates the exact v1 schema. Backup
+validation accepts exact v1/v2; restored v1 migrates on opening. Manual
+submission remains available. HTTP timeout bounds provider waits, not
+kernel hangs; this is a supervised runtime call budget, not the live
+benchmark process deadline.
+
+Independent synthetic worker replay executes a baseline and exact candidate
+checkout in separate Python subprocesses with distinct databases. The
+baseline captures the full provider request and synthetic response; the
+candidate consumes the identical captured payload. Five scenarios include
+new, ambiguous, modification, non-order and auto-accept settings. Compare
+request/schema, job/review state, proposal, result, orders, audit and usage.
+The existing Linux Python 3.13 CI job fetches the two exact Git revisions
+and runs the comparison. No network provider, private response or orders
+holdout is used. This is independent-checkout synthetic evidence, not the
+full historical captured-response corpus or real-model equivalence.
+
+For WSL run scripts.bounded_evaluate entirely within the distribution,
+using its Linux Python, checkout and native Linux llama-server binary;
+do not launch wsl.exe from the Windows parent or terminate a distribution.
+Provide --native-server-profile, --native-executable-sha256 and
+--native-model-sha256. The executable and model file hashes are checked
+within the original 1800-second budget before launch; the child verifies
+the /v1/models alias before any inference. No Windows PE executable from
+WSL. Model files and profile must remain trusted and immutable during run.
+Synthetic Linux/native tests are not validation of the maintainer's WSL
+configuration or actual Qwen3.5-4B quantization. No live run is authorized.
+
+tests/fixtures/module_development.jsonl contains nine explicit synthetic
+development labels (five time, four report). Time expected entries use
+issue ID/date/integer minutes and every case requires human review;
+reports use exact line facts, reference and blocked/unblocked validation.
+The oracle tests exercise deterministic validators, not model accuracy.
+These cases are public development fixtures, never a holdout. Separate
+unseen datasets and scoring remain required before comparing models.

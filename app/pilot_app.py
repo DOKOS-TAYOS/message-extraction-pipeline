@@ -14,8 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.module_pilot import ReportPilot, TimePilot, open_pilot, preflight_pilot
-from app.providers import Provider
 from app.pipeline import run_pipeline
+from app.providers import Provider
 from app.report_task import ReportExtraction, build_report_request, restore_report
 from app.security import InferenceBudgetExceeded
 from app.settings import Settings

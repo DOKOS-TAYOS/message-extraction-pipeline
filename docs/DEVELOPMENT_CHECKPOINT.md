@@ -37,13 +37,31 @@ blobs of both new modules, their tests and the existing observability
 module. Current-head CI is the integration gate; no new model calls or
 dependencies.
 
+## Increment 3: inference accounting and recovery
+
+Separate budget reservation, token-counter validation and recording, durable
+provider deferral and pause status into app/inference_store.py. The existing
+Store methods remain the transaction owners; the shared SQL functions accept
+their connection and never commit independently. Keep the UTC budget windows,
+limits, retry delays, stale-claim guard, pause categories and stored schema.
+Add synthetic SQLite tests for day/month rollover, limits, usage validation,
+deferral, rollback on a failed pause write and pause clearing. No order
+table is needed by these tests.
+
+On the second increment (0df87f6292d4b8f3b6462abf74289a88504f5340), Tests
+49129317728 and Dependency and image security 49129317744 passed.
+Windows installer 49129317702 was still running when this change was prepared.
+Eleven focused tests passed on Python 3.13.5 using exact Git blobs of the
+new module, tests and existing app/recovery.py. Full CI is still required
+on the new head before integration.
+
 ## Next increment
 
 Store.claim couples durable queue claims with order-specific context capture
 through Store._capture. Store.context and Store._review_gate depend on
 order snapshots and revisions. Keep those invariants in the same SQLite
-transaction. Next isolate shared inference budget/usage and deferral storage
-operations, then consider a bounded explicit capture callback at claim time.
+transaction. Next consider a bounded explicit capture callback at claim time, with
+regression tests for retry context, dependent reviews and reprocessing.
 Do not create a universal business schema or break the existing order API.
 Before enabling module selection, test legacy data and API compatibility
 and enforce database identity. See MODULAR_DEVELOPMENT.md for milestones.

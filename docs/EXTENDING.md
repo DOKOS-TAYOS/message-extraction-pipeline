@@ -36,6 +36,7 @@ still serves orders only.
 | Shared preparation | `app/task_context.py` | Format timestamps and compose/version trusted task instructions. |
 | Shared worker lifecycle | `app/worker_runtime.py` | Poll, recover, purge retained text and report lifecycle telemetry; call domain processing explicitly. |
 | Inbox selection | `app/inbox.py` | Select eligible batches inside the caller's transaction; context capture remains in `Store.claim`. |
+| Inference accounting and recovery | `app/inference_store.py` | Reserve budgets, record usage and manage durable pauses inside the caller's transaction. |
 
 No dynamic imports from configuration, plugin discovery, external workflow engine, agent tools, or vendor-specific objects in the durable inbox. The output interface is a snapshot renderer, not an ERP write or dispatch API.
 

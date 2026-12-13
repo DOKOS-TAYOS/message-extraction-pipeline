@@ -8,9 +8,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
+from app import inference_store
 from app.domain import Order
 from app.inbox import select_next_batch
-from app.recovery import InferenceFailure, retry_delay
+from app.recovery import InferenceFailure
 from app.security import private_file
 from app.sources import AUDIO_PENDING_TEXT, AudioMessage
 
@@ -509,44 +510,10 @@ class Store:
     ) -> bool:
         """Reserve a call before sending it, including retries and fallback."""
         now = datetime.now(timezone.utc)
-        day = now.date().isoformat()
-        month = day[:7] + "-01"
-        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        month_start = day_start.replace(day=1)
         with self.tx(True) as db:
-            for limit, start in ((daily_calls, day), (monthly_calls, month)):
-                if (
-                    limit
-                    and db.execute(
-                        "SELECT COALESCE(SUM(calls), 0) FROM inference_calls WHERE day>=?",
-                        (start,),
-                    ).fetchone()[0]
-                    >= limit
-                ):
-                    return False
-            for limit, start_time in (
-                (daily_tokens, day_start),
-                (monthly_tokens, month_start),
-            ):
-                if (
-                    limit
-                    and db.execute(
-                        """SELECT COALESCE(SUM(input_tokens+output_tokens), 0)
-                    FROM usage WHERE ts>=?""",
-                        (start_time.timestamp(),),
-                    ).fetchone()[0]
-                    >= limit
-                ):
-                    return False
-            db.execute(
-                """INSERT INTO inference_calls(day,calls) VALUES(?,1)
-                ON CONFLICT(day) DO UPDATE SET calls=calls+1""",
-                (day,),
+            return inference_store.reserve_call(
+                db, now, daily_calls, monthly_calls, daily_tokens, monthly_tokens
             )
-            # A local budget pause is resolved by a successful reservation,
-            # even if the subsequent model request fails for another reason.
-            db.execute("DELETE FROM inference_pause WHERE category='budget'")
-            return True
 
     def purge_processed_text(self, days: int) -> int:
         """Clear only resolved text and model outputs, retaining message IDs."""
@@ -575,20 +542,9 @@ class Store:
             return result.rowcount
 
     def usage(self, jid: int, model: str, usage: dict) -> None:
-        counts = tuple(usage.get(key, 0) for key in ("input_tokens", "output_tokens"))
-        if any(type(n) is not int or not 0 <= n <= 2**31 - 1 for n in counts):
-            raise ValueError("Invalid inference usage counters")
+        counts = inference_store.usage_counts(usage)
         with self.tx(True) as db:
-            db.execute(
-                "INSERT INTO usage(job_id, model, input_tokens, output_tokens, ts) VALUES(?,?,?,?,?)",
-                (
-                    jid,
-                    model,
-                    counts[0],
-                    counts[1],
-                    time.time(),
-                ),
-            )
+            inference_store.record_usage(db, jid, model, counts)
 
     def defer_audio(self, job: dict, pending_before: int) -> bool:
         """Yield only after durable progress, retaining a monotonic attempt ID."""
@@ -622,59 +578,24 @@ class Store:
         """Atomically retain the job and suspend new claims across restarts."""
         now = time.time()
         with self.tx(True) as db:
-            previous = db.execute("SELECT * FROM inference_pause WHERE id=1").fetchone()
-            same = previous is not None and previous["category"] == failure.category
-            failures = previous["failures"] + 1 if same else 1
-            since = previous["since"] if previous is not None else now
-            next_retry = now + retry_delay(
-                failure, failures, transient_seconds, maximum_seconds, action_seconds
+            return inference_store.defer_inference(
+                db,
+                job,
+                failure,
+                now=now,
+                transient_seconds=transient_seconds,
+                maximum_seconds=maximum_seconds,
+                action_seconds=action_seconds,
             )
-            cursor = db.execute(
-                """UPDATE jobs SET state='queued',next_attempt=0,
-                retry_baseline=retry_baseline+1
-                WHERE id=? AND state='processing' AND attempts=?""",
-                (job["id"], job["attempts"]),
-            )
-            if cursor.rowcount != 1:
-                raise ValueError("Inference job changed before deferral")
-            db.execute(
-                """INSERT INTO inference_pause VALUES(1,?,?,?,?,?,?)
-                ON CONFLICT(id) DO UPDATE SET category=excluded.category,
-                code=excluded.code,since=excluded.since,
-                last_failure_at=excluded.last_failure_at,
-                next_retry_at=excluded.next_retry_at,failures=excluded.failures""",
-                (failure.category, failure.code, since, now, next_retry, failures),
-            )
-            return {"next_retry_at": next_retry, "failures": failures}
 
     def clear_inference_pause(self) -> bool:
         """Clear a provider outage after a real successful primary inference."""
         with self.tx(True) as db:
-            return db.execute("DELETE FROM inference_pause WHERE id=1").rowcount == 1
+            return inference_store.clear_pause(db)
 
     @staticmethod
     def _pause_status(db: sqlite3.Connection) -> dict | None:
-        row = db.execute("SELECT * FROM inference_pause WHERE id=1").fetchone()
-        if row is None:
-            return None
-        now = time.time()
-        waiting = db.execute(
-            """SELECT
-            (SELECT COUNT(*) FROM messages WHERE job_id IS NULL) +
-            (SELECT COUNT(*) FROM messages m JOIN jobs j ON m.job_id=j.id
-             WHERE j.state IN ('queued','processing'))"""
-        ).fetchone()[0]
-        return {
-            "category": row["category"],
-            "code": row["code"],
-            "since": row["since"],
-            "last_failure_at": row["last_failure_at"],
-            "next_retry_at": row["next_retry_at"],
-            "failures": row["failures"],
-            "duration_seconds": max(0, int(now - row["since"])),
-            "retry_in_seconds": max(0, int(row["next_retry_at"] - now)),
-            "waiting_messages": waiting,
-        }
+        return inference_store.pause_status(db)
 
     def fail(self, job: dict, reason: str, max_attempts: int) -> None:
         # A time slice that durably completed audio is not a failed attempt.

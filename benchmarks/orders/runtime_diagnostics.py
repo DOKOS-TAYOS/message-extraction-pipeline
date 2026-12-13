@@ -7,7 +7,13 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from benchmarks.orders.case_diagnostics import ROOT, labels, load_json, safe_case, stage_counts
+from benchmarks.orders.case_diagnostics import (
+    ROOT,
+    labels,
+    load_json,
+    safe_case,
+    stage_counts,
+)
 from benchmarks.orders.run_local import REPO, port_open, sha, verify_fixtures
 
 REVISION = "2e96dbd06c4adc748dfa54b80f4d535a4f311e5c"

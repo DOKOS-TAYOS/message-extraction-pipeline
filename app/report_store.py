@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
@@ -14,12 +15,12 @@ from app.report_task import (
     require_reference,
     validate_report,
 )
-from app.security import private_file
+from app.security import InferenceBudgetExceeded, private_file
 from app.time_catalog import TimeCatalog
 
 DATABASE_FILENAME = "work_reports.sqlite3"
 APPLICATION_ID = 0x4D455052
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE report_drafts (
     id INTEGER PRIMARY KEY,
@@ -47,6 +48,15 @@ CREATE TABLE report_audit (
 );
 """
 
+SCHEMA_V1 = SCHEMA
+BUDGET_SCHEMA = """
+CREATE TABLE report_call_budget (
+    utc_day INTEGER PRIMARY KEY,
+    reserved INTEGER NOT NULL CHECK(reserved>0)
+);
+"""
+SCHEMA += BUDGET_SCHEMA
+
 
 @dataclass(frozen=True)
 class ReportReview:
@@ -65,8 +75,8 @@ def _schema(db: sqlite3.Connection) -> list:
     ).fetchall()
 
 
-def _create(db: sqlite3.Connection) -> None:
-    for statement in SCHEMA.split(";"):
+def _create(db: sqlite3.Connection, schema: str = SCHEMA) -> None:
+    for statement in schema.split(";"):
         if statement.strip():
             db.execute(statement)
 
@@ -137,12 +147,15 @@ class ReportStore:
                 db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             else:
                 with closing(sqlite3.connect(":memory:")) as expected:
-                    _create(expected)
-                    if identity != (
-                        APPLICATION_ID,
-                        SCHEMA_VERSION,
-                    ) or actual != _schema(expected):
+                    version = identity[1]
+                    if identity[0] != APPLICATION_ID or version not in (1, SCHEMA_VERSION):
                         raise ValueError("Incompatible work report database.")
+                    _create(expected, SCHEMA_V1 if version == 1 else SCHEMA)
+                    if actual != _schema(expected):
+                        raise ValueError("Incompatible work report database.")
+                    if version == 1:
+                        _create(db, BUDGET_SCHEMA)
+                        db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             db.commit()
 
     @contextmanager
@@ -159,6 +172,41 @@ class ReportStore:
                 raise ValueError("Incompatible work report database.")
             yield db
             db.commit()
+
+    def reserve_extraction(
+        self,
+        message_id: str,
+        context: ReportContext,
+        catalog: TimeCatalog,
+        daily_calls: int,
+    ) -> int | None:
+        """Reserve one local attempt or return the already staged identical draft."""
+        require_reference(context, catalog)
+        if not message_id.strip() or len(message_id) > 512:
+            raise ValueError("Invalid report message identifier.")
+        if type(daily_calls) is not int or not 1 <= daily_calls <= 10_000:
+            raise ValueError("Invalid report inference limit.")
+        with self._tx(True) as db:
+            row = db.execute(
+                "SELECT * FROM report_drafts WHERE source=? AND message_id=?",
+                (context.source, message_id),
+            ).fetchone()
+            if row is not None:
+                if _context(row) != context:
+                    raise ValueError("Conflicting report identity.")
+                return row["id"]
+            day = int(time.time() // 86400)
+            used = db.execute(
+                "SELECT reserved FROM report_call_budget WHERE utc_day=?", (day,)
+            ).fetchone()
+            if used is not None and used[0] >= daily_calls:
+                raise InferenceBudgetExceeded
+            db.execute(
+                """INSERT INTO report_call_budget VALUES(?,1)
+                ON CONFLICT(utc_day) DO UPDATE SET reserved=reserved+1""",
+                (day,),
+            )
+        return None
 
     def stage(
         self,

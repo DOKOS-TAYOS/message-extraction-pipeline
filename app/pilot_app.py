@@ -15,7 +15,9 @@ from starlette.concurrency import run_in_threadpool
 
 from app.module_pilot import ReportPilot, TimePilot, open_pilot, preflight_pilot
 from app.providers import Provider
-from app.report_task import ReportExtraction, build_report_request
+from app.pipeline import run_pipeline
+from app.report_task import ReportExtraction, build_report_request, restore_report
+from app.security import InferenceBudgetExceeded
 from app.settings import Settings
 from app.sources import Incoming
 from app.time_ingress import time_ingress_router
@@ -25,13 +27,16 @@ from app.time_worker import TimeWorker
 PRIVATE = {"Cache-Control": "no-store"}
 
 
-class ReportSubmission(BaseModel):
+class ReportInput(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     source: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     message: Incoming
     issue_id: str = Field(min_length=1, max_length=128)
     fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ReportSubmission(ReportInput):
     extraction: ReportExtraction
 
 
@@ -56,9 +61,16 @@ async def _body(request: Request) -> bytes:
 
 
 def report_router(
-    pilot: ReportPilot, *, token: str, actor: str, timezone: ZoneInfo
+    pilot: ReportPilot,
+    *,
+    token: str,
+    actor: str,
+    timezone: ZoneInfo,
+    provider: Provider | None = None,
+    model: str = "",
+    daily_calls: int = 0,
 ) -> APIRouter:
-    """Trusted global operator supplies a local extraction; no inference endpoint."""
+    """Trusted operator submits or explicitly requests one local extraction."""
 
     def authenticate(request: Request) -> None:
         scheme, _, supplied = request.headers.get("authorization", "").partition(" ")
@@ -99,6 +111,50 @@ def report_router(
             return JSONResponse({"id": draft}, status_code=201, headers=PRIVATE)
         except ValidationError:
             raise HTTPException(422, headers=PRIVATE) from None
+        except PermissionError:
+            raise HTTPException(403, headers=PRIVATE) from None
+        except (ValueError, OSError):
+            raise HTTPException(409, headers=PRIVATE) from None
+
+    def extract(data: ReportInput) -> int:
+        if provider is None:
+            raise HTTPException(503, headers=PRIVATE)
+        item = data.message
+        if item.timestamp > datetime.now().timestamp() + 300:
+            raise ValueError("Future message timestamp.")
+        with pilot.catalogs.current(data.fingerprint) as snapshot:
+            context, request = build_report_request(
+                snapshot.catalog,
+                data.source,
+                item.sender,
+                data.issue_id,
+                item.text,
+                datetime.fromtimestamp(item.timestamp, timezone).date(),
+            )
+            previous = pilot.store.reserve_extraction(
+                item.id, context, snapshot.catalog, daily_calls
+            )
+            if previous is not None:
+                return previous
+            try:
+                result, _ = run_pipeline(
+                    provider, model, request, restore_report, (item.sender,)
+                )
+            except Exception:
+                # The attempt remains charged; never expose provider response bodies.
+                raise HTTPException(502, headers=PRIVATE) from None
+            return pilot.store.stage(item.id, context, result, snapshot.catalog)
+
+    @router.post("/extract", status_code=201)
+    async def extract_review(request: Request) -> JSONResponse:
+        try:
+            data = ReportInput.model_validate_json(await _body(request))
+            draft = await run_in_threadpool(extract, data)
+            return JSONResponse({"id": draft}, status_code=201, headers=PRIVATE)
+        except ValidationError:
+            raise HTTPException(422, headers=PRIVATE) from None
+        except InferenceBudgetExceeded:
+            raise HTTPException(429, headers=PRIVATE) from None
         except PermissionError:
             raise HTTPException(403, headers=PRIVATE) from None
         except (ValueError, OSError):
@@ -210,8 +266,14 @@ def create_pilot_app(
             or not 0 <= settings.text_retention_days <= 3650
         ):
             raise ValueError("Invalid time pilot worker configuration.")
-    elif provider is not None or keys:
-        raise ValueError("Report pilot accepts operator-submitted drafts only.")
+    elif keys or (
+        provider is not None
+        and (
+            not 1 <= settings.ai_daily_call_limit <= 10_000
+            or not settings.model.strip()
+        )
+    ):
+        raise ValueError("Invalid report pilot extraction configuration.")
     timezone = ZoneInfo(settings.timezone)
     pilot = open_pilot(settings)
     stop = Event()
@@ -263,6 +325,12 @@ def create_pilot_app(
     def health() -> dict:
         return {"module": app.state.module_id}
 
+    @app.get("/ready")
+    def ready() -> dict:
+        if worker is not None and (thread is None or not thread.is_alive()):
+            raise HTTPException(503, headers=PRIVATE)
+        return {"module": app.state.module_id}
+
     if isinstance(pilot, TimePilot):
         app.include_router(
             time_ingress_router(
@@ -274,6 +342,14 @@ def create_pilot_app(
         )
     else:
         app.include_router(
-            report_router(pilot, token=token, actor=actor, timezone=timezone)
+            report_router(
+                pilot,
+                token=token,
+                actor=actor,
+                timezone=timezone,
+                provider=provider,
+                model=settings.model,
+                daily_calls=settings.ai_daily_call_limit,
+            )
         )
     return app

@@ -92,7 +92,10 @@ def _duration_matches(
         return False
     match = matches[0]
     # Check the whole message, not a possibly truncated model quote.
-    if text[: match.start()].rstrip().endswith(("-", "−", "+", "/")):
+    prefix = text[: match.start()].rstrip()
+    if prefix.endswith(("-", "−", "+", "/")) or re.search(
+        r"\d\s*(?:a|to|–|—)$", prefix, re.IGNORECASE
+    ):
         return False
     return (
         span[0] <= match.start()
@@ -106,11 +109,21 @@ def _date_is_quoted(text: str, evidence: str) -> bool:
     return _unique_span(text, evidence) is not None and bool(re.search(pattern, text))
 
 
+_DATE_MARKER = re.compile(
+    r"\b(?:hoy|ayer|anteayer|mañana|today|yesterday|tomorrow|lunes|martes|"
+    r"miércoles|jueves|viernes|sábado|domingo|monday|tuesday|wednesday|"
+    r"thursday|friday|saturday|sunday|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2})\b",
+    re.IGNORECASE,
+)
+
+
 def validate_time(
     result: TimeExtraction, context: TimeContext, catalog: TimeCatalog
 ) -> TimeValidation:
     """Reauthorize the exact scope; discard unsupported rows with stable codes."""
-    catalog.authorized_issues(context.source, context.sender)
+    if catalog.user_for_sender(context.source, context.sender) != context.user_id:
+        raise PermissionError("Time tracking identity has changed.")
+    result = TimeExtraction.model_validate(result.model_dump())
     if result.intent != "log":
         return TimeValidation((), (f"intent_{result.intent}",))
     if not result.activities:
@@ -120,6 +133,7 @@ def validate_time(
     drafts = []
     issues = []
     spans = []
+    accepted_spans = []
     for activity in result.activities:
         span = _unique_span(context.text, activity.evidence)
         if span is None:
@@ -144,12 +158,14 @@ def validate_time(
             issues.append("unauthorized_candidate")
             continue
         if activity.date_evidence is None and activity.work_date is None:
+            if _DATE_MARKER.search(context.text):
+                issues.append("missing_date_evidence")
+                continue
             work_date = context.message_date
             issues.append("implicit_date")
         else:
-            if (
-                activity.date_evidence is None
-                or not _date_is_quoted(context.text, activity.date_evidence)
+            if activity.date_evidence is None or not _date_is_quoted(
+                context.text, activity.date_evidence
             ):
                 issues.append("invalid_date_evidence")
                 continue
@@ -166,6 +182,12 @@ def validate_time(
         drafts.append(
             TimeDraft(issue_id, work_date, activity.minutes, activity.evidence)
         )
+        accepted_spans.append(span)
+    if any(
+        not any(start <= m.start() and m.end() <= end for start, end in accepted_spans)
+        for m in _DURATION_IN_TEXT.finditer(context.text)
+    ):
+        issues.append("uncovered_duration")
     # A daily total above 24 hours cannot be valid, even across different issues.
     totals: dict[date, int] = {}
     for draft in drafts:

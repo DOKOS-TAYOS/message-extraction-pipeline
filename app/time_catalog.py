@@ -40,8 +40,8 @@ class TimeCatalog:
     issues: tuple[Issue, ...]
     assignments: frozenset[tuple[str, str]]
 
-    def authorized_issues(self, source: str, sender: str) -> tuple[Issue, ...]:
-        """Only exact authenticated ingress identities may see assigned issues."""
+    def user_for_sender(self, source: str, sender: str) -> str:
+        """Resolve only a trusted, authenticated ingress identity."""
         user = next(
             (
                 uid
@@ -52,6 +52,11 @@ class TimeCatalog:
         )
         if user is None:
             raise PermissionError("Sender is not authorized for time tracking.")
+        return user
+
+    def authorized_issues(self, source: str, sender: str) -> tuple[Issue, ...]:
+        """Only exact authenticated ingress identities may see assigned issues."""
+        user = self.user_for_sender(source, sender)
         return tuple(
             issue for issue in self.issues if (user, issue.id) in self.assignments
         )

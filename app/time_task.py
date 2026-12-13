@@ -52,6 +52,7 @@ class TimeContext:
     text: str
     message_date: date
     references: tuple[tuple[str, str], ...]
+    user_id: str
 
 
 def _bounded(value: str, maximum: int) -> str:
@@ -87,7 +88,14 @@ def build_time_request(
                 "active_period": candidate.active_period,
             }
         )
-    context = TimeContext(source, sender, text, message_date, tuple(references))
+    context = TimeContext(
+        source,
+        sender,
+        text,
+        message_date,
+        tuple(references),
+        catalog.user_for_sender(source, sender),
+    )
     request = StructuredRequest(
         PROMPT,
         {

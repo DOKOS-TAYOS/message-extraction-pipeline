@@ -250,6 +250,50 @@ def test_projection_bounds_long_fields_without_truncating() -> None:
         issues=issues,
         assignments=frozenset(("U1", issue.id) for issue in issues),
     )
-    local, request = build_time_request(catalog, "bridge", "synthetic-a", "informe", DAY)
+    local, request = build_time_request(
+        catalog, "bridge", "synthetic-a", "informe", DAY
+    )
     assert len(local.references) == len(request.data["candidates"]) == 25
     assert all(c["description"] == "" for c in request.data["candidates"])
+
+
+def test_unreported_activity_blocks_complete_review() -> None:
+    text = "Ayer 25 minutos redactando informe; 40 minutos actas Qualcomm"
+    catalog, local, _ = context(text)
+    refs = {issue: ref for ref, issue in local.references}
+    result = validate_time(extraction(activity(candidate=refs["QS-1"])), local, catalog)
+    assert len(result.drafts) == 1
+    assert "uncovered_duration" in result.issues
+
+
+def test_sender_rebinding_invalidates_extraction_context() -> None:
+    catalog, local, _ = context()
+    rebound = replace(
+        catalog,
+        bindings=(("bridge", "synthetic-a", "U2"),),
+        assignments=frozenset({("U2", "QS-1")}),
+    )
+    with pytest.raises(PermissionError, match="identity has changed"):
+        validate_time(extraction(activity()), local, rebound)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Anteayer 25 minutos redactando informe",
+        "El lunes 25 minutos redactando informe",
+        "2026-12-10 25 minutos redactando informe",
+    ],
+)
+def test_omitted_explicit_date_is_not_implicit_today(text: str) -> None:
+    catalog, local, _ = context(text)
+    result = validate_time(
+        extraction(activity(work_date=None, date_evidence=None)), local, catalog
+    )
+    assert not result.drafts and "missing_date_evidence" in result.issues
+
+
+def test_range_is_not_a_single_duration() -> None:
+    catalog, local, _ = context("Ayer 20 a 25 minutos redactando informe")
+    result = validate_time(extraction(activity()), local, catalog)
+    assert not result.drafts and "invalid_duration_evidence" in result.issues

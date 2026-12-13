@@ -1,7 +1,7 @@
 # Time tracking: catalog and authorization (M3)
 
 This is an offline development contract, not an enabled module. Only orders
-remains selectable. No runtime worker, persistence, approval or export is wired yet.
+remains selectable. No runtime worker, UI or export is wired yet.
 
 Load seven UTF-8 CSV files from a trusted local catalog directory. Headers and
 column order are exact; a UTF-8 BOM is accepted. IDs are case-sensitive stable
@@ -65,6 +65,36 @@ Correction, new issue, ambiguous and non-time intents produce no time drafts.
 All outputs require review; exact quotes do not establish that the model
 covered every activity or understood intent. Unsupported language, relative
 dates beyond yesterday, complex durations and corrections need manual review.
-No time entries are written yet.
+## Independent persistence and review
+
+`TimeStore` is an offline trusted local API, not an enabled module. Use a
+separate time_tracking.sqlite3 file (application ID 0x4D455054, schema version
+1). Reject other or unknown schemas before initialization; no legacy migration
+is defined for this new database. Existing file permissions may be tightened.
+Never share the orders database. The store persists original message/evidence
+and candidate references privately; no retention or backup integration yet.
+
+Stage by authenticated source/message ID, pin the mapped user and original
+candidate scope; retry returns the original batch without replacing its
+extraction. A conflicting sender, date or message text is rejected. Each
+review revision stores the complete structured extraction; stale revisions
+and closed reviews cannot be edited. A revised extraction still uses the
+original candidate scope and exact original evidence. Revalidate under a
+write transaction with a fresh trusted catalog snapshot at approval. A
+rebound or revoked sender cannot approve; check issue assignment again.
+The caller is responsible for authenticating operators and loading the current
+catalog consistently; do not treat an actor string or CSV file as authentication.
+
+Only explicitly acknowledged implicit_date and outside_period warnings are
+approvable; unresolved activities, invalid evidence and detectable uncovered
+numeric durations block approval. Recognized explicit date markers omitted
+from the extraction also block approval; a numeric range is not a duration. Unsupported expressions still require
+operator examination of the entire message. Approved entries and audit/state
+changes commit together, with the cumulative per-user/day limit of 1440
+minutes across batches. The audit records accepted warning codes, actor and
+revision. Repeated approval of the same revision returns the
+same entries, with current assignment checks, not duplicate writes.
+Rejection is terminal. Approved changes/corrections, retention, export and
+runtime/operator access controls are future increments. No ERP writes.
 Real business CSV files must remain private. Synthetic examples are in
 tests/fixtures/time_tracking.

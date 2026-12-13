@@ -200,14 +200,42 @@ and a reconstructed privacy copy whose exact blob was not verified;
 therefore this does not establish full privacy integration. Full CI
 and Ruff remain pending. No actual provider requests were made.
 
+## Increment 11: independent time review and approval
+
+At a274f30fd9e3451da863f1dcb8894ebf292e25f9, all four platform test jobs
+passed (Linux 3.13: 607 passed, 10 skipped). Tests 49145194375 failed
+only Ruff format in time_validation.py and test_time_task.py; apply the
+exact logged formatting corrections. The new privacy integration and
+orders preservation tests passed in those platform jobs.
+Security 49145194324, CPU audio 49145194365 and Cohere 49145194314 passed;
+installer 49145194388 also passed before publication.
+
+Add TimeStore with separate SQLite application ID/version, durable
+source/message deduplication, user binding pinning, immutable extraction
+revisions, explicit review/reject and transactional idempotent approval.
+Check current sender binding and assignments; do not approve unresolved
+issues or missed detectable numeric durations. Require explicit warning
+acknowledgement, cap approved daily minutes across messages, and record
+audit atomically. No production orders code or dependency changes.
+Persist accepted warning codes in audit. Add conservative tests for omitted
+recognized date markers and numeric ranges. The offline store is not an
+authenticated operator API; caller must load
+a fresh trusted catalog and authenticate the actor. No runtime, retention
+or export wiring yet. Local isolated time suite: 85 passed in 0.49 s
+(Python 3.13.5), including 55 extraction/persistence cases and 30 catalog/
+retrieval cases. Source/test Git blobs, shared pipeline and security
+helper verified; local privacy copy and provider protocol harness are not
+exact full-repository copies. Current-head full CI and Ruff remain pending.
+No paid model calls. No changes to the orders production files.
+
 ## Next increment
 
-Verify current-head CI and expand synthetic time extraction evaluation,
-including missed activities, unsupported duration/date forms and ambiguous
-references. Build separate durable time drafts, review/revisions and
-idempotent approval with current authorization checks. Keep orders
-untouched. Full-worker order replay and the hard benchmark deadline
-remain mandatory before live evaluation or merge.
+Verify CI and implement deterministic reviewed time CSV and period matrix
+exports with scope and formula-injection safety. Continue synthetic
+evaluation and address explicit corrections/reconciliation, retention and
+runtime/operator authorization before enabling time tracking. Preserve
+orders LLM; full-worker replay and hard benchmark deadline remain required
+before live evaluation or merge.
 
 ## Validation and continuation
 

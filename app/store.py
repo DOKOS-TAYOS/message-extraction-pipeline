@@ -9,6 +9,11 @@ from pathlib import Path
 from typing import Iterator
 
 from app import inference_store, order_context, order_store
+from app.db_identity import (
+    mark_orders_database,
+    require_orders_identity,
+    validate_orders_database,
+)
 from app.domain import Order
 from app.inbox import claim_next, select_next_batch
 from app.recovery import InferenceFailure
@@ -121,10 +126,16 @@ class Store:
         for suffix in ("-wal", "-shm"):
             sidecar = Path(str(path) + suffix)
             private_file(sidecar, create=False)
-        db = sqlite3.connect(path)
+        db = sqlite3.connect(path, timeout=15, isolation_level=None)
         try:
-            db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(SCHEMA)
+            # Validate and migrate under one write lock. executescript would
+            # implicitly commit the existing transaction.
+            db.execute("BEGIN IMMEDIATE")
+            validate_orders_database(db, SCHEMA)
+            # SCHEMA contains only static table/index DDL, not trigger bodies.
+            for statement in SCHEMA.split(";"):
+                if statement.strip():
+                    db.execute(statement)
             # Additive migration; existing pending reviews retain their version checks.
             columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
             for name, definition in (
@@ -157,7 +168,12 @@ class Store:
                     AND a.media_id IS NOT NULL)
                 BEGIN SELECT RAISE(ABORT,'Resolve pending audio with audio-aware worker'); END
                 """)
+            mark_orders_database(db)
             db.commit()
+            db.execute("PRAGMA journal_mode=WAL")
+        except BaseException:
+            db.rollback()
+            raise
         finally:
             db.close()
 
@@ -168,6 +184,7 @@ class Store:
         try:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            require_orders_identity(db)
             yield db
             db.commit()
         except BaseException:

@@ -24,8 +24,12 @@ Omission preserves the existing orders deployment, including `orders.sqlite3`
 and XLSX/JSON exports. Only orders is implemented; other names are rejected
 before loading business files or creating the database. This is not a plugin
 path or an inference-based router. Do not repurpose the data directory for a
-different module; explicit database identity and migration checks are required
-before any second module is enabled.
+different module. The orders database now carries the module-specific SQLite
+application ID (0x4D45504F). Known unmarked orders schemas are migrated and
+marked transactionally; incompatible IDs or schemas are rejected before DDL
+or journal-mode changes. The identifier is a compatibility guard, not a
+cryptographic signature. Use only trusted app-owned database files, back up
+the data directory before upgrades, and never manually change the ID.
 
 ## Inputs and outputs
 

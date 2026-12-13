@@ -37,6 +37,8 @@ still serves orders only; the static selector rejects unsupported modules.
 | Shared worker lifecycle | `app/worker_runtime.py` | Poll, recover, purge retained text and report lifecycle telemetry; call domain processing explicitly. |
 | Inbox and claims | `app/inbox.py` | Select and claim batches in the caller's transaction; explicit callbacks own domain context. |
 | Order context | `app/order_context.py` | Capture order snapshots and evaluate dependent review gates within the caller's transaction. |
+| Orders composition | `app/order_module.py` | Load validated order catalog/output, open the identified database and expose the existing worker entry point. |
+| Database identity | `app/db_identity.py` | Check application ID and compatible legacy schema before migration; initialize within one transaction. |
 | Static module contract | `app/module_spec.py` | Select the implemented module, its database filename and output formats before startup. |
 | Order processing policy | `app/order_processing.py` | Evaluate fallback improvements and preserve ambiguous review scopes. |
 | Order persistence | `app/order_store.py` | Apply, review, close, reprocess, audit and export orders; the caller owns the transaction. |

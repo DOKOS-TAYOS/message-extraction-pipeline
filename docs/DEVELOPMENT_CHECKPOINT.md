@@ -102,20 +102,39 @@ Only orders is implemented; this is not a generic runtime dispatcher.
 Eight isolated checks passed on Python 3.13.5 (0.05 s), using exact Git
 blobs of app/module_spec.py and app/pipeline_config.py: default selection,
 unsupported identifiers, explicit/legacy TOML and invalid value type.
-The repository's new startup and processing tests, Ruff and full CI remain
-pending on this head.
+All five workflows passed on b2ca0c5f433fd9446dd29adbab4c0b04de7d41cf:
+Tests 49134807447, security 49134807458, installer 49134807440,
+CPU audio 49134807474 and Cohere qualification 49134807443.
+
+## Increment 7: order composition and database identity
+
+Compose the orders catalog, output, Store and existing worker entry point
+in app/order_module.py; retain main.load_catalog_and_output and run_worker
+as imported entry points and keep the order routes unchanged.
+Extend ModuleSpec with a distinct SQLite application ID (0x4D45504F).
+Check the ID and schema before initialization, compare legacy column
+signatures against the canonical schema and require the five core tables
+from the initial open-source version. Allow only known additive tables
+and job columns. Mark the database in the same write transaction as
+schema creation and migration; set WAL after commit. Require the ID on
+subsequent Store transactions. Existing private-file permission handling
+is retained. This is not a cryptographic integrity/authentication boundary.
+Ten database identity regression cases passed in 0.32 s on Python 3.13.5
+using the exact Git blobs of app/db_identity.py, app/module_spec.py and
+tests/test_db_identity.py in an isolated harness with the candidate SCHEMA,
+Store initialization, transaction, ingest and list_rows methods and existing
+private_file implementation. Not a full clone or full-suite result. Full
+current-head CI and Ruff remain pending. A rejected file's content is
+unchanged by schema validation; existing POSIX permission tightening still
+applies before validation.
 
 ## Next increment
 
-Verify the current-head CI and legacy startup. Complete the order module
-composition boundary (worker processing callback, resource loading, review
-and output routes as needed); introduce explicit database identity with
-legacy migration/rejection tests before enabling another module. Avoid
-a generic domain schema. Begin time-tracking catalog and authorization
-fixtures after the order compatibility gate.
-Do not create a universal business schema or break the existing order API.
-Before enabling module selection, test legacy data and API compatibility
-and enforce database identity. See MODULAR_DEVELOPMENT.md for milestones.
+After the identity and legacy compatibility gate passes, begin M3 with
+synthetic time-tracking catalog and authorization fixtures. Keep orders
+as the only selectable module until the time module has its own schema,
+identity, validation and review/export contracts. Do not introduce a
+universal business schema. See MODULAR_DEVELOPMENT.md for milestones.
 
 ## Validation and continuation
 

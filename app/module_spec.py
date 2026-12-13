@@ -8,9 +8,10 @@ class ModuleSpec:
     identifier: str
     database_filename: str
     output_formats: tuple[str, ...]
+    database_application_id: int
 
 
-ORDERS = ModuleSpec("orders", "orders.sqlite3", ("xlsx", "json"))
+ORDERS = ModuleSpec("orders", "orders.sqlite3", ("xlsx", "json"), 0x4D45504F)
 
 
 def select_module(identifier: str) -> ModuleSpec:

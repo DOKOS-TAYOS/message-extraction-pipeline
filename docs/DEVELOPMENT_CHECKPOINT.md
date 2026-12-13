@@ -354,6 +354,11 @@ code, module selector, production mounting, dependencies or paid inference
 changes. Full local checkout remains blocked by DNS; current-head CI and
 Ruff must verify this increment.
 
+On 041e5310cd97c02fbc218ee43ae0abede859aa6c, Tests 49150405744
+reported only formatting changes in the Ruff check of three files.
+Apply the exact formatter changes; the platform test jobs were still
+running at inspection. Recheck all current-head CI.
+
 ## Next increment
 
 Verify increment 16 CI. Develop isolated authenticated time ingress and

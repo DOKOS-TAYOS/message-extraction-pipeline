@@ -149,7 +149,10 @@ def time_operator_router(
 
     @router.post("/reviews/{batch_id}/resolve")
     async def resolve_review(batch_id: int, request: Request) -> JSONResponse:
-        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        if (
+            request.headers.get("content-type", "").split(";", 1)[0]
+            != "application/json"
+        ):
             raise HTTPException(415, headers=_NO_STORE)
         body = bytearray()
         async for chunk in request.stream():

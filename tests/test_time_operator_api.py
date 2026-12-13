@@ -114,14 +114,18 @@ def test_operator_requires_auth_and_explicit_review(tmp_path: Path) -> None:
         assert detail.json()["text"] == "Hoy 25 minutos informe"
         assert "sender" not in detail.json()
         forged = payload | {"actor": "another"}
-        assert client.post(
-            path + "/resolve", json=forged, headers=HEADERS
-        ).status_code == 422
-        assert client.post(
-            path + "/resolve",
-            content=b"x" * 100_001,
-            headers=HEADERS | {"Content-Type": "application/json"},
-        ).status_code == 413
+        assert (
+            client.post(path + "/resolve", json=forged, headers=HEADERS).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                path + "/resolve",
+                content=b"x" * 100_001,
+                headers=HEADERS | {"Content-Type": "application/json"},
+            ).status_code
+            == 413
+        )
         revised = {
             "action": "revise",
             "revision": 0,

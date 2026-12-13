@@ -336,9 +336,7 @@ class TimeStore:
         """Bounded operator listing, omitting revoked or rebound identities."""
         if type(after) is not int or not 0 <= after <= 2**63 - 1:
             raise ValueError("Invalid review cursor.")
-        bindings = {
-            (source, sender): user for source, sender, user in catalog.bindings
-        }
+        bindings = {(source, sender): user for source, sender, user in catalog.bindings}
         with self._tx() as db:
             rows = db.execute(
                 """SELECT id,revision,source,sender,user_id FROM time_messages
@@ -346,7 +344,11 @@ class TimeStore:
                 (after,),
             ).fetchall()
             items = [
-                {"id": row["id"], "revision": row["revision"], "user_id": row["user_id"]}
+                {
+                    "id": row["id"],
+                    "revision": row["revision"],
+                    "user_id": row["user_id"],
+                }
                 for row in rows[:100]
                 if bindings.get((row["source"], row["sender"])) == row["user_id"]
             ]

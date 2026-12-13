@@ -432,7 +432,7 @@ direct result, accounting for the new review guard and historical
 source differences. The Cloud worker comparison and full suites
 follow after the direct results are assessed.
 
-### Next execution: approved Cloud paired candidate
+### Completed execution: approved Cloud paired candidate
 
 The checkpoint at `915be32a22fbea9afe593cb7424daf0f864a51d8` contains the three authorized reports.
 Legacy completed 360 cases (276 exact, two output-limit errors, zero
@@ -458,3 +458,58 @@ that file to development/order-benchmark; return the remote SHA.
 If execution fails or no summary is generated, report the sanitized
 blocker and preserve private artifacts; do not retry or edit code.
 No Qwen runs, holdout, further paid experiments or merge to main.
+
+
+### Dual-provider checkpoint and next offline execution
+
+At `dbd5afaf1cb07046412eea2e158727ce92ee6d77`, the single authorized Cloud run completed 39/39
+cases, 33 exact, zero errors, 20 reviews, no mandatory-review misses
+and no wrong unreviewed results. Estimated usage USD 0.010483.
+All six nonexact cases have ambiguous gold intent; all six are also
+nonexact in the local full-suite rows and are reviewed by both models.
+Cloud repaired expanded-283 relative to historical 32/39, with no
+observed regression. Local full-suite rows for the same paired IDs
+are 28/39, no inference errors and one missed mandatory review
+(expanded-205). The historical local direct baseline was 23/39.
+No further paid calls are authorized.
+
+Local full development suites total 523/660 exact, 655 valid,
+294 reviews and four missed mandatory reviews (all exact line
+removals). All 366 unreviewed rows are exact. 37 nonexact rows have
+matching intent and line diagnostics but a delivery-date mismatch.
+Representative omitted dates are direct tomorrow requests or multi-message
+lists headed by a tomorrow delivery cue. Do not equate every date
+mismatch with an automatically repairable omission.
+
+First evaluate a narrow deterministic review-only candidate on the
+existing private proposal snapshots from both local full suites and
+the Cloud paired run. It fills an omitted date only for a new nonempty
+draft without an existing order, already requiring review with the
+delivery_date_mention code, with exactly one direct tomorrow cue and
+a timezone-aware message timestamp. It does not use today's date,
+change model output, overwrite a date, alter lines, change intent or
+remove review. Conflicting/uncertain cues are excluded. This is a
+benchmark candidate, not an installed production behavior; it measures
+the impact without another inference or a second model call. Unknown
+product and injection classifications remain a separate semantics
+question, not a reason to rewrite labels or automatically force intent.
+
+Run from the clean synchronized checkout:
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest -q tests/test_order_date_candidate.py
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe -m benchmarks.orders.replay_date_draft
+```
+
+The replay verifies the stored private rows against the published
+allowlisted cases and summary, frozen fixture hashes, model, prompt
+and catalog/mapping metadata. It reports before/after counts and
+synthetic changed/repaired/regressed IDs; unavailable or unverifiable
+runs remain explicitly blocked. The candidate must not reduce review
+or change anything beyond a missing date. Review the report for privacy,
+publish only benchmarks/orders/results/date-draft-replay-v1.json,
+and return the remote SHA. Stop on any command failure; no code edits,
+inference, paid calls, holdout, full-suite reruns or merge. ChatGPT will
+interpret the replay and decide whether production integration is justified.

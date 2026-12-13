@@ -503,16 +503,37 @@ corrections only. The original implementation head passed 690 tests,
 10 skipped on Linux Python 3.13, including five new pilot tests and
 orders preservation. Verify the resulting head.
 
+On b20de5d25a10f73fea7b619882fa4fc3621b1a3d, Tests 49154667678
+passed all four platforms and quality-and-secrets (690 passed, 10 skipped
+on Linux 3.13); security 49154667666, audio 49154667665, Cohere 49154667701
+and installer 49154667686 were still in progress at inspection.
+Orders preservation passed.
+
+## Increment 22: supervised runtime and bounded direct evaluation
+
+Compose an explicit loopback-only pilot application using existing time
+ingress, operator routes, queue and worker. Add authenticated report
+submission, review, decision and export; the operator supplies the
+structured extraction, not an additional inference worker. Reuse the
+selected store and catalog coordinator; no orders app changes.
+Expose pilot-serve in the installed launcher; normal installer activation
+remains orders-only. Add candidate-specific direct evaluation supervisor
+with maximum 1800-second budget, child call-time budget, no transport
+retries, private flushed rows and authoritative incomplete status.
+Test synthetic runtime and hung child. No real model requests.
+See MODULE_ACCEPTANCE.md for limitations, especially external local
+server lifecycle, declared profile hash, and remaining installer parity.
+Current-head CI required.
+
 ## Next increment
 
-Verify increment 21 CI and correct only regressions. Continue M6 with
-explicit supervised runtime composition (reuse existing time ingress,
-worker and operator routes; complete report operator flow) and selected
-module installer configuration/recovery parity. Implement and test the
-hard-deadline benchmark supervisor and remaining-time call budgeting
-before any live run; preserve the frozen benchmarks. Full-worker
-captured-response replay and matched 75-case holdout remain mandatory.
-No paid calls or merge without explicit authorization. Preserve orders.
+Verify increment 22 CI, fix regressions only. Complete M6 selected-module
+installer lifecycle and supervised report inference/M4 operator flow
+only as needed; verify backup/restore. Complete baseline/candidate
+full-worker captured-response replay and the owned-server deadline
+contract before any live matched holdout. Prepare separate time/report
+evaluation cases and explicit approval gate. No paid calls or merge
+without authorization. Preserve orders.
 
 ## Validation and continuation
 

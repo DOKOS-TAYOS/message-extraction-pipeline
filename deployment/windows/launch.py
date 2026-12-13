@@ -42,6 +42,7 @@ def main() -> None:
             "proxy",
             "pilot-preflight",
             "pilot-check",
+            "pilot-serve",
         ],
     )
     parser.add_argument("--state-dir", required=True, type=Path)
@@ -66,7 +67,7 @@ def main() -> None:
     os.environ["DATA_DIR"] = str(state / "data")
     os.environ["MAPPING_FILE"] = str(state / "config" / "mapping.json")
 
-    if args.mode in {"pilot-preflight", "pilot-check"}:
+    if args.mode in {"pilot-preflight", "pilot-check", "pilot-serve"}:
         from scripts.module_pilot import main as pilot
 
         pilot([args.mode.removeprefix("pilot-")])

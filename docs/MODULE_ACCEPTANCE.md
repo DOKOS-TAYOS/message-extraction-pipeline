@@ -82,3 +82,43 @@ change an existing orders installation's module in place.
   final merge. This increment runs no live model evaluation.
 
 The installer smoke and current-head CI remain pending at publication.
+
+
+## Supervised runtime and bounded evaluator (increment 22)
+
+Explicit `python -m scripts.module_pilot serve --port 8001` binds only
+to loopback with access logging disabled. The installed launcher supports
+pilot-serve (port 8001). Use a separate private data root and independent
+MEP_PILOT_TOKEN (32+ ASCII characters). Time tracking requires the existing
+JSON_SOURCES mapping, independent source HMAC secrets, AI_PROVIDER=llama_cpp
+with a validated loopback endpoint, and a positive AI_DAILY_CALL_LIMIT.
+It composes the existing ingress, worker, review and CSV/correction routes
+using one store and catalog coordinator. Cooperative shutdown fails visibly
+if the worker is still running. No cloud provider is selected by this CLI.
+Report pilots use authenticated operator-submitted structured drafts, current
+catalog fingerprint, revision/approval and JSON/text export; automatic
+report inference and M4 remote operator routes are not enabled. The existing
+local extraction and draft APIs remain available. No public proxy, scheduled
+pilot service, installer setup conversion or multi-user authorization.
+These are supervised local interfaces, not production deployment.
+
+`scripts.bounded_evaluate` is a new candidate-specific direct orders runner;
+the historical benchmark and production inference code remain unchanged.
+It requires a clean pinned source SHA, exact dataset SHA-256, expected
+case count, explicit model and declared model-profile SHA-256, a new private
+report directory and --run. Cloud requires separate --allow-paid-api.
+One configured OpenAI or loopback llama.cpp model, no fallback, no automatic
+acceptance, no transport retries. The parent starts the clock before source
+verification, supervises a single owned evaluator child and reserves time
+for finalization and kill/reap. The child caps HTTP timeouts by remaining
+call time and flushes private case rows. supervisor.json is authoritative;
+a partial or failed child cannot be marked complete merely by existing
+case rows. The synthetic timeout test terminates a sleeping child.
+This is a process deadline under normal OS scheduling, not a guarantee
+against kernel/filesystem hangs. The child must not spawn descendants.
+An already running llama-server is external; its startup/shutdown and
+remote service cancellation are not covered. The profile hash is a declared
+fingerprint, not independent verification of the running server. Before
+live acceptance verify the actual model/profile and supervise any owned
+server lifecycle as part of the same budget. Direct evaluation is not the
+full-worker replay, and time/report evaluation remains pending.

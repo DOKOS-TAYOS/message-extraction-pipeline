@@ -1,0 +1,13 @@
+{
+  "status": "ready",
+  "model": "gpt-6-luna",
+  "prompt_version": "1.3+d112c5d7dc99133aff8697567db77120394bf848369425897c268470e6a55c33",
+  "planned_calls": 39,
+  "max_request_bytes": 7787,
+  "request_byte_limit": 32768,
+  "max_output_tokens": 2000,
+  "estimated_reservation_usd": 0.234,
+  "network_calls": 0,
+  "holdout_used": false,
+  "source_revision": "a62209b1412635a3496139d0cc120fbb728d73cd"
+}

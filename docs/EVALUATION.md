@@ -145,3 +145,25 @@ rules solely to reduce review. First rerun with diagnostics; inspect failures an
 review reasons, then make targeted changes and measure on a separately labeled
 holdout with varied wording and unseen cases. Use actual approved business data
 and thresholds for a final supervised pilot. Keep AUTO_ACCEPT=0 meanwhile.
+
+
+## 7. Completed text-order evaluation (2026-12-13)
+
+The final one-shot synthetic holdout comparison at
+`f693dba0847bbb481a24e213b9ef58634e80334a` used 75 reserved cases and the same
+frozen order implementation, catalog and trusted operation instructions
+for both providers. Qwen3.5-4B achieved 64/75 exact intent and snapshot
+matches (85.33%); GPT-6 Luna achieved 61/75 (81.33%). Exact snapshot
+matches, including null snapshots, were 74/75 and 61/75, respectively.
+Both had zero inference errors and zero incorrect results without
+review. Each missed five mandatory-review labels, even after excluding
+the policy exception for exact pure line removals (none in this sample).
+Automatic acceptance remains disabled.
+
+See the [completed benchmark record](../benchmarks/orders/README.md#final-results-and-decision)
+for provenance, review counts, timing, historical comparisons, cost and
+limitations, and the [evaluated order profile](CONFIGURATION.md#evaluated-order-profile)
+for configuration. The final holdout is private and is not an ongoing
+development suite. No repeat runs or tuning against its individual
+cases are planned. Use a separately authorized business-specific dataset
+and the existing deployment acceptance checklist before real traffic.

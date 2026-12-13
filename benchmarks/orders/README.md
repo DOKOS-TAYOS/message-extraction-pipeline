@@ -1,4 +1,11 @@
-# Order extraction benchmark: development checkpoint
+# Order extraction benchmark: completed evaluation
+
+**Status (2026-12-13):** development tuning and the final one-shot synthetic
+holdout comparison are complete. See [final results and decision](#final-results-and-decision)
+and the [evaluated deployment configuration](../../docs/CONFIGURATION.md#evaluated-order-profile).
+The chronological checkpoints below preserve historical evidence and commands;
+they are not instructions to rerun paid or holdout evaluations. No further
+inference is authorized by this record. Integration into main remains pending.
 
 ## Frozen baseline (2026-12-12)
 
@@ -739,7 +746,7 @@ under a fresh explicit budget approval once shared changes are verified;
 the paired Cloud subset cannot establish full-suite improvements.
 
 
-### Final frozen holdout: local run and offline Cloud preflight
+### Completed final frozen holdout: local run and offline Cloud preflight
 
 Development tuning is closed. At `9177b019d8f32876f20dccb3486cf2b2664af6d7`, the integrated total
 replay matches its candidate (eight legacy repairs, no regressions).
@@ -807,3 +814,72 @@ merge to main. Report exactness, review, inference failures, original and
 policy-adjusted review misses, and wrong unreviewed outcomes separately.
 Zero observed unsafe outcomes is not a guarantee of production safety;
 keep automatic acceptance disabled during supervised deployment.
+
+
+## Final results and decision
+
+The final local and Cloud reports are published at
+`f693dba0847bbb481a24e213b9ef58634e80334a`. Both evaluated all 75 reserved synthetic
+text cases using the same frozen implementation
+(`9177b019d8f32876f20dccb3486cf2b2664af6d7`), catalog, mapping and
+trusted action-clarification-v1 instructions (prompt 1.3 plus hash
+d112c5d7dc99133aff8697567db77120394bf848369425897c268470e6a55c33).
+No fallback or automatic acceptance was enabled. The holdout, individual
+holdout rows and raw captures remain outside Git.
+
+| Metric | Qwen3.5-4B | GPT-6 Luna |
+| --- | ---: | ---: |
+| Exact intent and snapshot | 64/75 (85.33%) | 61/75 (81.33%) |
+| Exact intent | 64/75 | 61/75 |
+| Exact snapshot (including null) | 74/75 (98.67%) | 61/75 (81.33%) |
+| Review | 22/75 (29.33%) | 14/75 (18.67%) |
+| Exact with review | 11 | 0 |
+| Incorrect without review | 0 | 0 |
+| Required review labels | 19 | 19 |
+| Missed required review labels | 5 | 5 |
+| Exact line-removal review exceptions | 0 | 0 |
+| Inference/processing errors | 0 | 0 |
+| Median latency (seconds) | 1.672 | 1.031 |
+| P95 latency (seconds) | 2.063 | 2.844 |
+| Maximum latency (seconds) | 2.235 | 3.078 |
+| Input/output tokens | 121367 / 8028 | 132145 / 9939 |
+
+Evidence: [local](results/final-holdout-local-v1.json),
+[Cloud](results/final-holdout-cloud-v1.json),
+[offline Cloud preflight](results/final-holdout-cloud-preflight-v1.json).
+Cloud completed 75 requests for an estimated USD 0.018184 under the
+approved USD 0.50 planning budget. The estimate uses historical rates,
+not an invoice. No additional paid calls are approved.
+
+Development evidence: the measured local clarification configuration
+scored 523/660 exact before the two offline corrections and 568/660
+(86.06%) after integration, with no regressions or added reviews in the
+date and total replays. The historical Cloud full-suite baseline was
+588/660 (89.09%) on an earlier implementation; the later paired Cloud
+run was 33/39, unchanged by these two corrections. These measurements
+do not establish a matched full-suite Cloud improvement. The broad
+ambiguity prompt was rejected after three repairs and three regressions.
+
+Decision: stop benchmark-driven optimization. The two providers are
+suitable candidates for a supervised text-order pilot, not certified
+for autonomous acceptance. The holdout is a small synthetic sample,
+not a representative business dataset; no per-case paired significance
+claim is made. Both models have five exact results that miss mandatory
+review labels, and these are not line-removal exceptions. The aggregate
+reports do not show whether these are the same cases across providers.
+Zero observed incorrect unreviewed results does not prove zero risk.
+Keep AUTO_ACCEPT=0 and fallback disabled. An exact validated whole-line
+deletion alone does not require extra review; preserve all other
+existing checks. Do not change the holdout or tune against its
+individual cases.
+
+The deployed profile must explicitly load action-clarification-v1.txt
+as trusted instructions to reproduce the measured configuration.
+See [runtime configuration](../../docs/CONFIGURATION.md#evaluated-order-profile).
+The production date and total corrections are shared; their existing
+validation_finished events record relative_date_filled and
+explicit_total_corrected booleans. Original extraction and review
+reasons are retained. Before real traffic, complete the existing
+[deployment acceptance checklist](../../docs/INSTALLATION.md#before-switching-to-real-messages),
+including an authorized business-specific supervised pilot. Audio and
+other business tasks were outside this evaluation.

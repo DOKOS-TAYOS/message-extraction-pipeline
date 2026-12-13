@@ -225,21 +225,24 @@ def test_correction_revision_and_void(tmp_path: Path) -> None:
     assert store.approve(batch, 0, catalog, actor="operator") == (corrected,)
     with pytest.raises(ValueError, match="Stale"):
         store.correct_entry(entry.id, 0, catalog, **(kwargs | {"minutes": 41}))
-    assert store.approved_entries(
-        catalog, "bridge", "synthetic-a", DAY, DAY
-    ) == (corrected,)
+    assert store.approved_entries(catalog, "bridge", "synthetic-a", DAY, DAY) == (
+        corrected,
+    )
     assert scalar(store, "SELECT minutes FROM time_entries") == 25
     assert scalar(store, "SELECT COUNT(*) FROM time_corrections") == 1
-    assert store.correct_entry(
-        entry.id,
-        1,
-        catalog,
-        actor="operator",
-        reason="Synthetic duplicate",
-        issue_id=None,
-        work_date=None,
-        minutes=None,
-    ) is None
+    assert (
+        store.correct_entry(
+            entry.id,
+            1,
+            catalog,
+            actor="operator",
+            reason="Synthetic duplicate",
+            issue_id=None,
+            work_date=None,
+            minutes=None,
+        )
+        is None
+    )
     assert store.approved_entries(catalog, "bridge", "synthetic-a", DAY, DAY) == ()
     assert store.approve(batch, 0, catalog, actor="operator") == ()
     assert scalar(store, "SELECT COUNT(*) FROM time_corrections") == 2
@@ -266,9 +269,9 @@ def test_reconcile_revoked_issue(tmp_path: Path) -> None:
         entry.id, 0, revoked, accept_outside_period=True, **kwargs
     )
     assert corrected is not None and corrected.issue_id == "MEET-2"
-    assert store.approved_entries(
-        revoked, "bridge", "synthetic-a", DAY, DAY
-    ) == (corrected,)
+    assert store.approved_entries(revoked, "bridge", "synthetic-a", DAY, DAY) == (
+        corrected,
+    )
     assert scalar(store, "SELECT outside_period FROM time_corrections") == 1
 
 
@@ -292,9 +295,7 @@ def test_correction_daily_limit_and_binding(tmp_path: Path) -> None:
     with pytest.raises(PermissionError, match="identity"):
         store.correct_entry(entry.id, 0, rebound, **kwargs)
     with pytest.raises(PermissionError):
-        store.correct_entry(
-            entry.id, 0, catalog, **(kwargs | {"issue_id": "MEET-1"})
-        )
+        store.correct_entry(entry.id, 0, catalog, **(kwargs | {"issue_id": "MEET-1"}))
     assert scalar(store, "SELECT COUNT(*) FROM time_corrections") == 0
 
 

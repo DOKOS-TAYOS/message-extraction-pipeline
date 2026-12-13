@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -93,6 +94,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--profile-sha256", required=True)
     parser.add_argument("--expected-cases", required=True, type=int)
     parser.add_argument("--model", required=True)
+    parser.add_argument("--native-server-profile", type=Path)
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--allow-paid-api", action="store_true")
     parser.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
@@ -132,8 +134,33 @@ def main(argv: list[str] | None = None) -> None:
         *(sys.argv[1:] if argv is None else argv),
         "--child",
     ]
+    server_command = None
+    server_port = None
+    if args.native_server_profile is not None:
+        settings = Settings.from_env()
+        settings.validate_provider(require_key=False)
+        url = urlsplit(settings.ai_base_url)
+        if settings.ai_provider != "llama_cpp" or url.hostname != "127.0.0.1":
+            parser.error("Native owned server requires IPv4 loopback llama_cpp.")
+        if sha256(args.native_server_profile) != args.profile_sha256:
+            parser.error("Native server profile hash mismatch.")
+        profile = json.loads(args.native_server_profile.read_text(encoding="utf-8"))
+        if (
+            not isinstance(profile, list)
+            or not profile
+            or any(not isinstance(value, str) or not value for value in profile)
+            or not Path(profile[0]).is_absolute()
+            or Path(profile[0]).name.lower() not in {"llama-server", "llama-server.exe"}
+        ):
+            parser.error("Expected a trusted native llama-server argv JSON list.")
+        server_command = profile
+        server_port = url.port
     status = supervise(
-        command, args.report, seconds=1800 - (time.monotonic() - started)
+        command,
+        args.report,
+        seconds=1800 - (time.monotonic() - started),
+        server_command=server_command,
+        server_port=server_port,
     )
     print(status)
     if status != "complete":

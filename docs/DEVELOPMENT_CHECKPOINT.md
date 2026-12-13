@@ -529,15 +529,38 @@ On 45868979df63cb83440f62497eddb538966cff4e, Tests 49155189359
 passed Ruff lint but flagged five formatting-only files. Apply exact
 formatter corrections; verify current-head platform and other workflows.
 
+On fdd7c98acb3cc5850ed84368c95ba9a826a890de, Tests 49155306883
+passed all four platforms and quality-and-secrets (Linux 3.13:
+694 passed, 10 skipped). Security 49155306891, audio 49155306885,
+Cohere 49155306881 passed; installer 49155306882 was in progress.
+Orders preservation passed.
+
+## Increment 23: recovery, supervised issues and owned native server
+
+Reuse existing checked SQLite snapshot code for report backup/restore.
+Extend installed smoke with approved synthetic time/report data and
+recovery checks across release update/uninstall in separate state roots.
+Expose M4 authenticated local draft staging/read/reconciliation through
+the time operator router, no remote mutation. Extend the evaluator
+supervisor to own a native direct llama-server child in the same
+1800-second budget (optional trusted hash-checked argv profile);
+refuse occupied ports, test startup/timeout/cleanup with a synthetic
+HTTP server. Native direct children only; WSL wrapper and model identity
+verification are still pending. Add frozen baseline worker-body replay
+of two synthetic responses using the same current Store, no holdout or
+paid calls; independent baseline checkout and captured-response suite
+remain required. Current-head CI required.
+
 ## Next increment
 
-Verify increment 22 CI, fix regressions only. Complete M6 selected-module
-installer lifecycle and supervised report inference/M4 operator flow
-only as needed; verify backup/restore. Complete baseline/candidate
-full-worker captured-response replay and the owned-server deadline
-contract before any live matched holdout. Prepare separate time/report
-evaluation cases and explicit approval gate. No paid calls or merge
-without authorization. Preserve orders.
+Verify increment 23 CI, correct regressions only. Finish M6 installer
+qualification without changing the orders setup; close any remaining
+selected-module lifecycle and supervised report extraction gaps.
+Complete independent baseline/candidate captured-response replay
+and WSL/local model profile verification under the hard deadline.
+Prepare separate synthetic time/report acceptance cases and explicit
+approval gate. No paid calls, holdout or merge without authorization.
+Preserve orders.
 
 ## Validation and continuation
 

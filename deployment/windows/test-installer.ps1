@@ -92,6 +92,7 @@ foreach ($pilot in @(
 }
 Wait-DeploymentReady
 Write-Host 'Installed launcher checked both isolated supervised modules without changing the orders service.'
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'seed-pilots', $Fixture)
 
 # Provision only synthetic CI audio, outside both replaceable release slots.
 # The independent base interpreter must also survive the application update.
@@ -272,6 +273,15 @@ if (-not (Select-String -LiteralPath $operations -Pattern 'Application shutdown 
     throw 'The application did not complete graceful shutdown.'
 }
 Write-Host 'Installer recovered the interrupted update and preserved the synthetic order.'
+$updatedRelease = $newTask.Actions[0].WorkingDirectory
+foreach ($name in @('time', 'report')) {
+    $pilotState = Join-Path $Fixture ('pilot-' + $name)
+    Invoke-Checked (Join-Path $updatedRelease '.venv\Scripts\python.exe') @(
+        '-I', (Join-Path $updatedRelease 'deployment\windows\launch.py'),
+        'pilot-check', '--state-dir', $pilotState
+    )
+}
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify-pilots', $Fixture)
 Test-InstalledAudioAsService $newTask.Actions[0].WorkingDirectory
 Write-Host 'The separate optional runtime survived the installed application update.'
 
@@ -294,4 +304,5 @@ Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify', $s
 if (-not (Test-Path -LiteralPath (Join-Path $audioQualification 'runtime\catalog.json'))) {
     throw 'Uninstall removed the separate optional audio runtime.'
 }
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify-pilots', $Fixture)
 Write-Host 'Uninstall removed the application runtime and preserved configuration, catalog, optional audio runtime, and the synthetic order.'

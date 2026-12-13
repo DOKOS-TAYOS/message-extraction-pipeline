@@ -122,3 +122,42 @@ fingerprint, not independent verification of the running server. Before
 live acceptance verify the actual model/profile and supervise any owned
 server lifecycle as part of the same budget. Direct evaluation is not the
 full-worker replay, and time/report evaluation remains pending.
+
+
+## Recovery and owned native server (increment 23)
+
+The report database now has the same checked, no-overwrite backup/restore
+mechanism as time tracking, with its own exact schema and application ID.
+Keep catalog generations, backups and private data protected separately.
+Restore only to unused paths while the target is offline; backups are
+plaintext and require external encryption. The Windows smoke seeds
+approved synthetic time and report records in isolated roots, opens those
+roots using the updated installed interpreter, and checks backup recovery
+after update and uninstall. This advances installed-payload parity, not
+native pilot setup or scheduled-service parity.
+
+The existing authenticated time operator router includes issue-drafts
+GET/POST and resolve POST. Stage requires exact review revision, catalog
+fingerprint and strict proposal; reconcile only to an authorized existing
+issue in the same scope or reject explicitly. No remote creation. Report
+operator-submitted extraction remains the supervised flow; no automatic
+report inference is enabled.
+
+The bounded evaluator can now optionally own a native llama-server
+process from a trusted absolute executable argv JSON profile
+(--native-server-profile, matching --profile-sha256). Only IPv4 loopback
+llama_cpp is supported. It refuses an occupied port, bounds startup and
+evaluation by the same budget, monitors direct-child exit and kills/reaps
+only the owned native server and evaluator. No shell, WSL wrapper or
+child descendants; a WSL-hosted server needs the existing Linux-side
+supervisor adapted and tested separately. The TCP readiness probe does
+not verify actual model identity or quantization; the operator must
+verify those before live acceptance. Synthetic tests exercise a hanging
+evaluator and owned local HTTP process, not a model.
+
+A frozen baseline worker body and LLM facade replay identical synthetic
+provider output through persisted jobs and compare review state,
+proposal, masked result and usage. Both use the current store and
+dependencies; this is stronger than facade parity but not an independent
+baseline checkout/full captured-response suite. The private captured
+responses and matched holdout remain unconsumed.

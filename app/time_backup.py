@@ -5,6 +5,7 @@ import sqlite3
 import stat
 import tempfile
 import time
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 
@@ -37,7 +38,13 @@ def _require_unused(destination: Path) -> None:
             raise FileExistsError("Time database destination already exists.")
 
 
-def _copy(source: Path, destination: Path) -> Path:
+def _copy(
+    source: Path,
+    destination: Path,
+    *,
+    require_identity: Callable[[sqlite3.Connection], None] = _require_identity,
+    validate: Callable[[sqlite3.Connection], None] = _validate,
+) -> Path:
     """Copy one SQLite snapshot to a new file in a trusted private directory."""
     if not stat.S_ISREG(source.lstat().st_mode):
         raise ValueError("Expected a regular time database file.")
@@ -53,7 +60,7 @@ def _copy(source: Path, destination: Path) -> Path:
         ):
             original.execute("PRAGMA trusted_schema=OFF")
             original.execute("BEGIN")
-            _require_identity(original)
+            require_identity(original)
             deadline = time.monotonic() + 30
 
             def progress(status: int, remaining: int, total: int) -> None:
@@ -63,7 +70,7 @@ def _copy(source: Path, destination: Path) -> Path:
             original.backup(target, pages=128, progress=progress)
             target.execute("PRAGMA trusted_schema=OFF")
             target.execute("PRAGMA journal_mode=DELETE")
-            _validate(target)
+            validate(target)
         with temporary.open("r+b") as stream:
             os.fsync(stream.fileno())
         _require_unused(destination)

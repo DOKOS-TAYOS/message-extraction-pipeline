@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from app.issue_drafts import IssueDraftStore, IssueProposal
 from app.time_catalog import TimeCatalog
 from app.time_catalog_coordinator import CatalogCoordinator
 from app.time_export import export_period
@@ -30,6 +31,22 @@ class Resolution(BaseModel):
     accepted_warnings: list[Literal["implicit_date", "outside_period"]] = Field(
         default_factory=list, max_length=2
     )
+
+
+class IssueStage(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    revision: int = Field(ge=0, le=2**63 - 2)
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    proposal: IssueProposal
+
+
+class IssueDecision(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    revision: int = Field(ge=0, le=1)
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    target_issue_id: str | None = Field(max_length=128)
 
 
 class Correction(BaseModel):
@@ -280,5 +297,58 @@ def time_operator_router(
             raise HTTPException(
                 409, "Time export refused.", headers=_NO_STORE
             ) from None
+
+    drafts = IssueDraftStore(store)
+
+    @router.get("/issue-drafts/{batch_id}")
+    def issue_detail(batch_id: int) -> JSONResponse:
+        try:
+            with catalogs.current() as snapshot:
+                draft = drafts.get(batch_id, snapshot.catalog)
+                return _response({"draft": draft, "fingerprint": snapshot.fingerprint})
+        except PermissionError:
+            raise HTTPException(403, headers=_NO_STORE) from None
+        except (ValueError, OSError):
+            raise HTTPException(409, headers=_NO_STORE) from None
+
+    def change_draft(batch_id: int, data: IssueStage | IssueDecision) -> dict:
+        with catalogs.current(data.fingerprint) as snapshot:
+            if isinstance(data, IssueStage):
+                draft = drafts.stage(
+                    batch_id, data.revision, data.proposal, snapshot.catalog, actor=actor
+                )
+            else:
+                draft = drafts.resolve(
+                    batch_id,
+                    data.revision,
+                    snapshot.catalog,
+                    actor=actor,
+                    target_issue_id=data.target_issue_id,
+                )
+            return {"draft": draft, "fingerprint": snapshot.fingerprint}
+
+    @router.post("/issue-drafts/{batch_id}")
+    async def stage_issue(batch_id: int, request: Request) -> JSONResponse:
+        try:
+            data = IssueStage.model_validate_json(await _body(request))
+            return _response(await run_in_threadpool(change_draft, batch_id, data))
+        except ValidationError:
+            raise HTTPException(422, headers=_NO_STORE) from None
+        except PermissionError:
+            raise HTTPException(403, headers=_NO_STORE) from None
+        except (ValueError, OSError):
+            raise HTTPException(409, headers=_NO_STORE) from None
+
+    @router.post("/issue-drafts/{batch_id}/resolve")
+    async def resolve_issue(batch_id: int, request: Request) -> JSONResponse:
+        try:
+            data = IssueDecision.model_validate_json(await _body(request))
+            return _response(await run_in_threadpool(change_draft, batch_id, data))
+        except ValidationError:
+            raise HTTPException(422, headers=_NO_STORE) from None
+        except PermissionError:
+            raise HTTPException(403, headers=_NO_STORE) from None
+        except (ValueError, OSError):
+            raise HTTPException(409, headers=_NO_STORE) from None
 
     return router

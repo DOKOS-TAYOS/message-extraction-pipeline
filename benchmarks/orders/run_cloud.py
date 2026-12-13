@@ -17,6 +17,7 @@ from app.settings import Settings
 from benchmarks.orders.bounded_direct import CLOUD_SUITE, evaluate
 from benchmarks.orders.case_diagnostics import labels, rows, safe_case, stage_counts
 from benchmarks.orders.run_local import (
+    AMBIGUITY,
     CLARIFICATION,
     DIRECTION_REVISION,
     REPO,
@@ -24,6 +25,7 @@ from benchmarks.orders.run_local import (
     capture,
     prepare_catalog,
     public_summary,
+    verify_ambiguity_source,
     verify_fixtures,
     write_json,
 )
@@ -97,18 +99,24 @@ def offline_preflight(settings: Settings) -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--approved-budget-usd", choices=[APPROVAL_USD])
+    parser.add_argument("--ambiguity-candidate", action="store_true")
     args = parser.parse_args()
     verify_fixtures()
     if capture(["git", "status", "--porcelain"]):
         raise SystemExit("Expected a clean checkout before the run.")
-    subprocess.run(
-        ["git", "diff", "--quiet", DIRECTION_REVISION, "HEAD", "--",
-         "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
-         "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
-         "benchmarks/orders/dataset-hashes.json",
-         "benchmarks/orders/action-clarification-v1.txt"],
-        cwd=REPO, check=True,
-    )
+    if args.ambiguity_candidate:
+        verify_ambiguity_source()
+        instructions = AMBIGUITY
+    else:
+        subprocess.run(
+            ["git", "diff", "--quiet", DIRECTION_REVISION, "HEAD", "--",
+             "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
+             "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
+             "benchmarks/orders/dataset-hashes.json",
+             "benchmarks/orders/action-clarification-v1.txt"],
+            cwd=REPO, check=True,
+        )
+        instructions = CLARIFICATION
     out = REPO / "data" / "order-benchmark" / (
         "cloud-paired-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     )
@@ -120,12 +128,16 @@ def main() -> None:
         demo=False, auto_accept=False, ai_provider="openai",
         model=MODEL, api_key="offline-preflight", ai_timeout_seconds=120,
         max_output_tokens=OUTPUT_LIMIT,
-        extra_instructions=CLARIFICATION.read_text(encoding="utf-8").strip(),
+        extra_instructions=instructions.read_text(encoding="utf-8").strip(),
     )
     preflight = offline_preflight(settings)
     preflight["source_revision"] = capture(["git", "rev-parse", "HEAD"])
     if not args.approved_budget_usd:
-        destination = ROOT / "results" / "cloud-paired-preflight-v1.json"
+        filename = (
+            "cloud-ambiguity-preflight-v1.json" if args.ambiguity_candidate
+            else "cloud-paired-preflight-v1.json"
+        )
+        destination = ROOT / "results" / filename
         with destination.open("x", encoding="utf-8") as stream:
             json.dump(preflight, stream, indent=2)
             stream.write("\n")
@@ -151,7 +163,10 @@ def main() -> None:
         event_hooks={"request": [guard.check]},
         trust_env=False, follow_redirects=False,
     ) as client:
-        summary = evaluate(CLOUD_SUITE, report, settings, client)
+        summary = evaluate(
+            CLOUD_SUITE, report, settings, client,
+            ambiguity_candidate=args.ambiguity_candidate,
+        )
     private = rows(report / "cases.jsonl")
     gold = labels(CLOUD_SUITE)
     if len(private) > len(gold):
@@ -161,7 +176,10 @@ def main() -> None:
     if any(summary[key] != value for key, value in counts.items()):
         raise ValueError("Aggregate mismatch")
     output = {
-        "experiment": "cloud-paired-candidate-v1",
+        "experiment": (
+            "cloud-ambiguity-candidate-v1" if args.ambiguity_candidate
+            else "cloud-paired-candidate-v1"
+        ),
         "source_revision": preflight["source_revision"],
         "provider": "openai",
         "model": MODEL,

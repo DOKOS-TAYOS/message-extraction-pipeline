@@ -11,20 +11,23 @@ from app.excel import read_catalog, read_mapping
 from app.llm import prompt_version
 from app.settings import Settings
 from benchmarks.orders.run_local import (
+    AMBIGUITY,
     CLARIFICATION,
     FULL_SUITES,
     MODEL,
+    PAIRED_SUITE,
     REPO,
     ROOT,
     URL,
     sha,
+    verify_ambiguity_source,
     verify_fixtures,
     write_json,
 )
 from scripts.evaluate import evaluate_case, prepare_cases, validate_capture
 from scripts.evaluation_report import summarize
 
-CLOUD_SUITE = "paired-local-direct-39"
+CLOUD_SUITE = PAIRED_SUITE
 
 
 def run_cases(
@@ -55,30 +58,37 @@ def run_cases(
 
 def evaluate(
     suite: str, report: Path, settings: Settings, client: httpx.Client,
+    *, ambiguity_candidate: bool = False,
 ) -> dict[str, Any]:
     verify_fixtures()
+    if ambiguity_candidate:
+        verify_ambiguity_source()
+        if suite != PAIRED_SUITE:
+            raise ValueError("Unexpected ambiguity candidate suite")
+    instructions = AMBIGUITY if ambiguity_candidate else CLARIFICATION
     if (
         suite not in (*FULL_SUITES, CLOUD_SUITE)
         or not report.resolve().is_relative_to((REPO / "data" / "order-benchmark").resolve())
         or not settings.data.resolve().is_relative_to((REPO / "data" / "order-benchmark").resolve())
         or settings.config.resolve() != (REPO / "config" / "mapping.json").resolve()
         or settings.fallback or settings.auto_accept or settings.demo
-        or settings.extra_instructions != CLARIFICATION.read_text(encoding="utf-8").strip()
+        or settings.extra_instructions != instructions.read_text(encoding="utf-8").strip()
         or settings.max_output_tokens != 2000
         or settings.ai_timeout_seconds != 120
     ):
         raise ValueError("Unexpected frozen benchmark configuration")
-    if suite == CLOUD_SUITE:
-        if settings.ai_provider != "openai" or settings.model != "gpt-6-luna":
+    if settings.ai_provider == "openai":
+        if suite != CLOUD_SUITE or settings.model != "gpt-6-luna":
             raise ValueError("Unexpected Cloud provider")
     elif (
         settings.ai_provider != "llama_cpp" or settings.model != MODEL
         or settings.ai_base_url != URL + "/v1"
+        or (suite == PAIRED_SUITE and not ambiguity_candidate)
     ):
         raise ValueError("Unexpected local provider")
     settings.validate_provider()
     fixture = ROOT / "fixtures" / f"{suite}.v2.jsonl"
-    if suite != CLOUD_SUITE:
+    if settings.ai_provider == "llama_cpp":
         validate_capture(fixture, report, settings)
     catalog_path = settings.data / "catalog.xlsx"
     catalog = read_catalog(catalog_path, read_mapping(settings.config))
@@ -105,15 +115,23 @@ def evaluate(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=FULL_SUITES)
+    parser.add_argument("suite", choices=(*FULL_SUITES, PAIRED_SUITE))
     parser.add_argument("report", type=Path)
+    parser.add_argument("--ambiguity-candidate", action="store_true")
     args = parser.parse_args()
+    if (args.suite == PAIRED_SUITE) != args.ambiguity_candidate:
+        parser.error("The paired local suite requires the explicit ambiguity candidate")
     settings = Settings.from_env()
+    if settings.ai_provider != "llama_cpp":
+        parser.error("The direct CLI is local-only")
     with httpx.Client(
         timeout=httpx.Timeout(120, connect=10), trust_env=False,
         follow_redirects=False,
     ) as client:
-        evaluate(args.suite, args.report, settings, client)
+        evaluate(
+            args.suite, args.report, settings, client,
+            ambiguity_candidate=args.ambiguity_candidate,
+        )
 
 
 if __name__ == "__main__":

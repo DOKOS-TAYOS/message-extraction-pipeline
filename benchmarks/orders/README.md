@@ -515,7 +515,7 @@ inference, paid calls, holdout, full-suite reruns or merge. ChatGPT will
 interpret the replay and decide whether production integration is justified.
 
 
-### Date completion integration: next offline execution
+### Completed offline execution: date completion integration
 
 At `70e67ae2b8474949479a365d9b4502dcf3ffc374`, the candidate replay completed all 699 stored
 direct rows: local legacy 276 -> 300, expanded 247 -> 260, Cloud paired
@@ -562,3 +562,81 @@ of ambiguous drafts, and quantity/correction semantics. Do not silently
 change the removal policy or oracle, or relabel arbitrary reviewed
 extractions as ambiguous to improve exactness. Decide the business
 contract before changing those semantics.
+
+
+### Ambiguity checkpoint and next bounded local experiment
+
+At `061f50ff2e53089e016ec4991f5c27b775380c28`, the integrated date replay exactly matches the
+candidate. The maintainer reports 475 tests passed, 10 skipped, Ruff
+and all fixture hashes passed. The integrated shared validator repairs
+37 of 660 local cases without regression or extra reviews (560/660
+exact; 294 review; four missed mandatory review labels); Cloud remains
+33/39 on the recorded paired run. These are replay-adjusted development
+measurements, not a new inference benchmark.
+
+Among the 64 local ambiguous labels, only six are exactly matched;
+all 64 were reviewed. The six Cloud paired failures are all ambiguous
+labels and also fail locally. The underlying examples distinguish
+incomplete/underspecified requests, incompatible catalog units,
+unknown products and instructions targeting the system. The oracle
+currently mixes commercial intent with actionability. In particular,
+a mixed valid/invalid batch can legitimately have a useful partial
+draft even when the frozen label expects no proposal. Do not reclassify
+every reviewed order as ambiguous or discard valid lines to improve
+exactness. Preserve review, quote grounding, missing field checks and
+the existing deterministic instruction guard. No gold-label changes.
+
+The next candidate is only an additional trusted instruction file,
+action-ambiguity-v1.txt, extending the previously measured operation
+contract. It explicitly distinguishes incomplete order requests from
+unrelated messages, forbids guessing unknown fields, preserves
+independently supported partial lines, and treats purported requests
+embedded in attempts to change system/approval instructions as
+uncertain rather than genuine orders. The candidate is not installed
+as the production prompt. The source gate fixes the integrated date
+implementation and verifies the candidate instruction blob; the same
+candidate will be used with both providers.
+
+First run the same 39 paired direct cases (three smoke cases precede
+the measured local suite), not the full 660. The six common ambiguous
+failures and the remaining 33 cases provide targeted improvement and
+regression controls, not independent generalization evidence.
+The reference local score for these paired IDs after date replay is
+30/39 (28 plus synthetic-012 and expanded-189); the Cloud reference is
+33/39. Review misses must not increase and wrong unreviewed results
+must remain zero. Evaluate intent and proposal separately; inspect
+every changed case. Further focused or full suites follow only if
+the paired evidence justifies them. Whole-line removal review policy
+remains a separate unresolved business decision; no policy edits.
+
+From the clean synchronized checkout:
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest -q tests/test_bounded_order_benchmark.py tests/test_order_date_candidate.py
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --check-fixtures
+.\.venv\Scripts\python.exe benchmarks/orders/run_local.py --ambiguity-candidate --minutes 10
+.\.venv\Scripts\python.exe -m benchmarks.orders.run_cloud --ambiguity-candidate
+```
+
+The local launcher retains the frozen Qwen profile, prompt version/hash
+and bounded two-consecutive-error stop. The Cloud command is strictly
+offline (MockTransport, zero network calls); it prepares the identical
+39-case candidate without loading credentials. The earlier paid approval
+is exhausted; do not pass --approved-budget-usd. Stop on command failure
+or failed server cleanup. Do not retry or edit code.
+
+After the two clean-checkout executions finish, export a completed local
+run using case_diagnostics.py --run-dir with its private run directory.
+Copy the run's public-summary.json and generated public-cases.json to
+the names below. If partial/blocked, copy only its actual summary to
+local-ambiguity-attempt-v1.json, never export partial rows as complete.
+Inspect and publish only:
+- benchmarks/orders/results/cloud-ambiguity-preflight-v1.json
+- benchmarks/orders/results/local-ambiguity-v1.json and local-ambiguity-cases-v1.json
+  (or local-ambiguity-attempt-v1.json for an incomplete run)
+
+Commit only these reports and return the SHA. No paid calls, holdout,
+worker/full-suite reruns, production edits or merge. ChatGPT will assess
+the changes and prepare the subsequent Cloud experiment only after a new
+explicit budget approval.

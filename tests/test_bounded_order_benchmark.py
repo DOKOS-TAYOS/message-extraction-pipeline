@@ -1,5 +1,6 @@
 """Bounded benchmark control-flow and request limits without inference."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import httpx
 import pytest
 
 from app.settings import Settings
-from benchmarks.orders import bounded_direct
+from benchmarks.orders import bounded_direct, run_local
 from benchmarks.orders.run_cloud import BODY_LIMIT, CALL_LIMIT, RequestGuard
 
 
@@ -76,3 +77,44 @@ def test_cloud_request_rejected(changes: dict) -> None:
     with pytest.raises(ValueError):
         guard.check(request(**changes))
     assert guard.calls == 0
+
+
+def test_ambiguity_direct_uses_bounded_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    suite = run_local.PAIRED_SUITE
+    instructions = run_local.AMBIGUITY.read_text(encoding="utf-8").strip()
+    version = "1.3+" + hashlib.sha256(instructions.encode("utf-8")).hexdigest()
+    fixture = run_local.ROOT / "fixtures" / f"{suite}.v2.jsonl"
+    summary = {
+        key: 0 for key in (
+            "errors", "review", "required_review_cases", "missed_required_reviews",
+            "unsafe_without_review", "correct_with_review", "input_tokens", "output_tokens",
+        )
+    }
+    summary.update(
+        provider="llama_cpp", model=run_local.MODEL, prompt_version=version,
+        dataset_sha256=run_local.sha(fixture), cases=39, exact=39,
+        intent_exact=39, order_exact=39, case_latency_seconds={},
+        evaluation_status="complete", planned_cases=39,
+    )
+    calls = []
+
+    def fake_execute(
+        argv: list[str], env: dict[str, str], deadline: float, log: Path,
+    ) -> None:
+        calls.append(argv[1:])
+        assert env["TASK_INSTRUCTIONS_FILE"] == str(run_local.AMBIGUITY)
+
+    monkeypatch.setattr(run_local, "execute", fake_execute)
+    monkeypatch.setattr(run_local, "read_json", lambda _: summary)
+    result = run_local.direct(
+        suite, tmp_path, {"TASK_INSTRUCTIONS_FILE": str(run_local.AMBIGUITY)},
+        1.0, capture_extraction=True,
+    )
+    assert calls == [[
+        "-m", "benchmarks.orders.bounded_direct", suite, str(tmp_path / suite),
+        "--ambiguity-candidate",
+    ]]
+    assert result["planned_cases"] == result["cases"] == 39
+    assert result["evaluation_status"] == "complete"

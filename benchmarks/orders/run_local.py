@@ -36,6 +36,10 @@ OBSERVABILITY_BLOBS = {
 DIRECTION_REVISION = "0cd11ca52ef8a9a0e3704bd844e1b57330111f5a"
 FULL_SUITES = ("legacy-360", "expanded-main-300")
 CLARIFICATION = ROOT / "action-clarification-v1.txt"
+PAIRED_SUITE = "paired-local-direct-39"
+DATE_REVISION = "d2811bea297d7d1f0526d886d760d3513afcdc04"
+AMBIGUITY = ROOT / "action-ambiguity-v1.txt"
+AMBIGUITY_BLOB = "4e8387b5545be7d4e59f86e2f3e68036e74ee7b7"
 MODEL = "qwen3.5-4b"
 MODEL_HASH = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
 BUILD = "c3e91d61"
@@ -192,13 +196,16 @@ def direct(
         sys.executable, "-m", "scripts.evaluate", str(data), "--model", MODEL,
         "--allow-paid-api", "--report-dir", str(report),
     ]
-    if name in FULL_SUITES:
+    bounded = name in FULL_SUITES or name == PAIRED_SUITE
+    if bounded:
         if not capture_extraction:
             raise ValueError("Full suites require synthetic capture")
         argv = [
             sys.executable, "-m", "benchmarks.orders.bounded_direct",
             name, str(report),
         ]
+        if name == PAIRED_SUITE:
+            argv.append("--ambiguity-candidate")
     elif capture_extraction:
         argv.append("--capture-synthetic-extractions")
     execute(
@@ -217,7 +224,7 @@ def direct(
     if summary["prompt_version"] != version:
         raise RuntimeError("Unexpected prompt version in report")
     result = public_summary(summary)
-    if name in FULL_SUITES:
+    if bounded:
         result.update(
             evaluation_status=summary["evaluation_status"],
             planned_cases=summary["planned_cases"],
@@ -245,7 +252,10 @@ def prepare_catalog(out: Path) -> Path:
     return data
 
 
-def prepare_environment(out: Path, *, clarify: bool = False) -> dict[str, str]:
+def prepare_environment(
+    out: Path, *, clarify: bool = False, ambiguity: bool = False,
+) -> dict[str, str]:
+    instructions = AMBIGUITY if ambiguity else CLARIFICATION if clarify else None
     data = prepare_catalog(out)
     for filename in ("isolated.env", "isolated.toml"):
         (out / filename).write_text("", encoding="utf-8")
@@ -262,7 +272,7 @@ def prepare_environment(out: Path, *, clarify: bool = False) -> dict[str, str]:
         "OPENAI_API_KEY": "",
         "OPENAI_FALLBACK_MODEL": "",
         "AI_TIMEOUT_SECONDS": "120",
-        "TASK_INSTRUCTIONS_FILE": str(CLARIFICATION) if clarify else "",
+        "TASK_INSTRUCTIONS_FILE": str(instructions) if instructions else "",
         "DEMO_MODE": "0",
         "AUTO_ACCEPT": "0",
         "TIMEZONE": "Europe/Madrid",
@@ -277,7 +287,7 @@ def prepare_environment(out: Path, *, clarify: bool = False) -> dict[str, str]:
         "assert (s.ai_provider,s.model,s.ai_base_url,s.max_output_tokens,"
         "s.ai_timeout_seconds,s.fallback,s.extra_instructions,s.auto_accept,s.demo)"
         "==('llama_cpp','qwen3.5-4b','http://127.0.0.1:8080/v1',2000,120,'',"
-        + repr(CLARIFICATION.read_text(encoding="utf-8").strip() if clarify else "")
+        + repr(instructions.read_text(encoding="utf-8").strip() if instructions else "")
         + ",False,False); "
         "s.validate_provider()"
     )
@@ -341,6 +351,22 @@ def verify_source(
         raise RuntimeError("Unit-alias candidate contains additional production changes.")
 
 
+def verify_ambiguity_source() -> None:
+    subprocess.run(
+        ["git", "diff", "--quiet", DATE_REVISION, "HEAD", "--",
+         "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
+         "constraints.txt", "pyproject.toml", "benchmarks/orders/fixtures",
+         "benchmarks/orders/dataset-hashes.json",
+         "benchmarks/orders/action-clarification-v1.txt"],
+        cwd=REPO, check=True,
+    )
+    if capture([
+        "git", "hash-object", "--path=benchmarks/orders/action-ambiguity-v1.txt",
+        str(AMBIGUITY),
+    ]) != AMBIGUITY_BLOB:
+        raise ValueError("Unexpected ambiguity candidate instructions")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=30, choices=range(1, 31))
@@ -355,10 +381,14 @@ def main() -> None:
     experiment.add_argument("--clarification-candidate", action="store_true")
     experiment.add_argument("--full-suite", choices=FULL_SUITES)
     experiment.add_argument("--runtime-probe", action="store_true")
+    experiment.add_argument("--ambiguity-candidate", action="store_true")
     args = parser.parse_args()
-    if args.runtime_probe and args.minutes > 10:
-        parser.error("Runtime probe requires a limit of at most 10 minutes.")
-    clarify = args.clarification_candidate or args.full_suite is not None or args.runtime_probe
+    if (args.runtime_probe or args.ambiguity_candidate) and args.minutes > 10:
+        parser.error("Bounded paired diagnostics require a limit of at most 10 minutes.")
+    clarify = (
+        args.clarification_candidate or args.full_suite is not None
+        or args.runtime_probe or args.ambiguity_candidate
+    )
     capture_trace = args.observability_candidate or clarify
     candidate = args.unit_alias_candidate or args.review_guard_candidate or capture_trace
     verify_fixtures()
@@ -369,7 +399,9 @@ def main() -> None:
         raise SystemExit("Live diagnostic requires the original Windows/WSL setup.")
     if capture(["git", "status", "--porcelain"]):
         raise SystemExit("Expected a clean checkout before the run.")
-    if args.full_suite or args.runtime_probe:
+    if args.ambiguity_candidate:
+        verify_ambiguity_source()
+    elif args.full_suite or args.runtime_probe:
         subprocess.run(
             ["git", "diff", "--quiet", DIRECTION_REVISION, "HEAD", "--",
              "app", "scripts", "config", "requirements.txt", "requirements-dev.txt",
@@ -397,7 +429,7 @@ def main() -> None:
     out = REPO / "data" / "order-benchmark" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
     sys.path.insert(0, str(REPO))
-    env = prepare_environment(out, clarify=clarify)
+    env = prepare_environment(out, clarify=clarify, ambiguity=args.ambiguity_candidate)
     status: dict[str, Any] = {
         "source_revision": head if candidate else BASELINE,
         "benchmark_revision": head,
@@ -429,7 +461,7 @@ def main() -> None:
     if clarify:
         status["experiment"] = "clarification-candidate"
         status["comparison_source_revision"] = "8b423d55ef7eb42aeeaeda3cd930eb8c8c7a6d7b"
-        content = CLARIFICATION.read_text(encoding="utf-8").strip()
+        content = Path(env["TASK_INSTRUCTIONS_FILE"]).read_text(encoding="utf-8").strip()
         status["prompt_version"] = "1.3+" + hashlib.sha256(content.encode("utf-8")).hexdigest()
     if args.full_suite:
         status["experiment"] = "full-direct-candidate"
@@ -438,6 +470,10 @@ def main() -> None:
     if args.runtime_probe:
         status["experiment"] = "runtime-probe-v1"
         status["comparison_source_revision"] = DIRECTION_REVISION
+    if args.ambiguity_candidate:
+        status["experiment"] = "ambiguity-candidate-v1"
+        status["comparison_source_revision"] = DATE_REVISION
+        status["suite"] = PAIRED_SUITE
     deadline = time.monotonic() + args.minutes * 60
     try:
         if not candidate:
@@ -474,13 +510,14 @@ def main() -> None:
                     else "partial or blocked bounded probe"
                 )
                 return
-            if args.full_suite:
-                status["stages"][args.full_suite] = direct(
-                    args.full_suite, folder, env, deadline, capture_extraction=True
+            if args.full_suite or args.ambiguity_candidate:
+                suite = PAIRED_SUITE if args.ambiguity_candidate else args.full_suite
+                status["stages"][suite] = direct(
+                    suite, folder, env, deadline, capture_extraction=True
                 )
                 status["status"] = (
                     "completed paired diagnostic"
-                    if status["stages"][args.full_suite]["evaluation_status"] == "complete"
+                    if status["stages"][suite]["evaluation_status"] == "complete"
                     else "stopped: consecutive errors"
                 )
                 return

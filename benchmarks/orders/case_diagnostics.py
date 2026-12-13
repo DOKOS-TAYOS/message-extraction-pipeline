@@ -184,12 +184,16 @@ def main() -> None:
         "unit-alias-candidate", "review-guard-candidate", "observability-candidate",
         "clarification-candidate"
     }
-    full = experiment == "full-direct-candidate"
+    full = experiment in {"full-direct-candidate", "ambiguity-candidate-v1"}
     if not candidate and not full and summary != load_json(ROOT / "results" / "local-diagnostic-v2.json"):
         raise ValueError("Run is neither the recorded baseline nor a recognized candidate")
     if full:
         suite = summary.get("suite")
-        if suite not in {"legacy-360", "expanded-main-300"} or set(summary["stages"]) != {
+        allowed_suites = (
+            {"paired-local-direct-39"} if experiment == "ambiguity-candidate-v1"
+            else {"legacy-360", "expanded-main-300"}
+        )
+        if suite not in allowed_suites or set(summary["stages"]) != {
             "marketing-smoke", suite
         }:
             raise ValueError("Unexpected full-suite stage set")

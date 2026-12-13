@@ -211,8 +211,7 @@ def test_authenticated_export_and_correction(tmp_path: Path) -> None:
         assert changed.status_code == 200
         assert changed.json()["revision"] == 1
         assert (
-            client.post(path, json=correction, headers=HEADERS).json()
-            == changed.json()
+            client.post(path, json=correction, headers=HEADERS).json() == changed.json()
         )
         matrix = client.post(
             export_path, json=payload | {"format": "matrix"}, headers=HEADERS

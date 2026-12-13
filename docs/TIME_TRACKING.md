@@ -1,7 +1,7 @@
 # Time tracking: catalog and authorization (M3)
 
 This is an offline development contract, not an enabled module. Only orders
-remains selectable. No runtime worker, UI or export is wired yet.
+remains selectable. No runtime worker, UI or download route is wired yet.
 
 Load seven UTF-8 CSV files from a trusted local catalog directory. Headers and
 column order are exact; a UTF-8 BOM is accepted. IDs are case-sensitive stable
@@ -94,7 +94,37 @@ changes commit together, with the cumulative per-user/day limit of 1440
 minutes across batches. The audit records accepted warning codes, actor and
 revision. Repeated approval of the same revision returns the
 same entries, with current assignment checks, not duplicate writes.
-Rejection is terminal. Approved changes/corrections, retention, export and
+Rejection is terminal. Approved changes/corrections, retention and
 runtime/operator access controls are future increments. No ERP writes.
+
+## Approved period exports
+
+`export_period(store, catalog, source, sender, period_id)` returns a
+read-only snapshot of one currently authenticated user's approved entries
+and two UTF-8 CSV byte strings (CRLF line endings). No raw messages,
+sender bindings, evidence, unapproved drafts or other users' entries.
+The selected period uses inclusive work dates, not the issue's assigned
+sprint. A reassigned sender sees only the currently mapped user's own rows.
+If any selected entry is no longer assigned to that user, fail the entire
+export rather than silently understate totals. Use a fresh trusted catalog;
+operator reconciliation of revoked historical assignments remains future work.
+
+- Normalized CSV: entry_id,user_id,issue_id,work_date,minutes; one row per
+  approved entry, sorted by work date, issue ID and entry ID.
+- Period matrix CSV: project_id,project,epic_id,epic,issue_id,title,
+  one column per ISO date, total_minutes; sorted by hierarchy and ID.
+  All sums are integer minutes, including the final daily/grand total row.
+  Zeroes represent no approved entries; an empty period has zero totals.
+  Labels come from the current authorized catalog, not historical snapshots.
+
+Both files use the same SQLite read snapshot, no inferred values or formulas.
+Formula-looking text (including Unicode compatibility variants and leading
+whitespace/control characters) receives a leading apostrophe; CSV quoting
+also protects field boundaries. Numeric cells remain numeric. Import IDs as
+text to preserve leading zeroes; spreadsheet import behavior varies, so
+this is a defense-in-depth CSV guard, not a universal spreadsheet guarantee.
+Limits: 366 days, 20,000 entries, 2,000 matrix issues and 500,000 matrix cells.
+Oversized requests fail rather than silently truncating. No XLSX, filesystem
+publication, ERP delivery or HTTP authentication is implemented here.
 Real business CSV files must remain private. Synthetic examples are in
 tests/fixtures/time_tracking.

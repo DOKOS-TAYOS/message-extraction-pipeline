@@ -228,14 +228,34 @@ helper verified; local privacy copy and provider protocol harness are not
 exact full-repository copies. Current-head full CI and Ruff remain pending.
 No paid model calls. No changes to the orders production files.
 
+All four platform jobs and Ruff passed on f5e1e75dfb958086bca87315aa593bc237e89c3c
+(Tests 49146147449; Linux Python 3.13: 625 passed, 10 skipped).
+Security 49146147470, CPU audio 49146147564 and Cohere 49146147400 passed.
+Windows installer 49146147406 passed.
+The orders preservation checks remain green.
+
+## Increment 12: approved period exports
+
+Add TimeStore.approved_entries and app/time_export.py for normalized
+and period matrix UTF-8 CSVs from one authorized read snapshot. Use
+inclusive work dates, integer minutes, stable ordering and totals; no
+drafts, other users or raw messages. Recheck current assignments and
+deny the whole export if any selected row is unauthorized. Bound rows,
+days and matrix cells. Protect formula-like text and preserve numeric
+minute cells. No schema change, XLSX or runtime routes.
+Twelve new export cases and all 85 prior isolated time cases passed
+(97 total in 0.72 s, Python 3.13.5). Verify exact source/test blobs before
+publication; this is the same isolated provider/privacy harness, not a
+full repository clone or Ruff validation. No changes to orders LLM,
+shared production infrastructure or dependencies. See TIME_TRACKING.md.
+
 ## Next increment
 
-Verify CI and implement deterministic reviewed time CSV and period matrix
-exports with scope and formula-injection safety. Continue synthetic
-evaluation and address explicit corrections/reconciliation, retention and
-runtime/operator authorization before enabling time tracking. Preserve
-orders LLM; full-worker replay and hard benchmark deadline remain required
-before live evaluation or merge.
+Verify CI and add explicit time corrections/reconciliation, catalog
+snapshot management and retention; prepare authenticated runtime/operator
+integration without enabling it prematurely. Keep orders inference
+untouched. Full-worker order replay, hard benchmark deadline and matched
+holdout remain mandatory before live evaluation or merge.
 
 ## Validation and continuation
 

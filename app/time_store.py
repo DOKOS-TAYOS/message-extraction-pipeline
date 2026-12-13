@@ -17,6 +17,8 @@ from app.time_validation import TimeValidation, validate_time
 DATABASE_FILENAME = "time_tracking.sqlite3"
 APPLICATION_ID = 0x4D455054
 SCHEMA_VERSION = 1
+MAX_EXPORT_DAYS = 366
+MAX_EXPORT_ENTRIES = 20_000
 SCHEMA = """
 CREATE TABLE time_messages (
     id INTEGER PRIMARY KEY,
@@ -393,3 +395,45 @@ class TimeStore:
             )
             _audit(db, batch_id, revision, "approve", actor, tuple(sorted(warnings)))
             return _entries(db, batch_id)
+
+    def approved_entries(
+        self,
+        catalog: TimeCatalog,
+        source: str,
+        sender: str,
+        start: date,
+        end: date,
+    ) -> tuple[ApprovedEntry, ...]:
+        """Read only the authenticated user's approved rows in one snapshot."""
+        user = catalog.user_for_sender(source, sender)
+        allowed = {issue.id for issue in catalog.authorized_issues(source, sender)}
+        if (
+            type(start) is not date
+            or type(end) is not date
+            or not 0 <= (end - start).days < MAX_EXPORT_DAYS
+        ):
+            raise ValueError("Invalid export date range.")
+        with self._tx() as db:
+            rows = db.execute(
+                """SELECT e.* FROM time_entries e
+                JOIN time_messages m ON m.id=e.batch_id AND m.user_id=e.user_id
+                WHERE m.state='approved' AND e.user_id=?
+                AND e.work_date BETWEEN ? AND ?
+                ORDER BY e.work_date,e.issue_id,e.id LIMIT ?""",
+                (user, start.isoformat(), end.isoformat(), MAX_EXPORT_ENTRIES + 1),
+            ).fetchall()
+            if len(rows) > MAX_EXPORT_ENTRIES:
+                raise ValueError("Too many approved entries for one export.")
+            if any(row["issue_id"] not in allowed for row in rows):
+                raise PermissionError("Export contains no-longer-authorized entries.")
+            return tuple(
+                ApprovedEntry(
+                    row["id"],
+                    row["batch_id"],
+                    row["user_id"],
+                    row["issue_id"],
+                    date.fromisoformat(row["work_date"]),
+                    row["minutes"],
+                )
+                for row in rows
+            )

@@ -21,6 +21,7 @@ from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
 from app.llm import extract, prepare, prompt_version
 from app.observability import Telemetry, failure_code, issue_codes
+from app.order_processing import fallback_improves, review_alternatives
 from app.order_task import build_request, validate_result
 from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
@@ -321,10 +322,8 @@ def process_one(
                     },
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.
-                if len(other_issues) < len(issues) and not (
-                    result.intent == "ambiguous"
-                    and proposal is not None
-                    and (other_proposal is None or other.intent == "cancel")
+                if fallback_improves(
+                    result, proposal, issues, other, other_proposal, other_issues
                 ):
                     result, proposal, model = other, other_proposal, settings.fallback
                     observe("fallback_selected", {})
@@ -347,31 +346,17 @@ def process_one(
                 issues.append(
                     "Modelo alternativo no disponible; comprobar propuesta principal"
                 )
-        review_options = None
-        if (
-            current
-            and validator is validate_result
-            and (
-                result.intent == "ambiguous"
-                or (primary_ambiguous and result.intent in ("new", "modify"))
-            )
-        ):
-            # A fallback may improve extraction, but must not silently decide
-            # the scope when the primary model found it ambiguous.
-            draft_result = result
-            if result.intent != "ambiguous":
-                draft_result = result.model_copy(update={"intent": "ambiguous"})
-                proposal, apply_issues = validate_result(
-                    draft_result, current, source, catalog
-                )
-                issues.extend(issue for issue in apply_issues if issue not in issues)
-            new_proposal, new_issues = validate_result(
-                draft_result, current, source, catalog, ambiguous_as_new=True
-            )
-            review_options = {"apply": proposal, "new": new_proposal}
-            issues.extend(
-                f"Nuevo pedido: {issue}" for issue in new_issues if issue not in issues
-            )
+        proposal, review_options = review_alternatives(
+            result,
+            proposal,
+            issues,
+            current,
+            source,
+            catalog,
+            primary_ambiguous=primary_ambiguous,
+            use_default_validator=validator is validate_result,
+            validate_order=validate_result,
+        )
         if late:
             issues.append("Mensaje recibido fuera de orden; comprobar cronología")
         if settings.ai_provider == "copilot_studio_gateway":

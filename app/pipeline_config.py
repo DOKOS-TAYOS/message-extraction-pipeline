@@ -13,7 +13,10 @@ FIELDS: dict[str, dict[str, tuple[str, type]]] = {
         "json": ("JSON_SOURCES", dict),
     },
     "output": {"format": ("OUTPUT_FORMAT", str)},
-    "task": {"instructions_file": ("TASK_INSTRUCTIONS_FILE", str)},
+    "task": {
+        "module": ("MEP_MODULE", str),
+        "instructions_file": ("TASK_INSTRUCTIONS_FILE", str),
+    },
     "ai": {
         "provider": ("AI_PROVIDER", str),
         "model": ("AI_MODEL", str),

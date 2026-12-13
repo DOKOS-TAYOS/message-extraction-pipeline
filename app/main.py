@@ -35,6 +35,7 @@ from app.excel import read_catalog, read_mapping
 from app.flow import detail as flow_detail
 from app.flow import overview as flow_overview
 from app.meta import valid_signature
+from app.module_spec import select_module
 from app.observability import Telemetry, failure_code
 from app.operator_api import operator_router
 from app.order_task import build_request, validate_result
@@ -79,6 +80,7 @@ def load_catalog_and_output(
     settings: Settings, output: Output | None = None
 ) -> tuple[Catalog, Output]:
     """Validate business files without opening or migrating the live database."""
+    select_module(settings.module)
     mapping = read_mapping(settings.config)
     catalog = read_catalog(settings.data / "catalog.xlsx", mapping)
     output = output or (
@@ -105,6 +107,7 @@ def create_app(
 ) -> FastAPI:
     s = settings or Settings.from_env()
     s.validate(custom_provider=provider is not None)
+    module = select_module(s.module)
     catalog, output = load_catalog_and_output(s, output)
     whatsapp = [
         WhatsAppSource(name, phone)
@@ -117,7 +120,7 @@ def create_app(
         for name, key in source_configs(s.json_sources).items()
     }
     audio_sources = audio_source_names(s.whatsapp_audio_sources)
-    store = Store(s.data / "orders.sqlite3")
+    store = Store(s.data / module.database_filename)
     stop = threading.Event()
     telemetry = Telemetry()
 
@@ -153,6 +156,7 @@ def create_app(
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
+    app.state.module_id = module.identifier
     app.state.telemetry = telemetry
     auth = HTTPBasic()
     failures = WindowLimit(s.auth_failures_per_minute)

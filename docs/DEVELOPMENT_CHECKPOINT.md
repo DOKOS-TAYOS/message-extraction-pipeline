@@ -82,13 +82,37 @@ Add Store regression tests for rollback on audit failure, atomic
 close-and-replace and stale review revisions. Full current-head CI and
 Ruff must pass before integration.
 
+The fifth increment at cdc78c155da75c2d29ebe1b8190d409739ff1a1b passed
+all four platform test jobs, security 49132733731 and Windows installer
+49132733760. Tests 49132733756 failed only on Ruff format for the
+reprocess signature in app/order_store.py; the logged correction is
+included below. Do not count the fifth increment as fully green.
+
+## Increment 6: static module selector and order processing policy
+
+Apply the exact Ruff format correction. Move fallback acceptance and
+ambiguous review alternatives into app/order_processing.py; retain the
+same provider, stage handling, masking and custom validator behavior.
+Introduce a minimal static ModuleSpec in app/module_spec.py with identifier,
+database filename and allowed output formats. Accept MEP_MODULE or
+[task].module; default to orders, fail closed for unimplemented identifiers
+before business file reads or database creation. Preserve legacy database
+filename, API and settings. Add synthetic configuration and policy tests.
+Only orders is implemented; this is not a generic runtime dispatcher.
+Eight isolated checks passed on Python 3.13.5 (0.05 s), using exact Git
+blobs of app/module_spec.py and app/pipeline_config.py: default selection,
+unsupported identifiers, explicit/legacy TOML and invalid value type.
+The repository's new startup and processing tests, Ruff and full CI remain
+pending on this head.
+
 ## Next increment
 
-Inspect the remaining order-specific worker processing and application
-composition. Define a minimal static module contract for orders first;
-make the existing order configuration the default. Do not initialize
-inactive modules or expose new domain functionality before validating
-legacy data and startup compatibility.
+Verify the current-head CI and legacy startup. Complete the order module
+composition boundary (worker processing callback, resource loading, review
+and output routes as needed); introduce explicit database identity with
+legacy migration/rejection tests before enabling another module. Avoid
+a generic domain schema. Begin time-tracking catalog and authorization
+fixtures after the order compatibility gate.
 Do not create a universal business schema or break the existing order API.
 Before enabling module selection, test legacy data and API compatibility
 and enforce database identity. See MODULAR_DEVELOPMENT.md for milestones.

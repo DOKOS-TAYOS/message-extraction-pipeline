@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
+from app.module_spec import select_module
 from app.pipeline_config import load_pipeline_config, read_task_instructions
 from app.sources import audio_source_names, source_configs
 
@@ -72,6 +73,7 @@ class Settings:
     ai_daily_token_limit: int = 0
     ai_monthly_token_limit: int = 0
     text_retention_days: int = 0
+    module: str = "orders"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -93,6 +95,7 @@ class Settings:
         e = dict(os.environ)
         if pipeline_file.is_file():
             e.update(load_pipeline_config(pipeline_file))
+        module = select_module(e.get("MEP_MODULE", "orders"))
         for flag in (
             "DEMO_MODE",
             "AUTO_ACCEPT",
@@ -160,11 +163,13 @@ class Settings:
             ai_daily_token_limit=int(e.get("AI_DAILY_TOKEN_LIMIT", "0")),
             ai_monthly_token_limit=int(e.get("AI_MONTHLY_TOKEN_LIMIT", "0")),
             text_retention_days=int(e.get("TEXT_RETENTION_DAYS", "0")),
+            module=module.identifier,
         )
 
     def validate(self, *, custom_provider: bool = False) -> None:
         from zoneinfo import ZoneInfo
 
+        module = select_module(self.module)
         ZoneInfo(self.timezone)
         recovery_intervals = (
             self.ai_recovery_transient_seconds,
@@ -266,7 +271,7 @@ class Settings:
             raise ValueError("Use independent authentication secrets.")
         if self.text_retention_days > 36500:
             raise ValueError("Text retention exceeds the supported range.")
-        if self.output_format not in {"xlsx", "json"}:
+        if self.output_format not in module.output_formats:
             raise ValueError("Unknown output format.")
         if not self.demo and not (self.meta_phone_id or phones or bridges):
             raise ValueError("Production requires at least one source.")

@@ -201,7 +201,9 @@ def close(db: sqlite3.Connection, oid: int, actor: str) -> None:
     close_order(db, oid, actor, None, "")
 
 
-def reprocess(db: sqlite3.Connection, jid: int, revision: int | None, actor: str) -> None:
+def reprocess(
+    db: sqlite3.Connection, jid: int, revision: int | None, actor: str
+) -> None:
     row = db.execute(
         "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
     ).fetchone()

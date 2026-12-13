@@ -16,6 +16,17 @@ relative to the application's working directory unless absolute. Unknown TOML
 fields and invalid types fail startup instead of being silently ignored.
 Restart the application after changes. There is no live module loading. If using the full TOML example, fill in the input tables and model before starting; empty values in the example override existing matching `.env` settings. For Docker, use the existing `.env` settings unless you explicitly mount the TOML and instruction files into the container and configure their paths.
 
+## Active module
+
+The static installation selector is `MEP_MODULE=orders` in the environment or
+`module = "orders"` under `[task]` in TOML (same precedence rules as above).
+Omission preserves the existing orders deployment, including `orders.sqlite3`
+and XLSX/JSON exports. Only orders is implemented; other names are rejected
+before loading business files or creating the database. This is not a plugin
+path or an inference-based router. Do not repurpose the data directory for a
+different module; explicit database identity and migration checks are required
+before any second module is enabled.
+
 ## Inputs and outputs
 
 Use native WhatsApp sources (one or several numbers under one Meta app) or

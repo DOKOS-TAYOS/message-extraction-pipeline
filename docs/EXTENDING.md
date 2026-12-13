@@ -19,7 +19,7 @@ Do not introduce a second worker, a dynamic plugin system or a new service just 
 The [modular development roadmap](MODULAR_DEVELOPMENT.md) describes the planned
 single-module-per-instance evolution; the [development checkpoint](DEVELOPMENT_CHECKPOINT.md)
 records the implementation status and verification gates. The current runtime
-still serves orders only.
+still serves orders only; the static selector rejects unsupported modules.
 
 ## Module map
 
@@ -37,6 +37,8 @@ still serves orders only.
 | Shared worker lifecycle | `app/worker_runtime.py` | Poll, recover, purge retained text and report lifecycle telemetry; call domain processing explicitly. |
 | Inbox and claims | `app/inbox.py` | Select and claim batches in the caller's transaction; explicit callbacks own domain context. |
 | Order context | `app/order_context.py` | Capture order snapshots and evaluate dependent review gates within the caller's transaction. |
+| Static module contract | `app/module_spec.py` | Select the implemented module, its database filename and output formats before startup. |
+| Order processing policy | `app/order_processing.py` | Evaluate fallback improvements and preserve ambiguous review scopes. |
 | Order persistence | `app/order_store.py` | Apply, review, close, reprocess, audit and export orders; the caller owns the transaction. |
 | Inference accounting and recovery | `app/inference_store.py` | Reserve budgets, record usage and manage durable pauses inside the caller's transaction. |
 

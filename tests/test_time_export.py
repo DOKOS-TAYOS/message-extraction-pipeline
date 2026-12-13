@@ -185,4 +185,6 @@ def test_exports_follow_corrections_and_voids(tmp_path: Path) -> None:
         work_date=None,
         minutes=None,
     )
-    assert export_period(store, catalog, "bridge", "synthetic-a", "S0").total_minutes == 0
+    assert (
+        export_period(store, catalog, "bridge", "synthetic-a", "S0").total_minutes == 0
+    )

@@ -32,9 +32,9 @@ def _manifest(files: dict[str, bytes]) -> bytes:
         "version": 1,
         "sha256": {name + ".csv": _digest(files[name]) for name in CATALOG_NAMES},
     }
-    return (
-        json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n"
-    ).encode("ascii")
+    return (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode(
+        "ascii"
+    )
 
 
 def prepare_manifest(directory: Path) -> bytes:

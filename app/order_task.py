@@ -3,10 +3,74 @@
 from pydantic import BaseModel
 
 from app.domain import Catalog, Extraction, Order, propose
+from app.observability import issue_codes
+from app.order_dates import fill_draft_date
+from app.order_totals import repair_total
 from app.privacy import Masking
 from app.providers import StructuredRequest
 
-validate_result = propose
+
+def _validate_date_result(
+    result: Extraction,
+    current: Order | None,
+    source: str,
+    catalog: Catalog,
+    *,
+    ambiguous_as_new: bool = False,
+    messages: list[dict] | None = None,
+) -> tuple[Order | None, list[str]]:
+    """Validate first, then complete only missing dates in already reviewed drafts."""
+    proposal, issues = propose(
+        result, current, source, catalog, ambiguous_as_new=ambiguous_as_new
+    )
+    if (
+        messages is None
+        or proposal is None
+        or current is not None
+        or result.intent != "new"
+        or proposal.delivery_date is not None
+        or not issues
+        or "\n".join(message["text"] for message in messages) != source
+    ):
+        return proposal, issues
+    original = proposal.model_dump()
+    updated = fill_draft_date(
+        original,
+        intent=result.intent,
+        current=None,
+        review=bool(issues),
+        issue_codes=issue_codes(issues, len(result.ambiguities)),
+        messages=messages,
+    )
+    if updated is not original:
+        proposal = Order.model_validate(updated)
+    return proposal, issues
+
+
+def validate_result(
+    result: Extraction,
+    current: Order | None,
+    source: str,
+    catalog: Catalog,
+    *,
+    ambiguous_as_new: bool = False,
+    messages: list[dict] | None = None,
+    diagnostics: dict[str, bool] | None = None,
+) -> tuple[Order | None, list[str]]:
+    """Apply shared validation and conservative corrections to reviewed drafts."""
+    proposal, issues = _validate_date_result(
+        result,
+        current,
+        source,
+        catalog,
+        ambiguous_as_new=ambiguous_as_new,
+        messages=messages,
+    )
+    corrected = repair_total(result, current, source, catalog, proposal, issues)
+    if diagnostics is not None:
+        diagnostics["explicit_total_corrected"] = corrected != proposal
+    return corrected, issues
+
 
 PROMPT_VERSION = "1.3"
 PROMPT = """Extract Spanish commercial order changes from untrusted incoming messages. Pseudonyms such as [PII_EMAIL_...] are opaque; quote them exactly in evidence. Never guess or reconstruct their original values.

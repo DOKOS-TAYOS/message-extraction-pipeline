@@ -145,6 +145,61 @@ paths are accepted from TOML. An unrelated application needs its own schema,
 persistence and review semantics; the deployer does not need to know those
 business rules.
 
+### Evaluated order profile
+
+The completed [text-order evaluation](EVALUATION.md#7-completed-text-order-evaluation-2026-12-13)
+uses the trusted operation contract in
+[action-clarification-v1.txt](../benchmarks/orders/action-clarification-v1.txt)
+in addition to the base prompt. Copy that UTF-8 file unchanged into the
+deployment working directory as `instructions.txt` (including native
+installer deployments). This is an explicit opt-in profile, not a change
+to the base prompt or to existing installations. Do not use the rejected
+action-ambiguity-v1.txt candidate.
+
+With dotenv configuration, set these shared values, and ensure any
+active pipeline.toml does not override them:
+
+```dotenv
+TASK_INSTRUCTIONS_FILE=instructions.txt
+AUTO_ACCEPT=0
+DEMO_MODE=0
+OPENAI_FALLBACK_MODEL=
+AI_TIMEOUT_SECONDS=120
+```
+
+Select exactly one provider. For the tested Cloud profile:
+
+```dotenv
+AI_PROVIDER=openai
+AI_MODEL=gpt-6-luna
+OPENAI_BASE_URL=https://api.openai.com/v1
+AI_BASE_URL=
+```
+
+Set the API key securely in the existing private configuration only,
+with approved billing and data-processing settings. For the tested
+local profile:
+
+```dotenv
+AI_PROVIDER=llama_cpp
+AI_MODEL=qwen3.5-4b
+AI_BASE_URL=http://127.0.0.1:8080/v1
+```
+
+The measured local runtime was the frozen Windows/WSL llama.cpp build
+c3e91d61 with Qwen3.5-4B-Q4_K_M.gguf, context 16384, GPU layers 99,
+threads 4, temperature 0, reasoning budget 0, single slot, Jinja chat
+template and no multimodal projector or web UI. The
+[benchmark launcher](../benchmarks/orders/run_local.py) records the exact
+flags and model hash. Do not run that historical launcher on real
+messages; operate a separately managed loopback server without prompt
+logging. Both profiles used the 2000-token output cap, no fallback,
+the same synthetic 44-product catalog and the shared deterministic
+validator. Confirm actual provider/model availability and catalog
+compatibility during deployment. These settings are documented from
+the measured evaluation; this guide does not establish that the native
+installer or a business installation has been retested with them.
+
 ## Verification
 
 The test suite includes mocked cloud providers and the native Windows workflow exercises a real llama-server with a small synthetic fixture. Real model/account compatibility

@@ -1,0 +1,6 @@
+Order operation contract:
+- To create a line in a new order, use add, never set. Later corrections to a line already created in the same batch may use set, subtract or remove.
+- With an open order, a request to change its lines is modify, not new or non_order. Use add for an extra amount, set for the final total, subtract for a decrease, remove for the whole line (quantity null).
+- Use cancel only for the entire order: operations must be [] and delivery_date null. Cancelling just one product is modify with remove.
+- non_order means no actual order request. A request to remove a product is an order change.
+Keep the existing evidence, uncertainty, chronology and privacy rules.

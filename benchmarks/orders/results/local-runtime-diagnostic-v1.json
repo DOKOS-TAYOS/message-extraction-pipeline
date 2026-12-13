@@ -1,0 +1,92 @@
+{
+  "experiment": "offline-runtime-diagnostic-v1",
+  "source_revision": "2e96dbd06c4adc748dfa54b80f4d535a4f311e5c",
+  "inference_calls": 0,
+  "cloud_calls": 0,
+  "holdout_used": false,
+  "port_8080_open_at_inspection": false,
+  "runs": {
+    "expanded-main-300": {
+      "status": "complete",
+      "planned": 300,
+      "truncated_final_row": false,
+      "counts": {
+        "cases": 300,
+        "errors": 3,
+        "intent_exact": 265,
+        "order_exact": 264,
+        "exact": 247,
+        "review": 171,
+        "required_review_cases": 104,
+        "missed_required_reviews": 4,
+        "unsafe_without_review": 0,
+        "correct_with_review": 118
+      },
+      "failure_counts": {
+        "timeout": 3
+      },
+      "case_seconds_sum": 891.796,
+      "latency_seconds": {
+        "p50": 1.687,
+        "p95": 2.36,
+        "max": 120.047
+      },
+      "first_case_id": "expanded-001",
+      "last_case_id": "expanded-300",
+      "slow_or_failed_cases": [
+        {
+          "case_id": "expanded-298",
+          "seconds": 120.047,
+          "failure_code": "timeout"
+        },
+        {
+          "case_id": "expanded-299",
+          "seconds": 120.031,
+          "failure_code": "timeout"
+        },
+        {
+          "case_id": "expanded-300",
+          "seconds": 120.031,
+          "failure_code": "timeout"
+        }
+      ],
+      "server_log": {
+        "available": true,
+        "lines": 2537,
+        "signals": {
+          "prompt_eval": {
+            "count": 300,
+            "first_line": 13,
+            "last_line": 2526
+          },
+          "generation_eval": {
+            "count": 300,
+            "first_line": 14,
+            "last_line": 2527
+          },
+          "cancel": {
+            "count": 3,
+            "first_line": 2535,
+            "last_line": 2537
+          }
+        }
+      },
+      "evaluator_log": {
+        "available": true,
+        "lines": 694,
+        "signals": {
+          "cancel": {
+            "count": 5,
+            "first_line": 230,
+            "last_line": 681
+          }
+        }
+      },
+      "reported_port_closed": true
+    },
+    "legacy-360": {
+      "status": "missing_or_ambiguous_run",
+      "matches": 0
+    }
+  }
+}

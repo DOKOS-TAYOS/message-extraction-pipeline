@@ -1,0 +1,23 @@
+{
+  "source_revision": "7dc41b84506cc4f2e0b8f4ef5900af602da1b9b9",
+  "frozen_revision": "9177b019d8f32876f20dccb3486cf2b2664af6d7",
+  "dataset_sha256": "7250006dd1fca664fa54a566468d0d448f2ea80aaf9dcbb1674af6e9bdaba70c",
+  "catalog_cells_sha256": "1176f8685ec0d08015359ab2b5122b3f316aeb36c6416ec8e62847544b2ef832",
+  "mapping_sha256": "5058bce3b0bcfebc451d20d80216aed58fd9dd7da13e70eefd24d33825058428",
+  "planned_cases": 75,
+  "provider": "openai",
+  "model": "gpt-6-luna",
+  "prompt_version": "1.3+d112c5d7dc99133aff8697567db77120394bf848369425897c268470e6a55c33",
+  "holdout_used": true,
+  "auto_accept": false,
+  "max_output_tokens": 2000,
+  "timeout_seconds": 120,
+  "status": "ready",
+  "cloud_calls": 0,
+  "network_calls": 0,
+  "planned_requests": 75,
+  "max_request_bytes": 7365,
+  "request_byte_limit": 32768,
+  "estimated_reservation_usd": 0.45,
+  "cost_note": "Planning estimate, not a billing guarantee."
+}

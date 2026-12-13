@@ -20,7 +20,7 @@ from app.audio import (
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
 from app.llm import extract, prepare, prompt_version
-from app.observability import Telemetry, failure_code
+from app.observability import Telemetry, failure_code, issue_codes
 from app.order_task import build_request, validate_result
 from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
@@ -158,6 +158,32 @@ def process_one(
         sender = sender_of(job["customer"])
         messages = prepare(raw, sender, settings.timezone)
         source = "\n".join(m["text"] for m in messages)
+
+        validation_diagnostics: dict[str, bool] = {}
+
+        def validate(extraction: Extraction) -> tuple[Order | None, list[str]]:
+            validation_diagnostics.clear()
+            if validator is validate_result:
+                return validate_result(
+                    extraction,
+                    current,
+                    source,
+                    catalog,
+                    messages=messages,
+                    diagnostics=validation_diagnostics,
+                )
+            return validator(extraction, current, source, catalog)
+
+        def date_filled(extraction: Extraction, draft: Order | None) -> bool:
+            return (
+                validator is validate_result
+                and extraction.intent == "new"
+                and current is None
+                and extraction.delivery_date is None
+                and draft is not None
+                and draft.delivery_date is not None
+            )
+
         observe(
             "batch_prepared",
             {
@@ -227,11 +253,17 @@ def process_one(
             },
         )
         observe("validation_started", {})
-        proposal, issues = validator(result, current, source, catalog)
+        proposal, issues = validate(result)
         primary_ambiguous = result.intent == "ambiguous"
         observe(
             "validation_finished",
-            {"issues": len(issues), "has_proposal": proposal is not None},
+            {
+                "issues": len(issues),
+                "has_proposal": proposal is not None,
+                "issue_codes": issue_codes(issues, len(result.ambiguities)),
+                "relative_date_filled": date_filled(result, proposal),
+                **validation_diagnostics,
+            },
         )
         stage = "storage"
         model = settings.model
@@ -274,14 +306,17 @@ def process_one(
                     },
                 )
                 observe("validation_started", {})
-                other_proposal, other_issues = validator(
-                    other, current, source, catalog
-                )
+                other_proposal, other_issues = validate(other)
                 observe(
                     "validation_finished",
                     {
                         "issues": len(other_issues),
                         "has_proposal": other_proposal is not None,
+                        "issue_codes": issue_codes(
+                            other_issues, len(other.ambiguities)
+                        ),
+                        "relative_date_filled": date_filled(other, other_proposal),
+                        **validation_diagnostics,
                     },
                 )
                 # A second model may assist the operator, but cannot override an uncertainty automatically.

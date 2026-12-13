@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 from rapidfuzz import fuzz, process
 
+from app.order_review import semantic_review_issues
 from app.order_safety import (
     instruction_issues,
     parse_review_limits,
@@ -76,6 +77,10 @@ UNIT_ALIASES = {
     "litros": "l",
     "bolsa": "bolsa",
     "bolsas": "bolsa",
+    "docena": "docena",
+    "docenas": "docena",
+    "lata": "lata",
+    "latas": "lata",
     "pack": "pack",
     "packs": "pack",
     "paquete": "pack",
@@ -233,6 +238,7 @@ def propose(
     ambiguous_as_new: bool = False,
 ) -> tuple[Order | None, list[str]]:
     issues = list(result.ambiguities) + instruction_issues(source)
+    issues.extend(semantic_review_issues(result, current, source))
 
     def grounded_spans(e: str) -> list[tuple[int, int]]:
         quote = e.strip().casefold()

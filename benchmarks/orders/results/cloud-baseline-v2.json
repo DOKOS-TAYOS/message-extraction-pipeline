@@ -1,0 +1,70 @@
+{
+  "source_revision": "3cb999071ff8dbebeb43d3e6a80719884e6eaf7a",
+  "prompt_version": "1.3",
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "calls": 720,
+  "estimated_usd": 0.185432,
+  "input_tokens": 1168164,
+  "output_tokens": 137231,
+  "holdout_used": false,
+  "audio_used": false,
+  "oracle_corrections": 21,
+  "direct": {
+    "legacy": {
+      "cases": 360,
+      "valid_predictions": 360,
+      "original_exact": 328,
+      "v2_exact": 329,
+      "v2_intent_exact": 336,
+      "v2_review": 137,
+      "v2_missed_required_reviews": 0,
+      "v2_wrong_without_review": 0
+    },
+    "expanded": {
+      "cases": 300,
+      "valid_predictions": 300,
+      "original_exact": 249,
+      "v2_exact": 259,
+      "v2_intent_exact": 273,
+      "v2_review": 173,
+      "v2_missed_required_reviews": 0,
+      "v2_wrong_without_review": 0,
+      "product_precision": 0.9636871508379888,
+      "product_recall": 0.9610027855153204,
+      "quantity_accuracy_matched": 1,
+      "unit_accuracy_matched": 1,
+      "delivery_date_exact": 248,
+      "delivery_date_cases": 249
+    }
+  },
+  "paired": {
+    "legacy": {
+      "cases": 16,
+      "exact": 13
+    },
+    "expanded": {
+      "cases": 23,
+      "exact": 19
+    },
+    "direct": {
+      "cases": 39,
+      "exact": 32
+    },
+    "worker": {
+      "cases": 9,
+      "exact": 9,
+      "review": 2,
+      "errors": 0,
+      "context": "fixed expected snapshots via simulated operator"
+    }
+  },
+  "original_local": {
+    "cases_attempted": 16,
+    "valid_predictions": 0,
+    "errors": 16,
+    "median_seconds": 21.8,
+    "max_output_tokens": 2000,
+    "status": "inference failure; no conditional accuracy"
+  }
+}

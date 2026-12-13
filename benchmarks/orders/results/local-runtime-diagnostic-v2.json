@@ -1,0 +1,225 @@
+{
+  "experiment": "offline-runtime-diagnostic-v2",
+  "source_revision": "2e96dbd06c4adc748dfa54b80f4d535a4f311e5c",
+  "inference_calls": 0,
+  "cloud_calls": 0,
+  "holdout_used": false,
+  "port_8080_open_at_inspection": false,
+  "runs": {
+    "expanded-main-300": {
+      "status": "complete",
+      "planned": 300,
+      "truncated_final_row": false,
+      "counts": {
+        "cases": 300,
+        "errors": 3,
+        "intent_exact": 265,
+        "order_exact": 264,
+        "exact": 247,
+        "review": 171,
+        "required_review_cases": 104,
+        "missed_required_reviews": 4,
+        "unsafe_without_review": 0,
+        "correct_with_review": 118
+      },
+      "failure_counts": {
+        "timeout": 3
+      },
+      "case_seconds_sum": 891.796,
+      "latency_seconds": {
+        "p50": 1.687,
+        "p95": 2.36,
+        "max": 120.047
+      },
+      "first_case_id": "expanded-001",
+      "last_case_id": "expanded-300",
+      "slow_or_failed_cases": [
+        {
+          "case_id": "expanded-298",
+          "seconds": 120.047,
+          "failure_code": "timeout"
+        },
+        {
+          "case_id": "expanded-299",
+          "seconds": 120.031,
+          "failure_code": "timeout"
+        },
+        {
+          "case_id": "expanded-300",
+          "seconds": 120.031,
+          "failure_code": "timeout"
+        }
+      ],
+      "server_log": {
+        "available": true,
+        "lines": 2537,
+        "signals": {
+          "prompt_eval": {
+            "count": 300,
+            "first_line": 13,
+            "last_line": 2526
+          },
+          "generation_eval": {
+            "count": 300,
+            "first_line": 14,
+            "last_line": 2527
+          },
+          "cancel": {
+            "count": 3,
+            "first_line": 2535,
+            "last_line": 2537
+          }
+        }
+      },
+      "evaluator_log": {
+        "available": true,
+        "lines": 694,
+        "signals": {
+          "cancel": {
+            "count": 5,
+            "first_line": 230,
+            "last_line": 681
+          }
+        }
+      },
+      "reported_port_closed": true
+    },
+    "legacy-360": {
+      "status": "candidates",
+      "matches": 1,
+      "rejected_artifacts": 0,
+      "candidates": [
+        {
+          "status": "partial",
+          "planned": 360,
+          "truncated_final_row": false,
+          "counts": {
+            "cases": 18,
+            "errors": 14,
+            "intent_exact": 4,
+            "order_exact": 4,
+            "exact": 4,
+            "review": 14,
+            "required_review_cases": 3,
+            "missed_required_reviews": 0,
+            "unsafe_without_review": 0,
+            "correct_with_review": 0
+          },
+          "failure_counts": {
+            "timeout": 14
+          },
+          "case_seconds_sum": 1686.719,
+          "latency_seconds": {
+            "p50": 120.031,
+            "p95": 120.062,
+            "max": 120.062
+          },
+          "first_case_id": "synthetic-001",
+          "last_case_id": "synthetic-018",
+          "slow_or_failed_cases": [
+            {
+              "case_id": "synthetic-005",
+              "seconds": 120.016,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-006",
+              "seconds": 120.031,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-007",
+              "seconds": 120.047,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-008",
+              "seconds": 120.047,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-009",
+              "seconds": 120.047,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-010",
+              "seconds": 120.031,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-011",
+              "seconds": 120.031,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-012",
+              "seconds": 120.016,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-013",
+              "seconds": 120.047,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-014",
+              "seconds": 120.047,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-015",
+              "seconds": 120.062,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-016",
+              "seconds": 120.016,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-017",
+              "seconds": 120.047,
+              "failure_code": "timeout"
+            },
+            {
+              "case_id": "synthetic-018",
+              "seconds": 120.031,
+              "failure_code": "timeout"
+            }
+          ],
+          "server_log": {
+            "available": true,
+            "lines": 83,
+            "signals": {
+              "prompt_eval": {
+                "count": 7,
+                "first_line": 13,
+                "last_line": 61
+              },
+              "generation_eval": {
+                "count": 7,
+                "first_line": 14,
+                "last_line": 62
+              },
+              "cancel": {
+                "count": 15,
+                "first_line": 69,
+                "last_line": 83
+              }
+            }
+          },
+          "evaluator_log": {
+            "available": true,
+            "lines": 0,
+            "signals": {}
+          },
+          "reported_port_closed": true,
+          "summary_state": "present",
+          "source_verified": true,
+          "matches_reported_prefix": true
+        }
+      ]
+    }
+  }
+}

@@ -72,7 +72,7 @@ SITE_API_ALLOW_ORDERS=1. Existing UI authentication stays independent.
   unique_pseudonyms, kinds (object of category counts), milliseconds.
   model_returned includes seconds, input_tokens, output_tokens. extracted
   includes intent, actions (object of action counts), ambiguities.
-  validation_finished includes issues (count), has_proposal (boolean).
+  validation_finished includes issues (count), has_proposal (boolean), and issue_codes (fixed codes, not issue text; applies to that validation pass).
   stored includes state and optionally issues. failed includes code and stage.
   batch_prepared includes messages. model_skipped includes reason (demo,
   batch_limit or budget).

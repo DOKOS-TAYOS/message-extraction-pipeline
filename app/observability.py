@@ -10,12 +10,86 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
+from pydantic import ValidationError
 
 log = logging.getLogger("uvicorn.error")
 STALE_SECONDS = 180
 
 
+class ModelResponseError(ValueError):
+    """Known incomplete response; never retain the provider's raw reason."""
+
+    def __init__(self, code: str) -> None:
+        self.code = (
+            code
+            if code in {"output_limit", "response_refused"}
+            else "response_incomplete"
+        )
+        super().__init__("Incomplete or refused model response")
+
+
+ISSUE_PREFIXES = (
+    ("Posibles instrucciones", "suspicious_instruction"),
+    ("Cantidad total supera", "quantity_limit"),
+    ("Variación supera", "quantity_change"),
+    ("Aumento relativo supera", "quantity_factor"),
+    ("Falta evidencia", "intent_evidence"),
+    ("Operación sin evidencia", "operation_evidence"),
+    ("Producto no explícito", "contextual_product"),
+    ("Coincidencia aproximada", "approximate_product"),
+    ("Producto ambiguo/desconocido", "unknown_product"),
+    ("Producto vacío", "unknown_product"),
+    ("Evidencia reutilizada", "duplicate_evidence"),
+    ("Cantidad/unidad sin evidencia", "quantity_evidence"),
+    ("Unidad ausente", "incompatible_unit"),
+    ("Cantidad", "invalid_quantity"),
+    ("Fecha nueva sin evidencia", "date_evidence"),
+    ("Fecha ISO", "invalid_date"),
+    ("SKU, unidad o duplicado", "invalid_order"),
+    ("Confirmar cancelación", "cancellation"),
+    ("Cancelación sin pedido", "cancellation"),
+    ("Pedido vacío", "empty_order"),
+    ("Intención ambigua", "ambiguous_intent"),
+    ("No pedido con datos", "inconsistent_intent"),
+    ("Modificación sin pedido", "missing_open_order"),
+    ("Nuevo pedido con otro abierto", "existing_open_order"),
+    ("Sin operaciones", "missing_operations"),
+    ("Fecha de entrega ", "delivery_date_mention"),
+    ("Operación contradictoria con cantidad total", "operation_semantics"),
+    ("Operación contradictoria con dirección de cantidad", "operation_semantics"),
+    ("Operación ", "invalid_operation"),
+    ("Eliminación total", "invalid_operation"),
+)
+
+
+def issue_codes(issues: list[str], model_count: int) -> list[str]:
+    codes = {"model_ambiguity"} if model_count else set()
+    for issue in issues[model_count:]:
+        codes.add(
+            next(
+                (code for prefix, code in ISSUE_PREFIXES if issue.startswith(prefix)),
+                "other_validation",
+            )
+        )
+    return sorted(codes)
+
+
 def failure_code(exc: Exception) -> str:
+    if isinstance(exc, ModelResponseError):
+        return exc.code
+    if isinstance(exc, json.JSONDecodeError):
+        return "response_json_invalid"
+    if isinstance(exc, ValidationError):
+        return (
+            "response_json_invalid"
+            if any(
+                error["type"] == "json_invalid"
+                for error in exc.errors(
+                    include_input=False, include_context=False, include_url=False
+                )
+            )
+            else "schema_invalid"
+        )
     if isinstance(exc, httpx.HTTPStatusError):
         return f"http_{exc.response.status_code}"
     if isinstance(exc, httpx.TimeoutException):

@@ -13,9 +13,11 @@ from pathlib import Path
 
 import httpx
 
-from app.domain import Catalog, Order, check_order, propose
+from app.domain import Catalog, Order, check_order
 from app.excel import read_catalog, read_mapping
 from app.llm import extract, prompt_version
+from app.observability import failure_code
+from app.order_task import validate_result as propose
 from app.settings import Settings
 from scripts.evaluation_report import INTENTS, issue_codes, summarize
 
@@ -83,6 +85,8 @@ def evaluate_case(
     settings: Settings,
     model: str,
     catalog: Catalog,
+    *,
+    capture_extraction: bool = False,
 ) -> dict:
     expected = case["expected_order"]
     row = dict(
@@ -105,13 +109,33 @@ def evaluate_case(
     )
     start = time.monotonic()
     stage = "inference"
+
+    def observe(phase: str, data: dict) -> None:
+        # Keep only phase names emitted by the existing local pipeline.
+        row["last_phase"] = phase
+
+    if capture_extraction:
+        row.update(extraction=None, last_phase=None)
     try:
         result, usage = extract(
-            client, settings, model, case["messages"], case["current"], catalog
+            client,
+            settings,
+            model,
+            case["messages"],
+            case["current"],
+            catalog,
+            **({"observer": observe} if capture_extraction else {}),
         )
         row["actual_intent"] = result.intent
+        if capture_extraction:
+            row["extraction"] = result.model_dump()
+            row["last_phase"] = "validation_started"
         stage = "validation"
-        proposed, issues = propose(result, case["current"], case["source"], catalog)
+        proposed, issues = propose(
+            result, case["current"], case["source"], catalog, messages=case["messages"]
+        )
+        if capture_extraction:
+            row["last_phase"] = "validation_finished"
         intent_exact = result.intent == case["expected_intent"]
         order_exact = canonical(proposed) == canonical(expected)
         review = bool(issues) or (proposed is None and result.intent != "non_order")
@@ -131,9 +155,10 @@ def evaluate_case(
             input_tokens=int(usage.get("input_tokens", 0)),
             output_tokens=int(usage.get("output_tokens", 0)),
         )
-    except Exception:
+    except Exception as exc:
         # Error bodies can contain provider credentials or message content.
         row["error"] = stage
+        row["failure_code"] = failure_code(exc)
         row["issue_codes"] = ["processing_error"]
     row["seconds"] = round(time.monotonic() - start, 4)
     return row
@@ -143,6 +168,28 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def validate_capture(cases: Path, report_dir: Path | None, settings: Settings) -> None:
+    """Restrict full extraction capture to the frozen local synthetic benchmark."""
+    root = Path(__file__).resolve().parents[1]
+    benchmark = root / "benchmarks" / "orders"
+    private_root = (root / "data" / "order-benchmark").resolve()
+    if (
+        settings.ai_provider != "llama_cpp"
+        or report_dir is None
+        or not report_dir.resolve().is_relative_to(private_root)
+        or not settings.data.resolve().is_relative_to(private_root)
+        or cases.resolve().parent != (benchmark / "fixtures").resolve()
+    ):
+        raise ValueError(
+            "Extraction capture requires the private local synthetic benchmark"
+        )
+    manifest = json.loads(
+        (benchmark / "dataset-hashes.json").read_text(encoding="utf-8")
+    )
+    if manifest.get(cases.name) != sha256(cases):
+        raise ValueError("Extraction capture requires a frozen synthetic fixture")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", type=Path)
@@ -150,10 +197,13 @@ def main() -> None:
     parser.add_argument("--allow-paid-api", action="store_true")
     parser.add_argument("--report-dir", type=Path)
     parser.add_argument("--category", action="append")
+    parser.add_argument("--capture-synthetic-extractions", action="store_true")
     args = parser.parse_args()
     settings = Settings.from_env()
     if not args.allow_paid_api:
         parser.error("Explicit --allow-paid-api required")
+    if args.capture_synthetic_extractions:
+        validate_capture(args.cases, args.report_dir, settings)
     catalog_path = settings.data / "catalog.xlsx"
     catalog = read_catalog(catalog_path, read_mapping(settings.config))
     cases = prepare_cases(args.cases, settings, catalog)
@@ -175,6 +225,7 @@ def main() -> None:
         mapping_sha256=sha256(settings.config),
         selected_categories=args.category,
         planned_cases=len(cases),
+        capture_synthetic_extractions=args.capture_synthetic_extractions,
     )
     report_dir = args.report_dir
     if report_dir is not None:
@@ -199,7 +250,14 @@ def main() -> None:
         ) as client,
     ):
         for case in cases:
-            row = evaluate_case(case, client, settings, model, catalog)
+            row = evaluate_case(
+                case,
+                client,
+                settings,
+                model,
+                catalog,
+                capture_extraction=args.capture_synthetic_extractions,
+            )
             rows.append(row)
             if stream is not None:
                 stream.write(json.dumps(row, ensure_ascii=False) + "\n")

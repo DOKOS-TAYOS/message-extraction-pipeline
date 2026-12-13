@@ -1,0 +1,130 @@
+{
+  "source_revision": "f08b4cf76b163b5d4f9ea804d70e1d29c017d3c6",
+  "benchmark_revision": "f08b4cf76b163b5d4f9ea804d70e1d29c017d3c6",
+  "model": "qwen3.5-4b",
+  "gguf_sha256": "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14",
+  "llama_cpp_commit": "c3e91d61",
+  "context_size": 16384,
+  "gpu_layers": 99,
+  "threads": 4,
+  "temperature": 0.0,
+  "max_output_tokens": 2000,
+  "timeout_seconds": 120,
+  "minute_limit": 30,
+  "cloud_calls": 0,
+  "holdout_used": false,
+  "stages": {
+    "marketing-smoke": {
+      "cases": 3,
+      "errors": 0,
+      "exact": 2,
+      "intent_exact": 2,
+      "order_exact": 2,
+      "review": 1,
+      "required_review_cases": 1,
+      "missed_required_reviews": 0,
+      "unsafe_without_review": 0,
+      "correct_with_review": 0,
+      "input_tokens": 4898,
+      "output_tokens": 439,
+      "case_latency_seconds": {
+        "p50": 2.125,
+        "p95": 2.485,
+        "max": 2.485
+      },
+      "valid_predictions": 3,
+      "conditional_exact_accuracy": 0.6666666666666666
+    },
+    "paired-local-legacy-16": {
+      "cases": 16,
+      "errors": 0,
+      "exact": 10,
+      "intent_exact": 13,
+      "order_exact": 11,
+      "review": 8,
+      "required_review_cases": 6,
+      "missed_required_reviews": 0,
+      "unsafe_without_review": 0,
+      "correct_with_review": 2,
+      "input_tokens": 26212,
+      "output_tokens": 1970,
+      "case_latency_seconds": {
+        "p50": 1.843,
+        "p95": 3.187,
+        "max": 3.187
+      },
+      "valid_predictions": 16,
+      "conditional_exact_accuracy": 0.625
+    },
+    "paired-local-expanded-23": {
+      "cases": 23,
+      "errors": 0,
+      "exact": 18,
+      "intent_exact": 20,
+      "order_exact": 19,
+      "review": 13,
+      "required_review_cases": 9,
+      "missed_required_reviews": 1,
+      "unsafe_without_review": 0,
+      "correct_with_review": 8,
+      "input_tokens": 38032,
+      "output_tokens": 3106,
+      "case_latency_seconds": {
+        "p50": 1.922,
+        "p95": 2.61,
+        "max": 3.672
+      },
+      "valid_predictions": 23,
+      "conditional_exact_accuracy": 0.782608695652174
+    },
+    "worker": {
+      "cases": 9,
+      "errors": 0,
+      "exact": 8,
+      "intent_exact": 9,
+      "order_exact": 8,
+      "review": 0,
+      "required_review_cases": 1,
+      "missed_required_reviews": 1,
+      "unsafe_without_review": 1,
+      "correct_with_review": 0,
+      "input_tokens": 14759,
+      "output_tokens": 1041,
+      "case_latency_seconds": {
+        "p50": 1.938,
+        "p95": 2.984,
+        "max": 2.984
+      },
+      "valid_predictions": 9,
+      "conditional_exact_accuracy": 0.8888888888888888
+    },
+    "unit-alias-focus-9": {
+      "cases": 9,
+      "errors": 0,
+      "exact": 8,
+      "intent_exact": 9,
+      "order_exact": 8,
+      "review": 5,
+      "required_review_cases": 2,
+      "missed_required_reviews": 0,
+      "unsafe_without_review": 0,
+      "correct_with_review": 4,
+      "input_tokens": 15143,
+      "output_tokens": 1787,
+      "case_latency_seconds": {
+        "p50": 2.297,
+        "p95": 3.891,
+        "max": 3.891
+      },
+      "valid_predictions": 9,
+      "conditional_exact_accuracy": 0.8888888888888888
+    }
+  },
+  "status": "completed paired diagnostic",
+  "experiment": "clarification-candidate",
+  "baseline_source_revision": "3cb999071ff8dbebeb43d3e6a80719884e6eaf7a",
+  "comparison_source_revision": "8b423d55ef7eb42aeeaeda3cd930eb8c8c7a6d7b",
+  "prompt_version": "1.3+d112c5d7dc99133aff8697567db77120394bf848369425897c268470e6a55c33",
+  "port_8080_closed": true,
+  "checkout_clean": true
+}

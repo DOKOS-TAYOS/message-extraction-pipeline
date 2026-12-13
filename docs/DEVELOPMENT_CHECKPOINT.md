@@ -67,15 +67,28 @@ tables; Store integration tests exercise dependent reviews, stale proposals
 and explicit reprocessing. The three new isolated claim tests and the
 previous fourteen inbox/inference tests passed (17/17, Python 3.13.5,
 0.14 s). The new inbox and claim tests match the exact remote Git blobs.
-The two Store integration tests and Ruff remain pending in CI. Validate
-both increments on the combined head before integration.
+Both Store integration tests and all three CI workflows passed on the
+combined head 52cdf704fa716eb84418342853a0d391ae8d33cb: Tests
+49130874415, security 49130874405 and Windows installer 49130874445.
+
+## Increment 5: order persistence and resolution
+
+Move order-specific finish, resolve, apply, ignore, close, reprocess, audit
+and export rules into app/order_store.py. Store retains the public methods
+and owns the transaction; the extracted functions never commit. The order
+schema and state transitions are unchanged. Keep audit order_id specific
+to orders until a second module proves a shared audit contract.
+Add Store regression tests for rollback on audit failure, atomic
+close-and-replace and stale review revisions. Full current-head CI and
+Ruff must pass before integration.
 
 ## Next increment
 
-Inspect the remaining order-specific finish, resolve, apply and audit
-operations. Keep the existing transaction boundaries, separate only the
-proven reusable lifecycle/queue behavior, and avoid moving generic and
-domain-specific writes into separate transactions.
+Inspect the remaining order-specific worker processing and application
+composition. Define a minimal static module contract for orders first;
+make the existing order configuration the default. Do not initialize
+inactive modules or expose new domain functionality before validating
+legacy data and startup compatibility.
 Do not create a universal business schema or break the existing order API.
 Before enabling module selection, test legacy data and API compatibility
 and enforce database identity. See MODULAR_DEVELOPMENT.md for milestones.

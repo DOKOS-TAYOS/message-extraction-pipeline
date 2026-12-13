@@ -37,6 +37,7 @@ still serves orders only.
 | Shared worker lifecycle | `app/worker_runtime.py` | Poll, recover, purge retained text and report lifecycle telemetry; call domain processing explicitly. |
 | Inbox and claims | `app/inbox.py` | Select and claim batches in the caller's transaction; explicit callbacks own domain context. |
 | Order context | `app/order_context.py` | Capture order snapshots and evaluate dependent review gates within the caller's transaction. |
+| Order persistence | `app/order_store.py` | Apply, review, close, reprocess, audit and export orders; the caller owns the transaction. |
 | Inference accounting and recovery | `app/inference_store.py` | Reserve budgets, record usage and manage durable pauses inside the caller's transaction. |
 
 No dynamic imports from configuration, plugin discovery, external workflow engine, agent tools, or vendor-specific objects in the durable inbox. The output interface is a snapshot renderer, not an ERP write or dispatch API.

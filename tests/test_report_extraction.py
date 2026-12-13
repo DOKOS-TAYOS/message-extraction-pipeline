@@ -31,9 +31,9 @@ class MockReportProvider:
         return (
             ReportExtraction(
                 facts=[
-                ReportFact(
-                    line=1, kind="activity", evidence=request.data["lines"][0]["text"]
-                )
+                    ReportFact(
+                        line=1, kind="activity", evidence=request.data["lines"][0]["text"]
+                    )
                 ]
             ),
             {},
@@ -63,7 +63,10 @@ def test_persistent_report_call_budget(tmp_path: Path) -> None:
         assert client.post(root + "/extract", json=data).status_code == 401
         result = client.post(root + "/extract", json=data, headers=HEADERS)
         assert result.status_code == 201
-        assert client.post(root + "/extract", json=data, headers=HEADERS).json() == result.json()
+        assert (
+            client.post(root + "/extract", json=data, headers=HEADERS).json()
+            == result.json()
+        )
         assert provider.calls == 1
         path = root + "/reviews/" + str(result.json()["id"])
         assert client.get(path, headers=HEADERS).json()["state"] == "review"

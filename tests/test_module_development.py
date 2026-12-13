@@ -33,8 +33,11 @@ def test_module_development_oracle(case: dict) -> None:
             TimeExtraction.model_validate(case["oracle"]), context, catalog
         )
         entries = [
-            {"issue_id": draft.issue_id, "work_date": draft.work_date.isoformat(),
-             "minutes": draft.minutes}
+            {
+                "issue_id": draft.issue_id,
+                "work_date": draft.work_date.isoformat(),
+                "minutes": draft.minutes,
+            }
             for draft in validation.drafts
         ]
         assert entries == case["expected_entries"]

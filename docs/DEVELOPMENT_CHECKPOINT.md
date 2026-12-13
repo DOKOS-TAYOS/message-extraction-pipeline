@@ -585,6 +585,13 @@ not via a Windows wrapper. No real model or actual WSL instance verified.
 Add nine labeled synthetic development cases for time/report validation.
 No paid calls or holdout use. See MODULE_ACCEPTANCE.md for remaining gates.
 
+On 350c60b7f28ccd8406a91064ea489462c183ce0e Linux passed 703 tests,
+10 skipped; on 932492971792e99f2e9fb513f8b9fa04826d306c all four platforms
+passed 704 tests (10 skipped on Linux). Ruff flagged the new import
+order; corrected in e37df71442ef4e9e8861dde67dbc4fe60d43b847. Its CI
+49157929713 flagged replay loop variable binding; factor each scenario
+into a function, with equivalent behavior. Verify current head.
+
 ## Next increment
 
 Verify increment 24 CI, correct only concrete regressions. Confirm actual

@@ -33,8 +33,10 @@ def snapshot(root: Path, output: Path, capture: Path | None) -> None:
     from app.store import Store
 
     previous = json.loads(capture.read_text(encoding="utf-8")) if capture else None
-    results = []
-    for index, (intent, existing, auto, text) in enumerate(SCENARIOS):
+
+    def run_case(
+        index: int, intent: str, existing: bool, auto: bool, text: str
+    ) -> dict:
         ids = count(1)
         privacy.uuid4 = lambda: UUID(int=next(ids))
         calls = []
@@ -54,7 +56,9 @@ def snapshot(root: Path, output: Path, capture: Path | None) -> None:
                     evidence = request.data["messages"][0]["text"]
                     response = {
                         "intent": intent,
-                        "operations": [] if intent == "non_order" else [
+                        "operations": []
+                        if intent == "non_order"
+                        else [
                             {
                                 "action": "add",
                                 "product": "tomate pera",
@@ -77,7 +81,10 @@ def snapshot(root: Path, output: Path, capture: Path | None) -> None:
                     if request_record != record["request"]:
                         raise ValueError("Provider request mismatch.")
                 calls.append(record)
-                return Extraction.model_validate(record["response"]), record["usage"].copy()
+                return (
+                    Extraction.model_validate(record["response"]),
+                    record["usage"].copy(),
+                )
 
         settings = Settings(demo=False, debounce=0, auto_accept=auto)
         catalog = Catalog(
@@ -101,7 +108,9 @@ def snapshot(root: Path, output: Path, capture: Path | None) -> None:
             raise AssertionError("Network forbidden during replay.")
 
         with httpx.Client(transport=httpx.MockTransport(forbidden)) as client:
-            if not worker.process_one(store, settings, catalog, client, provider=ReplayProvider()):
+            if not worker.process_one(
+                store, settings, catalog, client, provider=ReplayProvider()
+            ):
                 raise ValueError("Worker did not process synthetic message.")
         jobs = store.list_rows(
             "SELECT state,attempts,proposed,issues,result,review_options FROM jobs"
@@ -115,19 +124,25 @@ def snapshot(root: Path, output: Path, capture: Path | None) -> None:
             raise ValueError("Incomplete worker replay.")
         if intent == "ambiguous" and jobs[0]["state"] != "review":
             raise ValueError("Ambiguous order escaped mandatory review.")
-        results.append(
-            {
-                "scenario": index,
-                "calls": calls,
-                "jobs": jobs,
-                "orders": store.list_rows(
-                    "SELECT customer,snapshot,version,status FROM orders"
-                ),
-                "usage": store.list_rows("SELECT model,input_tokens,output_tokens FROM usage"),
-                "audit": store.list_rows("SELECT action,actor,detail FROM audit ORDER BY id"),
-            }
-        )
-    output.write_text(json.dumps(results, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        return {
+            "scenario": index,
+            "calls": calls,
+            "jobs": jobs,
+            "orders": store.list_rows(
+                "SELECT customer,snapshot,version,status FROM orders"
+            ),
+            "usage": store.list_rows(
+                "SELECT model,input_tokens,output_tokens FROM usage"
+            ),
+            "audit": store.list_rows(
+                "SELECT action,actor,detail FROM audit ORDER BY id"
+            ),
+        }
+
+    results = [run_case(index, *case) for index, case in enumerate(SCENARIOS)]
+    output.write_text(
+        json.dumps(results, ensure_ascii=False, sort_keys=True), encoding="utf-8"
+    )
 
 
 def sha(root: Path) -> str:
@@ -173,9 +188,14 @@ def main(argv: list[str] | None = None) -> None:
         ):
             subprocess.run(
                 [
-                    sys.executable, "-I", script,
-                    "--child-root", str(root.resolve()),
-                    "--output", str(output), *capture,
+                    sys.executable,
+                    "-I",
+                    script,
+                    "--child-root",
+                    str(root.resolve()),
+                    "--output",
+                    str(output),
+                    *capture,
                 ],
                 cwd=root,
                 timeout=60,
@@ -183,13 +203,17 @@ def main(argv: list[str] | None = None) -> None:
             )
         if baseline.read_bytes() != candidate.read_bytes():
             raise ValueError("Independent orders worker replay differs.")
-        print(json.dumps({
-            "baseline": BASELINE,
-            "candidate": args.candidate_sha,
-            "synthetic_cases": len(SCENARIOS),
-            "replay_sha256": hashlib.sha256(baseline.read_bytes()).hexdigest(),
-            "equal": True,
-        }))
+        print(
+            json.dumps(
+                {
+                    "baseline": BASELINE,
+                    "candidate": args.candidate_sha,
+                    "synthetic_cases": len(SCENARIOS),
+                    "replay_sha256": hashlib.sha256(baseline.read_bytes()).hexdigest(),
+                    "equal": True,
+                }
+            )
+        )
 
 
 if __name__ == "__main__":

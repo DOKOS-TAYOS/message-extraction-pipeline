@@ -50,9 +50,12 @@ def service_options(settings: Settings) -> tuple[str, dict[str, str], bool]:
     """Fail closed before creating a database or opening a provider client."""
     token = os.environ.get("MEP_PILOT_TOKEN", "")
     if (
-        len(token) < 32 or not token.isascii() or any(c.isspace() for c in token)
+        len(token) < 32
+        or not token.isascii()
+        or any(c.isspace() for c in token)
         or token in {settings.api_key, settings.ai_api_key}
-        or not settings.admin_user.strip() or len(settings.admin_user) > 128
+        or not settings.admin_user.strip()
+        or len(settings.admin_user) > 128
     ):
         raise ValueError("Invalid pilot operator credentials.")
     keys: dict[str, str] = {}
@@ -80,9 +83,7 @@ def service_options(settings: Settings) -> tuple[str, dict[str, str], bool]:
     return token, keys, local
 
 
-def main(
-    argv: list[str] | None = None, *, stop_file: Path | None = None
-) -> None:
+def main(argv: list[str] | None = None, *, stop_file: Path | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("preflight", "check", "serve"))
     parser.add_argument("--port", type=int, default=8001)

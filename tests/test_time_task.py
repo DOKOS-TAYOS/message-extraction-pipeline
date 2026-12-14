@@ -5,8 +5,9 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
+from app.providers import StructuredRequest
 from app.time_catalog import load_time_catalog
 from app.time_task import TimeExtraction, build_time_request, extract_time
 from app.time_validation import parse_minutes, validate_time
@@ -160,16 +161,25 @@ def test_provider_boundary_masks_sender_and_restores_evidence() -> None:
     text = "synthetic-a: 25 minutos redactando informe"
 
     class FakeProvider:
-        def generate(self, model, request):
+        def generate(
+            self, model: str, request: StructuredRequest
+        ) -> tuple[BaseModel, dict[str, int]]:
             assert model == "synthetic"
             assert "synthetic-a" not in str(request.data)
             assert "MEET-1" not in str(request.data)
-            return extraction(
-                activity(
-                    work_date=None,
-                    date_evidence=None,
-                    evidence=request.data["message"],
-                )
+            candidate = request.data["activity_candidate_hints"][0]["candidate"]
+            return request.schema.model_validate(
+                {
+                    "intent": "log",
+                    "activities": [
+                        {
+                            "candidate": candidate,
+                            "duration_ref": request.data["durations"][0]["reference"],
+                            "date_ref": None,
+                            "evidence": request.data["message"],
+                        }
+                    ],
+                }
             ), {"input_tokens": 1, "output_tokens": 2}
 
     local, response, usage = extract_time(

@@ -1,7 +1,8 @@
 # Time tracking: catalog and authorization (M3)
 
-This is an offline development contract, not an enabled module. Only orders
-remains selectable. No runtime worker, UI or download route is wired yet.
+Time tracking uses a separate pilot module and database. It does not route
+through order extraction, orders, or work-log storage. The existing time worker
+uses extraction version 2.1 with the unchanged review and persistence contract.
 
 Load seven UTF-8 CSV files from a trusted local catalog directory. Headers and
 column order are exact; a UTF-8 BOM is accepted. IDs are case-sensitive stable
@@ -45,9 +46,11 @@ message date supplied by caller). Project at most 25 authorized candidates with
 request-local C01...C25 references, ID, title/project/epic (120 chars each),
 description (240 chars), and active-period flag. Oversized fields are omitted
 whole, not truncated before masking. No user bindings or unrelated
-issues are included. `extract_time` uses the existing unchanged privacy pipeline;
-only reference and evidence fields are restored locally. Catalog text is data,
-not instructions. The caller must authorize the source/sender upstream.
+issues are included. `extract_time` uses the existing privacy pipeline and
+integrated 2.1 reference scope. Only references and evidence are restored
+locally. A contradictory activity candidate is cleared; the unchanged
+validator then blocks its unresolved draft. Catalog text is data, not
+instructions. The caller must authorize the source/sender upstream.
 
 `TimeExtraction` accepts at most 20 activities, integer minutes 1..1440 or
 null, exact activity and duration quotes, date/date evidence or null and a
@@ -67,7 +70,7 @@ covered every activity or understood intent. Unsupported language, relative
 dates beyond yesterday, complex durations and corrections need manual review.
 ## Independent persistence and review
 
-`TimeStore` is an offline trusted local API, not an enabled module. Use a
+`TimeStore` is the separate trusted local persistence API. Use a
 separate time_tracking.sqlite3 file (application ID 0x4D455054, schema version
 4). Migrate only the exact identified versions 1, 2 or 3 transactionally;
 reject other or unknown schemas before initialization. Existing file permissions may be tightened.
@@ -155,7 +158,8 @@ Exports and approval retries return current effective entries, not superseded
 or voided values. Daily limits also use effective entries. Entry IDs remain
 stable for reconciliation, but exports are still snapshots, not ERP updates.
 The original approved extraction and correction history retain private data;
-see the retention scope below. Authenticated runtime integration remains pending.
+see the retention scope below. Operator authentication and ERP writes remain
+out of scope for this local pilot.
 
 ## Catalog generation consistency
 

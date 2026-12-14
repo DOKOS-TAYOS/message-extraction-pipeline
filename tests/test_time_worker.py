@@ -86,10 +86,34 @@ class FakeProvider:
         self, model: str, request: StructuredRequest
     ) -> tuple[BaseModel, dict]:
         self.calls += 1
-        assert request.name == "time_extraction"
+        assert request.name == "time_reference_extraction"
         assert "synthetic-a" not in str(request.data)
         if self.calls <= self.failures:
             raise httpx.ReadTimeout("synthetic private error")
+        if "durations" in request.data:
+            candidates = request.data["candidates"]
+            issue_refs = {
+                candidate["issue_id"]: candidate["reference"]
+                for candidate in candidates
+            }
+            duration_ref = request.data["durations"][0]["reference"]
+            date_ref = request.data["dates"][0]["reference"]
+            return (
+                request.schema.model_validate(
+                    {
+                        "intent": "log",
+                        "activities": [
+                            {
+                                "candidate": issue_refs.get("QS-1", "C01"),
+                                "duration_ref": duration_ref,
+                                "date_ref": date_ref,
+                                "evidence": "25 minutos informe",
+                            }
+                        ],
+                    }
+                ),
+                {},
+            )
         return (
             request.schema.model_validate(
                 {
@@ -108,6 +132,27 @@ class FakeProvider:
             ),
             {},
         )
+
+
+def test_integrated_scope_guard_blocks_conflicting_candidate_through_worker(
+    tmp_path: Path,
+) -> None:
+    catalogs, queue, _ = setup(tmp_path)
+    item = message().model_copy(update={"text": "Hoy 25 minutos informe Qualcomm"})
+    job = enqueue(catalogs, queue, item)
+    provider = FakeProvider()
+    worker = TimeWorker(queue, catalogs, provider, "mock", daily_calls=5)
+
+    assert worker.run_once()
+    assert provider.calls == 1
+    assert state(queue, job)[:4] == ("done", 1, "", "")
+    batch = state(queue, job)[4]
+    with catalogs.current() as snapshot:
+        review = queue.store.review(batch, snapshot.catalog)
+        assert review.state == "review"
+        assert review.extraction.activities[0].candidate is None
+        assert review.validation.drafts == ()
+        assert "unresolved_candidate" in review.validation.issues
 
 
 def state(queue: TimeQueue, job: int) -> tuple:

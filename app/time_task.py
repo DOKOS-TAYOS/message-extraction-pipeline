@@ -6,7 +6,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.pipeline import run_pipeline
 from app.privacy import Masking
 from app.providers import Provider, StructuredRequest
 from app.time_catalog import TimeCatalog
@@ -129,9 +128,9 @@ def extract_time(
     text: str,
     message_date: date,
 ) -> tuple[TimeContext, TimeExtraction, dict]:
-    """Offline task entry point; no runtime worker or persistence wiring yet."""
-    context, request = build_time_request(catalog, source, sender, text, message_date)
-    result, usage = run_pipeline(
-        provider, model, request, restore_time_evidence, (sender,)
+    """Extract with 2.1 while preserving the worker and persistence contract."""
+    from app.time_reference_scope import extract_time_references_scoped
+
+    return extract_time_references_scoped(
+        provider, model, catalog, source, sender, text, message_date
     )
-    return context, result, usage

@@ -4,6 +4,8 @@ Extract structured data from incoming messages with a modular, privacy-aware AI 
 
 **Status:** functional pilot, not a production-certified release. The native Windows installer and its update/recovery/removal paths passed isolated Windows CI. The installer is unsigned and may be blocked by Windows application-control policies. A synthetic live WhatsApp/AI trial was reported successful. Before using real orders, complete the [deployment acceptance checklist](docs/INSTALLATION.md#before-switching-to-real-messages). Human approval is enabled by default.
 
+**Start:** [Offline demo](#try-it-on-your-computer-free) · [Install](#download-and-install) · [Tests](#run-the-regression-tests) · [Deployment choices](#choose-a-connected-or-persistent-deployment) · [All guides](#which-guide-should-i-read).
+
 ## What it does
 
 Suppose a customer sends these three messages:
@@ -25,39 +27,88 @@ The service also handles queries that are not orders, modifications, cancellatio
 
 ## Try it on your computer (free)
 
-You need Git and Python 3.12 or 3.13. No Meta account, API key or GPU is required.
+Use this offline demonstration first. You need Git and Python 3.12 or 3.13,
+but no Meta account, API key or GPU. Use a new checkout and synthetic inputs
+only. Do not copy a production configuration or database into the checkout.
 
-```sh
-git clone https://github.com/DOKOS-TAYOS/message-extraction-pipeline.git
-cd message-extraction-pipeline
-python -m venv .venv
-```
+### Download and install
 
-Activate the environment:
-
-```sh
-# Linux / macOS
-source .venv/bin/activate
-```
+Windows PowerShell:
 
 ```powershell
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
+git clone https://github.com/DOKOS-TAYOS/message-extraction-pipeline.git
+cd message-extraction-pipeline
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt -c constraints.txt
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-Install, test and launch:
+Linux/macOS (Python 3.12 installed):
 
-```sh
-python -m pip install -r requirements-dev.txt -c constraints.txt
-python -m pytest -q
-python -m scripts.demo
+```bash
+git clone https://github.com/DOKOS-TAYOS/message-extraction-pipeline.git
+cd message-extraction-pipeline
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt -c constraints.txt
+.venv/bin/python -m pip check
 ```
 
-1. Open <http://127.0.0.1:8000> and log in with the credentials printed in the terminal.
-2. Enter a synthetic message and open **Revisiones** after a few seconds.
-3. Select the products and quantities, save the order and download the Excel from **Pedidos**.
+Stop if installation or dependency checks fail. The following commands assume
+the installed environment and the repository root; activation is unnecessary.
 
-The demo generates a synthetic 44-product catalog and an example Excel template if they do not already exist. It uses manual interpretation and never calls an AI provider. Stop it with Ctrl+C. Keep real customer data out of the demo.
+### Run the local offline demo
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.demo
+```
+
+```bash
+.venv/bin/python -m scripts.demo
+```
+
+Keep this terminal open. The demo prints the local address and temporary
+operator credentials. Open <http://127.0.0.1:8000>, sign in and:
+
+1. Enter a fictional order message (for example the tomato and milk messages above).
+2. Open **Revisiones** after a few seconds. Select the corresponding catalog
+   products and quantities, then save the reviewed order.
+3. Open **Pedidos** and download the Excel snapshot. Check the reviewed rows.
+
+The demo generates a synthetic 44-product catalog and example Excel template
+in `demo-data/` if they do not already exist. It uses manual interpretation
+and never calls an AI provider. The demo directory persists across launches;
+do not overwrite existing data to repeat the example. Stop with Ctrl+C.
+Do not expose the demo server or share its terminal credentials.
+
+### Run the regression tests
+
+From the same installed checkout (no real orders or live provider credentials):
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+The offline demo and the test suite serve different purposes. Passing tests
+does not establish real-order extraction quality or deployment acceptance.
+
+### Choose a connected or persistent deployment
+
+| Goal | Procedure and expected result |
+| --- | --- |
+| Local online trial with a Meta test number | [WhatsApp and AI trial](docs/LOCAL_WHATSAPP_DEMO.md): prepare separate test data, authorize paid API use, start the configured app, establish temporary HTTPS, test synthetic messages, then shut down the trial and tunnel. |
+| Native Windows installation | [Windows installer](docs/WINDOWS_LOCAL.md): obtain the reviewed installer, prepare private settings, install, verify the local panel and startup task; use the documented update/recovery/removal paths. The unsigned installer may be blocked by local policy. |
+| Persistent VPS | [Installation and deployment](docs/INSTALLATION.md): prepare DNS, private configuration, catalog and template before starting Compose; verify the app and Caddy and complete the acceptance checklist. |
+| Separately hosted panel | [Sites integration](docs/SITES.md): keep the Python backend running, use an independent private server-side API token, initially grant status-only access, and verify synthetic allow/deny and review flows before enabling order access. |
+
+The connected trial, installer, VPS and Site are alternatives to the offline
+demo, not automatic next steps. Never reuse demo credentials, expose the
+loopback demo directly, or treat a Site as a verified standalone Python
+runtime. Review permissions, privacy, costs and the shutdown instructions in
+the selected guide before using any external service.
 
 ## How it works
 

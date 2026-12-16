@@ -72,14 +72,17 @@ def test_changed_predecessor_requires_reprocessing(
 
 def test_old_schema_migration(tmp_path: Path) -> None:
     path = tmp_path / "db.sqlite"
-    with sqlite3.connect(path) as db:
-        db.execute(
-            """CREATE TABLE jobs(id INTEGER PRIMARY KEY, customer TEXT NOT NULL,
-            state TEXT NOT NULL, attempts INTEGER DEFAULT 0, next_attempt REAL DEFAULT 0,
-            base_order INTEGER, base_version INTEGER, proposed TEXT, issues TEXT,
-            result TEXT, created REAL NOT NULL, finished REAL)"""
+    db = sqlite3.connect(path)
+    try:
+        db.executescript(
+            (Path(__file__).parent / "fixtures" / "legacy_orders.sql").read_text(
+                encoding="utf-8"
+            )
         )
         db.execute("INSERT INTO jobs(customer,state,created) VALUES('a','review',100)")
+        db.commit()
+    finally:
+        db.close()
     store = Store(path)
     job = store.list_rows("SELECT * FROM jobs")[0]
     assert job["review_revision"] == 0 and job["base_snapshot"] is None

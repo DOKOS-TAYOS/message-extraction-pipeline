@@ -1,0 +1,4 @@
+source,sender,user_id
+bridge,synthetic-a,U1
+whatsapp,synthetic-a,U2
+bridge,synthetic-empty,U3

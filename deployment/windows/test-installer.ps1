@@ -70,6 +70,30 @@ foreach ($script in @('setup_audio.py', 'audio_smoke.py', 'audio_smoke_common.py
         throw "Required operational script missing: $script"
     }
 }
+# Verify the selected offline pilot modules with the installed interpreter and
+# installed launcher, in separate synthetic roots. Never repurpose the orders state.
+$pilotPython = Join-Path $release '.venv\Scripts\python.exe'
+$pilotLauncher = Join-Path $release 'deployment\windows\launch.py'
+foreach ($pilot in @(
+    @{ Name = 'time'; Action = 'prepare-time-pilot'; Database = 'time_tracking.sqlite3' },
+    @{ Name = 'report'; Action = 'prepare-report-pilot'; Database = 'work_reports.sqlite3' }
+)) {
+    $pilotState = Join-Path $Fixture ('pilot-' + $pilot.Name)
+    Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', $pilot.Action, $pilotState)
+    Invoke-Checked $pilotPython @('-I', $pilotLauncher, 'pilot-preflight', '--state-dir', $pilotState)
+    if (@(Get-ChildItem -LiteralPath (Join-Path $pilotState 'data') -Filter '*.sqlite3' -File).Count) {
+        throw 'Pilot preflight opened a database.'
+    }
+    Invoke-Checked $pilotPython @('-I', $pilotLauncher, 'pilot-check', '--state-dir', $pilotState)
+    $databases = @(Get-ChildItem -LiteralPath (Join-Path $pilotState 'data') -Filter '*.sqlite3' -File)
+    if ($databases.Count -ne 1 -or $databases[0].Name -ne $pilot.Database) {
+        throw 'Pilot opened the wrong database.'
+    }
+}
+Wait-DeploymentReady
+Write-Host 'Installed launcher checked both isolated supervised modules without changing the orders service.'
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'seed-pilots', $Fixture)
+
 # Provision only synthetic CI audio, outside both replaceable release slots.
 # The independent base interpreter must also survive the application update.
 $audioQualification = Join-Path $state 'audio-qualification'
@@ -249,6 +273,15 @@ if (-not (Select-String -LiteralPath $operations -Pattern 'Application shutdown 
     throw 'The application did not complete graceful shutdown.'
 }
 Write-Host 'Installer recovered the interrupted update and preserved the synthetic order.'
+$updatedRelease = $newTask.Actions[0].WorkingDirectory
+foreach ($name in @('time', 'report')) {
+    $pilotState = Join-Path $Fixture ('pilot-' + $name)
+    Invoke-Checked (Join-Path $updatedRelease '.venv\Scripts\python.exe') @(
+        '-I', (Join-Path $updatedRelease 'deployment\windows\launch.py'),
+        'pilot-check', '--state-dir', $pilotState
+    )
+}
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify-pilots', $Fixture)
 Test-InstalledAudioAsService $newTask.Actions[0].WorkingDirectory
 Write-Host 'The separate optional runtime survived the installed application update.'
 
@@ -271,4 +304,89 @@ Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify', $s
 if (-not (Test-Path -LiteralPath (Join-Path $audioQualification 'runtime\catalog.json'))) {
     throw 'Uninstall removed the separate optional audio runtime.'
 }
+Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', 'verify-pilots', $Fixture)
 Write-Host 'Uninstall removed the application runtime and preserved configuration, catalog, optional audio runtime, and the synthetic order.'
+
+
+# The preceding deployment was fully synthetic and has been uninstalled.
+# Preserve its state rather than repurposing it. Exercise each explicitly
+# selected module in the same native install/update/uninstall lifecycle.
+Move-Item -LiteralPath $state -Destination (Join-Path $Fixture 'preserved-orders-state')
+foreach ($pilot in @(
+    @{ Name = 'time'; Module = 'time_tracking'; Database = 'time_tracking.sqlite3' },
+    @{ Name = 'report'; Module = 'work_reports'; Database = 'work_reports.sqlite3' }
+)) {
+    $pilotState = Join-Path $Fixture ('pilot-' + $pilot.Name)
+    Invoke-InstallerTest $Installer @('/LOG', ('/CONFIGDIR="{0}"' -f $pilotState))
+    Wait-DeploymentReady
+    $pilotApp = Get-ManagedTask $appTask
+    $response = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/ready' -TimeoutSec 5
+    if ($response.module -ne $pilot.Module -or (Get-ManagedTask $proxyTask) -or (Get-ManagedFirewall)) {
+        throw 'Wrong selected module or unexpected public ingress.'
+    }
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $state 'data') -Filter '*.sqlite3' -File)
+    if ($files.Count -ne 1 -or $files[0].Name -ne $pilot.Database) {
+        throw 'Native module initialized an inactive database.'
+    }
+    Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', ('seed-installed-' + $pilot.Name), $state)
+    $pilotFiles = @('.env', 'pipeline.toml', 'installation-module', 'data\catalog\current')
+    $pilotHashes = @{}
+    foreach ($file in $pilotFiles) {
+        $pilotHashes[$file] = (Get-FileHash -LiteralPath (Join-Path $state $file)).Hash
+    }
+
+    # Exercise the same interrupted-update boundary as orders, without an
+    # additional installer run. No messages are submitted to a model.
+    Save-DeploymentJournal
+    Stop-Deployment
+    Remove-DeploymentTasks
+    if (-not (Test-Path -LiteralPath $journal -PathType Leaf) -or
+        (Get-ManagedTask $appTask) -or (Get-ManagedTask $proxyTask) -or
+        @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue).Count) {
+        throw 'Could not reproduce the interrupted pilot update boundary.'
+    }
+    Invoke-InstallerTest $Update @('/LOG')
+    Wait-DeploymentReady
+    if ((Get-ManagedTask $appTask).Actions[0].Execute -eq $pilotApp.Actions[0].Execute -or
+        (Test-Path -LiteralPath $journal)) {
+        throw 'Interrupted pilot update was not recovered and committed.'
+    }
+    $response = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/ready' -TimeoutSec 5
+    if ($response.module -ne $pilot.Module -or (Get-ManagedTask $proxyTask) -or (Get-ManagedFirewall)) {
+        throw 'Wrong recovered module or unexpected public ingress.'
+    }
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $state 'data') -Filter '*.sqlite3' -File)
+    if ($files.Count -ne 1 -or $files[0].Name -ne $pilot.Database) {
+        throw 'Recovered module did not preserve its exclusive database.'
+    }
+    foreach ($file in $pilotFiles) {
+        if ((Get-FileHash -LiteralPath (Join-Path $state $file)).Hash -ne $pilotHashes[$file]) {
+            throw "Pilot configuration or catalog pointer changed during recovery: $file"
+        }
+    }
+    Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', ('verify-installed-' + $pilot.Name), $state)
+    Write-Host "Native selected module recovered interrupted update: $($pilot.Module)"
+    $uninstaller = @(Get-ChildItem -LiteralPath $receipt -Filter 'unins*.exe')
+    if ($uninstaller.Count -ne 1) { throw 'Expected one module uninstaller.' }
+    Invoke-InstallerTest $uninstaller[0].FullName @()
+    if ((Get-ManagedTask $appTask) -or (Get-ManagedTask $proxyTask) -or (Get-ManagedFirewall) -or
+        @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue).Count) {
+        throw 'Selected module remained active after uninstall.'
+    }
+    foreach ($slot in $slots) {
+        if (Test-Path -LiteralPath (Join-Path $install $slot)) { throw 'A pilot release remains after uninstall.' }
+    }
+    if (Test-Path -LiteralPath $journal) { throw 'A pilot update journal remains after uninstall.' }
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $state 'data') -Filter '*.sqlite3' -File)
+    if ($files.Count -ne 1 -or $files[0].Name -ne $pilot.Database) {
+        throw 'Uninstall did not preserve the exclusive pilot database.'
+    }
+    foreach ($file in $pilotFiles) {
+        if ((Get-FileHash -LiteralPath (Join-Path $state $file)).Hash -ne $pilotHashes[$file]) {
+            throw "Pilot configuration or catalog pointer changed during uninstall: $file"
+        }
+    }
+    Invoke-Checked $TestPython @('-m', 'tests.windows_install_fixture', ('verify-installed-' + $pilot.Name), $state)
+    Move-Item -LiteralPath $state -Destination (Join-Path $Fixture ('preserved-' + $pilot.Name + '-state'))
+    Write-Host "Native selected module install, recovery, update and uninstall passed: $($pilot.Module)"
+}

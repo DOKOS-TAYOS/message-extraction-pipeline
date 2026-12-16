@@ -30,6 +30,8 @@ max_wait_seconds = 60
 timezone = "Europe/Madrid"
 
 [task]
+# Optional static selector; orders is the only implemented module.
+# module = "orders"
 # Optional UTF-8 business instructions, relative to the working directory.
 # Appended to the existing order prompt; deterministic rules still apply.
 instructions_file = ""

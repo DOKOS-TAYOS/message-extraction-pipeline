@@ -16,6 +16,23 @@ relative to the application's working directory unless absolute. Unknown TOML
 fields and invalid types fail startup instead of being silently ignored.
 Restart the application after changes. There is no live module loading. If using the full TOML example, fill in the input tables and model before starting; empty values in the example override existing matching `.env` settings. For Docker, use the existing `.env` settings unless you explicitly mount the TOML and instruction files into the container and configure their paths.
 
+## Active module
+
+The static installation selector is `MEP_MODULE=orders` in the environment or
+`module = "orders"` under `[task]` in TOML (same precedence rules as above).
+Omission preserves the existing orders deployment, including `orders.sqlite3`
+and XLSX/JSON exports. Only orders is available in the normal service; other names are rejected
+before loading business files or creating the database. Explicit offline
+time_tracking and work_reports pilot checks are described in
+[Module acceptance](MODULE_ACCEPTANCE.md). This is not a plugin
+path or an inference-based router. Do not repurpose the data directory for a
+different module. The orders database now carries the module-specific SQLite
+application ID (0x4D45504F). Known unmarked orders schemas are migrated and
+marked transactionally; incompatible IDs or schemas are rejected before DDL
+or journal-mode changes. The identifier is a compatibility guard, not a
+cryptographic signature. Use only trusted app-owned database files, back up
+the data directory before upgrades, and never manually change the ID.
+
 ## Inputs and outputs
 
 Use native WhatsApp sources (one or several numbers under one Meta app) or

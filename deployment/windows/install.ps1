@@ -44,11 +44,11 @@ try {
     $seedFiles = @('.env', 'pipeline.toml', 'instructions.txt', 'data\catalog.xlsx', 'data\template.xlsx', 'config\mapping.json')
     if (-not (Test-Path -LiteralPath $marker)) {
         if (-not $legacy) {
-            if (-not $ConfigDirectory) { throw 'Select the private setup folder with .env and data\catalog.xlsx.' }
-            foreach ($file in @('.env', 'data\catalog.xlsx')) {
-                if (-not (Test-Path -LiteralPath (Join-Path $ConfigDirectory $file) -PathType Leaf)) {
-                    throw "Missing configuration file: $file"
-                }
+            if (-not $ConfigDirectory) { throw 'Select the private setup folder.' }
+            if (-not (Test-Path -LiteralPath (Join-Path $ConfigDirectory '.env') -PathType Leaf) -or
+                (-not (Test-Path -LiteralPath (Join-Path $ConfigDirectory 'data\catalog.xlsx') -PathType Leaf) -and
+                 -not (Test-Path -LiteralPath (Join-Path $ConfigDirectory 'data\catalog\current') -PathType Leaf))) {
+                throw 'Missing private environment or selected module catalog.'
             }
         }
         Initialize-PrivateState
@@ -134,6 +134,26 @@ try {
     }
     Invoke-Checked $venv @('-I', '-m', 'pip', 'check')
     $launcher = Join-Path $release 'deployment\windows\launch.py'
+    $module = Invoke-Checked $venv @('-I', $launcher, 'installation-module', '--state-dir', $state)
+    if ($module -notin @('orders', 'time_tracking', 'work_reports')) { throw 'Unknown installed module.' }
+    $moduleMarker = Join-Path $state 'installation-module'
+    if ($oldApp -and -not (Test-Path -LiteralPath $moduleMarker) -and $module -ne 'orders') {
+        throw 'An existing orders deployment cannot be converted in place.'
+    }
+    if ($module -ne 'orders') {
+        if ($public -or $PublicJson) { throw 'Supervised modules are loopback-only.' }
+        $catalog = Join-Path $data 'catalog'
+        Assert-RealDirectory $catalog
+        if (-not (Test-Path -LiteralPath $catalog)) {
+            if (-not $ConfigDirectory -or $oldApp) { throw 'Missing published pilot catalog.' }
+            $seed = Join-Path $ConfigDirectory 'data\catalog'
+            Assert-RealDirectory $seed
+            Invoke-Checked $venv @('-I', $launcher, 'seed-catalog', '--state-dir', $state, '--catalog-source', $seed)
+            # Moved staging directories may retain a private DACL on Python 3.13.
+            Set-InstallAcl $catalog 'RX'
+            Invoke-Checked 'icacls.exe' @((Join-Path $catalog '*'), '/reset', '/T')
+        }
+    }
 
     if ($public) {
         $storage = Join-Path $state 'proxy'
@@ -154,6 +174,9 @@ try {
     # Validate the staged application while the current release is still serving.
     # Do not open or migrate its live database during staging.
     Invoke-Checked $venv @('-I', $launcher, 'preflight', '--state-dir', $state)
+    if (-not (Test-Path -LiteralPath $moduleMarker)) {
+        [IO.File]::WriteAllText($moduleMarker, $module, [Text.Encoding]::ASCII)
+    }
 
     Save-DeploymentJournal
     try {

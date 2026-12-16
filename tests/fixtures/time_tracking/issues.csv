@@ -1,0 +1,4 @@
+issue_id,project_id,epic_id,period_id,title,description,aliases
+QS-1,P1,E1,S1,Write report,Technical report,report|informe
+MEET-1,P2,E2,S1,Indra meeting,Synthetic coordination,Indra
+MEET-2,P2,E2,S0,Qualcomm minutes,Synthetic minutes,Qualcomm|actas

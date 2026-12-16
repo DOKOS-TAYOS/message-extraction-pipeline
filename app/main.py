@@ -31,14 +31,15 @@ from starlette.datastructures import FormData
 
 from app.audio import AUDIO_BATCH_TIMEOUT
 from app.domain import Catalog, Extraction, Line, Order, check_order
-from app.excel import read_catalog, read_mapping
 from app.flow import detail as flow_detail
 from app.flow import overview as flow_overview
 from app.meta import valid_signature
+from app.module_spec import select_module
 from app.observability import Telemetry, failure_code
 from app.operator_api import operator_router
+from app.order_module import load_catalog_and_output, open_order_store, run_worker
 from app.order_task import build_request, validate_result
-from app.outputs import ExcelOutput, JsonOutput, Output
+from app.outputs import Output
 from app.providers import Provider, StructuredRequest
 from app.security import WindowLimit
 from app.settings import Settings
@@ -50,8 +51,6 @@ from app.sources import (
     identity,
     source_configs,
 )
-from app.store import Store
-from app.worker import run_worker
 
 TEMPLATES = Environment(
     loader=FileSystemLoader(Path(__file__).with_name("templates")),
@@ -75,21 +74,6 @@ def page(template: str, title: str, status: int = 200, **context: Any) -> HTMLRe
     return HTMLResponse(html, status_code=status)
 
 
-def load_catalog_and_output(
-    settings: Settings, output: Output | None = None
-) -> tuple[Catalog, Output]:
-    """Validate business files without opening or migrating the live database."""
-    mapping = read_mapping(settings.config)
-    catalog = read_catalog(settings.data / "catalog.xlsx", mapping)
-    output = output or (
-        ExcelOutput(settings.data / "template.xlsx", mapping, catalog)
-        if settings.output_format == "xlsx"
-        else JsonOutput()
-    )
-    output.render([])
-    return catalog, output
-
-
 def create_app(
     settings: Settings | None = None,
     *,
@@ -105,6 +89,7 @@ def create_app(
 ) -> FastAPI:
     s = settings or Settings.from_env()
     s.validate(custom_provider=provider is not None)
+    module = select_module(s.module)
     catalog, output = load_catalog_and_output(s, output)
     whatsapp = [
         WhatsAppSource(name, phone)
@@ -117,7 +102,7 @@ def create_app(
         for name, key in source_configs(s.json_sources).items()
     }
     audio_sources = audio_source_names(s.whatsapp_audio_sources)
-    store = Store(s.data / "orders.sqlite3")
+    store = open_order_store(s)
     stop = threading.Event()
     telemetry = Telemetry()
 
@@ -153,6 +138,7 @@ def create_app(
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
+    app.state.module_id = module.identifier
     app.state.telemetry = telemetry
     auth = HTTPBasic()
     failures = WindowLimit(s.auth_failures_per_minute)

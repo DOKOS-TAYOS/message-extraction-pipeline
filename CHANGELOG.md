@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Integrated time extraction 2.1 into the separate `time_tracking` pilot worker,
+  retaining local validation, persistence and mandatory human review.
+
 - Prepare a release-pinned Caddy container with corrected Go dependencies,
   a no-exception vulnerability gate and a synthetic HTTPS/proxy smoke test.
 

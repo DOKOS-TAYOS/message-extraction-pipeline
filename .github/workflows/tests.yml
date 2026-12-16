@@ -42,6 +42,21 @@ jobs:
           & $python -m pip check
           & $python -m scripts.dependency_licenses
           & $python -m pytest -q
+      - name: Compare independent baseline and candidate worker checkouts
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          baseline=086cae965575cdb34e6ea7d5ca09d58cce180a61
+          git fetch --no-tags --depth=1 origin "$baseline" "$CANDIDATE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/mep-baseline" "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/mep-candidate" "$CANDIDATE_SHA"
+          .venv/bin/python -m scripts.independent_worker_replay \
+            --baseline-root "$RUNNER_TEMP/mep-baseline" \
+            --candidate-root "$RUNNER_TEMP/mep-candidate" \
+            --candidate-sha "$CANDIDATE_SHA"
 
   quality-and-secrets:
     runs-on: ubuntu-latest

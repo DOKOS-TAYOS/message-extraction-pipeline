@@ -8,8 +8,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
+from app import inference_store, order_context, order_store
+from app.db_identity import (
+    mark_orders_database,
+    require_orders_identity,
+    validate_orders_database,
+)
 from app.domain import Order
-from app.recovery import InferenceFailure, retry_delay
+from app.inbox import claim_next, select_next_batch
+from app.recovery import InferenceFailure
 from app.security import private_file
 from app.sources import AUDIO_PENDING_TEXT, AudioMessage
 
@@ -119,10 +126,16 @@ class Store:
         for suffix in ("-wal", "-shm"):
             sidecar = Path(str(path) + suffix)
             private_file(sidecar, create=False)
-        db = sqlite3.connect(path)
+        db = sqlite3.connect(path, timeout=15, isolation_level=None)
         try:
-            db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(SCHEMA)
+            # Validate and migrate under one write lock. executescript would
+            # implicitly commit the existing transaction.
+            db.execute("BEGIN IMMEDIATE")
+            validate_orders_database(db, SCHEMA)
+            # SCHEMA contains only static table/index DDL, not trigger bodies.
+            for statement in SCHEMA.split(";"):
+                if statement.strip():
+                    db.execute(statement)
             # Additive migration; existing pending reviews retain their version checks.
             columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
             for name, definition in (
@@ -155,7 +168,12 @@ class Store:
                     AND a.media_id IS NOT NULL)
                 BEGIN SELECT RAISE(ABORT,'Resolve pending audio with audio-aware worker'); END
                 """)
+            mark_orders_database(db)
             db.commit()
+            db.execute("PRAGMA journal_mode=WAL")
+        except BaseException:
+            db.rollback()
+            raise
         finally:
             db.close()
 
@@ -166,6 +184,7 @@ class Store:
         try:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            require_orders_identity(db)
             yield db
             db.commit()
         except BaseException:
@@ -281,172 +300,38 @@ class Store:
         with self.tx(True) as db:
             db.execute("UPDATE jobs SET state='queued' WHERE state='processing'")
 
-    @staticmethod
-    def _open_order(db: sqlite3.Connection, customer: str) -> sqlite3.Row | None:
-        return db.execute(
-            "SELECT * FROM orders WHERE customer=? AND status='open'", (customer,)
-        ).fetchone()
-
-    @staticmethod
-    def _same_base(job: dict, current: sqlite3.Row | None) -> bool:
-        return job["base_order"] == (current["id"] if current else None) and job[
-            "base_version"
-        ] == (current["version"] if current else None)
-
-    @staticmethod
-    def _snapshot(value: str | None) -> str:
-        if value:
-            order = Order.model_validate_json(value)
-            if order.lines:
-                return order.model_dump_json()
-        return "null"
-
-    @classmethod
-    def _capture(cls, db: sqlite3.Connection, jid: int, customer: str) -> None:
-        current = cls._open_order(db, customer)
-        previous = db.execute(
-            """SELECT id,proposed FROM jobs WHERE customer=? AND id<?
-            AND state='review' ORDER BY id DESC LIMIT 1""",
-            (customer, jid),
-        ).fetchone()
-        snapshot = current["snapshot"] if current else None
-        if previous and previous["proposed"] is not None:
-            snapshot = previous["proposed"]
-        db.execute(
-            """UPDATE jobs SET base_order=?,base_version=?,base_snapshot=?,context_job=?
-            WHERE id=?""",
-            (
-                current["id"] if current else None,
-                current["version"] if current else None,
-                cls._snapshot(snapshot),
-                previous["id"] if previous else None,
-                jid,
-            ),
-        )
+    _open_order = staticmethod(order_context.open_order)
+    _same_base = staticmethod(order_context.same_base)
+    _snapshot = staticmethod(order_context.canonical_snapshot)
+    _capture = staticmethod(order_context.capture)
 
     @staticmethod
     def _next_batch(
         db: sqlite3.Connection, now: float, debounce: int, max_wait: int, limit: int
     ) -> tuple[str, list[str]] | None:
-        # A review does not block inference. A pending retry still preserves
-        # processing order for that contact, but not for other contacts.
-        customers = db.execute(
-            """SELECT customer FROM messages m WHERE job_id IS NULL
-            AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.customer=m.customer
-            AND j.state IN ('queued','processing'))
-            GROUP BY customer ORDER BY MIN(received),customer"""
-        )
-        for row in customers:
-            customer = row["customer"]
-            messages = db.execute(
-                """SELECT id,received FROM messages WHERE customer=? AND job_id IS NULL
-                ORDER BY received,id LIMIT ?""",
-                (customer, limit),
-            ).fetchall()
-            first = last = messages[0]["received"]
-            ids = []
-            for message in messages:
-                received = message["received"]
-                if ids and (
-                    (debounce > 0 and received - last >= debounce)
-                    or (max_wait > 0 and received - first >= max_wait)
-                ):
-                    break
-                ids.append(message["id"])
-                last = received
-            if (
-                len(ids) < len(messages)
-                or len(ids) == limit
-                or now - last >= debounce
-                or now - first >= max_wait
-            ):
-                return customer, ids
-        return None
+        return select_next_batch(db, now, debounce, max_wait, limit)
 
     def claim(self, debounce: int, max_wait: int, max_messages: int) -> dict | None:
         now = time.time()
         with self.tx(True) as db:
-            if db.execute(
-                "SELECT 1 FROM inference_pause WHERE next_retry_at>?", (now,)
-            ).fetchone():
-                return None
-            job = db.execute(
-                """SELECT * FROM jobs j WHERE state='queued' AND next_attempt<=?
-                AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.customer=j.customer
-                AND p.id<j.id AND p.state IN ('queued','processing'))
-                ORDER BY id LIMIT 1""",
-                (now,),
-            ).fetchone()
-            if job:
-                jid = job["id"]
-                # Reprocessing explicitly clears the captured context.
-                if job["base_snapshot"] is None and job["review_revision"]:
-                    self._capture(db, jid, job["customer"])
-            else:
-                batch = self._next_batch(db, now, debounce, max_wait, max_messages)
-                if batch is None:
-                    return None
-                customer, ids = batch
-                jid = db.execute(
-                    "INSERT INTO jobs(customer,state,created) VALUES(?,'queued',?)",
-                    (customer, now),
-                ).lastrowid
-                self._capture(db, jid, customer)
-                db.executemany(
-                    "UPDATE messages SET job_id=? WHERE id=?",
-                    ((jid, mid) for mid in ids),
-                )
-            db.execute(
-                "UPDATE jobs SET state='processing', attempts=attempts+1, "
-                "audio_claim_attempt=attempts+1 WHERE id=?",
-                (jid,),
+            return claim_next(
+                db,
+                now,
+                debounce,
+                max_wait,
+                max_messages,
+                capture_context=self._capture,
+                needs_recapture=order_context.needs_recapture,
+                select_batch=self._next_batch,
             )
-            return dict(db.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())
 
-    @staticmethod
-    def _context(db: sqlite3.Connection, job: dict) -> tuple[Order | None, list[dict]]:
-        snapshot = job.get("base_snapshot")
-        if snapshot is None:
-            record = db.execute(
-                "SELECT snapshot FROM orders WHERE id=?", (job["base_order"],)
-            ).fetchone()
-            snapshot = record["snapshot"] if record else "null"
-        rows = db.execute(
-            "SELECT id, text, ts FROM messages WHERE job_id=? ORDER BY ts, received, id",
-            (job["id"],),
-        ).fetchall()
-        current = Order.model_validate_json(snapshot) if snapshot != "null" else None
-        return current, [dict(row) for row in rows]
+    _context = staticmethod(order_context.context)
 
     def context(self, job: dict) -> tuple[Order | None, list[dict]]:
         with self.tx() as db:
             return self._context(db, job)
 
-    @classmethod
-    def _review_gate(cls, db: sqlite3.Connection, job: dict) -> dict:
-        earlier = db.execute(
-            """SELECT id FROM jobs WHERE customer=? AND id<?
-            AND state IN ('queued','processing','review') ORDER BY id LIMIT 1""",
-            (job["customer"], job["id"]),
-        ).fetchone()
-        if earlier:
-            return {"state": "blocked", "earlier_job": earlier["id"]}
-        current = cls._open_order(db, job["customer"])
-        predecessor = job.get("context_job")
-        if predecessor is not None:
-            previous = db.execute(
-                "SELECT state FROM jobs WHERE id=?", (predecessor,)
-            ).fetchone()
-            actual = cls._snapshot(current["snapshot"] if current else None)
-            if (
-                previous is None
-                or previous["state"] != "applied"
-                or actual != job["base_snapshot"]
-            ):
-                return {"state": "stale", "earlier_job": predecessor}
-        elif not cls._same_base(job, current):
-            return {"state": "stale", "earlier_job": None}
-        return {"state": "ready", "earlier_job": None}
+    _review_gate = staticmethod(order_context.review_gate)
 
     def review_gate(self, job: dict) -> dict:
         with self.tx() as db:
@@ -494,30 +379,9 @@ class Store:
 
     def reprocess(self, jid: int, revision: int | None, actor: str) -> None:
         with self.tx(True) as db:
-            row = db.execute(
-                "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
-            ).fetchone()
-            if not row:
-                raise ValueError("La revisión ya no está pendiente.")
-            job = dict(row)
-            self._check_revision(job, revision)
-            if self._review_gate(db, job)["state"] == "blocked":
-                raise ValueError("Resuelve primero el lote anterior.")
-            db.execute(
-                """UPDATE jobs SET state='queued',next_attempt=0,base_snapshot=NULL,
-                context_job=NULL,proposed=NULL,review_options=NULL,issues=NULL,result=NULL,
-                retry_baseline=attempts-audio_deferrals,
-                review_revision=review_revision+1 WHERE id=?""",
-                (jid,),
-            )
-            self._audit(db, jid, None, "reprocess", actor, "")
+            order_store.reprocess(db, jid, revision, actor)
 
-    @staticmethod
-    def _check_revision(job: dict, revision: int | None) -> None:
-        if revision != job["review_revision"] and (
-            revision is not None or job["review_revision"] != 0
-        ):
-            raise ValueError("La revisión ha cambiado; vuelve a abrirla.")
+    _check_revision = staticmethod(order_store.check_revision)
 
     def is_late(self, job: dict) -> bool:
         with self.tx() as db:
@@ -541,44 +405,10 @@ class Store:
     ) -> bool:
         """Reserve a call before sending it, including retries and fallback."""
         now = datetime.now(timezone.utc)
-        day = now.date().isoformat()
-        month = day[:7] + "-01"
-        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        month_start = day_start.replace(day=1)
         with self.tx(True) as db:
-            for limit, start in ((daily_calls, day), (monthly_calls, month)):
-                if (
-                    limit
-                    and db.execute(
-                        "SELECT COALESCE(SUM(calls), 0) FROM inference_calls WHERE day>=?",
-                        (start,),
-                    ).fetchone()[0]
-                    >= limit
-                ):
-                    return False
-            for limit, start_time in (
-                (daily_tokens, day_start),
-                (monthly_tokens, month_start),
-            ):
-                if (
-                    limit
-                    and db.execute(
-                        """SELECT COALESCE(SUM(input_tokens+output_tokens), 0)
-                    FROM usage WHERE ts>=?""",
-                        (start_time.timestamp(),),
-                    ).fetchone()[0]
-                    >= limit
-                ):
-                    return False
-            db.execute(
-                """INSERT INTO inference_calls(day,calls) VALUES(?,1)
-                ON CONFLICT(day) DO UPDATE SET calls=calls+1""",
-                (day,),
+            return inference_store.reserve_call(
+                db, now, daily_calls, monthly_calls, daily_tokens, monthly_tokens
             )
-            # A local budget pause is resolved by a successful reservation,
-            # even if the subsequent model request fails for another reason.
-            db.execute("DELETE FROM inference_pause WHERE category='budget'")
-            return True
 
     def purge_processed_text(self, days: int) -> int:
         """Clear only resolved text and model outputs, retaining message IDs."""
@@ -607,20 +437,9 @@ class Store:
             return result.rowcount
 
     def usage(self, jid: int, model: str, usage: dict) -> None:
-        counts = tuple(usage.get(key, 0) for key in ("input_tokens", "output_tokens"))
-        if any(type(n) is not int or not 0 <= n <= 2**31 - 1 for n in counts):
-            raise ValueError("Invalid inference usage counters")
+        counts = inference_store.usage_counts(usage)
         with self.tx(True) as db:
-            db.execute(
-                "INSERT INTO usage(job_id, model, input_tokens, output_tokens, ts) VALUES(?,?,?,?,?)",
-                (
-                    jid,
-                    model,
-                    counts[0],
-                    counts[1],
-                    time.time(),
-                ),
-            )
+            inference_store.record_usage(db, jid, model, counts)
 
     def defer_audio(self, job: dict, pending_before: int) -> bool:
         """Yield only after durable progress, retaining a monotonic attempt ID."""
@@ -654,59 +473,24 @@ class Store:
         """Atomically retain the job and suspend new claims across restarts."""
         now = time.time()
         with self.tx(True) as db:
-            previous = db.execute("SELECT * FROM inference_pause WHERE id=1").fetchone()
-            same = previous is not None and previous["category"] == failure.category
-            failures = previous["failures"] + 1 if same else 1
-            since = previous["since"] if previous is not None else now
-            next_retry = now + retry_delay(
-                failure, failures, transient_seconds, maximum_seconds, action_seconds
+            return inference_store.defer_inference(
+                db,
+                job,
+                failure,
+                now=now,
+                transient_seconds=transient_seconds,
+                maximum_seconds=maximum_seconds,
+                action_seconds=action_seconds,
             )
-            cursor = db.execute(
-                """UPDATE jobs SET state='queued',next_attempt=0,
-                retry_baseline=retry_baseline+1
-                WHERE id=? AND state='processing' AND attempts=?""",
-                (job["id"], job["attempts"]),
-            )
-            if cursor.rowcount != 1:
-                raise ValueError("Inference job changed before deferral")
-            db.execute(
-                """INSERT INTO inference_pause VALUES(1,?,?,?,?,?,?)
-                ON CONFLICT(id) DO UPDATE SET category=excluded.category,
-                code=excluded.code,since=excluded.since,
-                last_failure_at=excluded.last_failure_at,
-                next_retry_at=excluded.next_retry_at,failures=excluded.failures""",
-                (failure.category, failure.code, since, now, next_retry, failures),
-            )
-            return {"next_retry_at": next_retry, "failures": failures}
 
     def clear_inference_pause(self) -> bool:
         """Clear a provider outage after a real successful primary inference."""
         with self.tx(True) as db:
-            return db.execute("DELETE FROM inference_pause WHERE id=1").rowcount == 1
+            return inference_store.clear_pause(db)
 
     @staticmethod
     def _pause_status(db: sqlite3.Connection) -> dict | None:
-        row = db.execute("SELECT * FROM inference_pause WHERE id=1").fetchone()
-        if row is None:
-            return None
-        now = time.time()
-        waiting = db.execute(
-            """SELECT
-            (SELECT COUNT(*) FROM messages WHERE job_id IS NULL) +
-            (SELECT COUNT(*) FROM messages m JOIN jobs j ON m.job_id=j.id
-             WHERE j.state IN ('queued','processing'))"""
-        ).fetchone()[0]
-        return {
-            "category": row["category"],
-            "code": row["code"],
-            "since": row["since"],
-            "last_failure_at": row["last_failure_at"],
-            "next_retry_at": row["next_retry_at"],
-            "failures": row["failures"],
-            "duration_seconds": max(0, int(now - row["since"])),
-            "retry_in_seconds": max(0, int(row["next_retry_at"] - now)),
-            "waiting_messages": waiting,
-        }
+        return inference_store.pause_status(db)
 
     def fail(self, job: dict, reason: str, max_attempts: int) -> None:
         # A time slice that durably completed audio is not a failed attempt.
@@ -729,66 +513,10 @@ class Store:
                 ),
             )
 
-    @staticmethod
-    def _audit(
-        db: sqlite3.Connection,
-        jid: int | None,
-        oid: int | None,
-        action: str,
-        actor: str,
-        detail: str,
-    ) -> None:
-        db.execute(
-            "INSERT INTO audit(job_id, order_id, action, actor, detail, ts) VALUES(?,?,?,?,?,?)",
-            (jid, oid, action, actor, detail, time.time()),
-        )
-
-    def _apply(
-        self, db: sqlite3.Connection, job: dict, order: Order, actor: str
-    ) -> None:
-        current = self._open_order(db, job["customer"])
-        if not self._same_base(job, current):
-            raise ValueError("Order state changed; review required.")
-        snapshot = order.model_dump_json()
-        status = "open" if order.lines else "cancelled"
-        now = time.time()
-        if current:
-            oid = current["id"]
-            db.execute(
-                "UPDATE orders SET snapshot=?, version=version+1, status=?, updated=? WHERE id=?",
-                (snapshot, status, now, oid),
-            )
-        elif order.lines:
-            oid = db.execute(
-                "INSERT INTO orders(customer, snapshot, version, status, updated) VALUES(?,?,1,?,?)",
-                (job["customer"], snapshot, status, now),
-            ).lastrowid
-        else:
-            raise ValueError("No order to cancel.")
-        db.execute(
-            "UPDATE audio_messages SET media_id=NULL WHERE message_id IN "
-            "(SELECT id FROM messages WHERE job_id=?)",
-            (job["id"],),
-        )
-        self._audit(db, job["id"], oid, "apply", actor, snapshot)
-        db.execute(
-            "UPDATE jobs SET state='applied', proposed=?, review_options=NULL, finished=? WHERE id=?",
-            (snapshot, now, job["id"]),
-        )
-
-    def _ignore(
-        self, db: sqlite3.Connection, jid: int, actor: str, detail: str
-    ) -> None:
-        db.execute(
-            "UPDATE audio_messages SET media_id=NULL WHERE message_id IN "
-            "(SELECT id FROM messages WHERE job_id=?)",
-            (jid,),
-        )
-        db.execute(
-            "UPDATE jobs SET state='ignored', review_options=NULL, finished=? WHERE id=?",
-            (time.time(), jid),
-        )
-        self._audit(db, jid, None, "ignore", actor, detail)
+    _audit = staticmethod(order_store.write_audit)
+    _apply = staticmethod(order_store.apply_order)
+    _ignore = staticmethod(order_store.ignore_job)
+    _close = staticmethod(order_store.close_order)
 
     def finish(
         self,
@@ -801,47 +529,9 @@ class Store:
         review_options: dict[str, Order | None] | None = None,
     ) -> None:
         with self.tx(True) as db:
-            updated = db.execute(
-                "UPDATE jobs SET proposed=?, review_options=?, issues=?, result=? WHERE id=? AND state='processing' AND attempts=?",
-                (
-                    proposal.model_dump_json() if proposal else None,
-                    json.dumps(
-                        {
-                            scope: order.model_dump() if order is not None else None
-                            for scope, order in review_options.items()
-                        },
-                        ensure_ascii=False,
-                    )
-                    if review_options is not None
-                    else None,
-                    json.dumps(issues, ensure_ascii=False),
-                    result,
-                    job["id"],
-                    job["attempts"],
-                ),
+            order_store.finish(
+                db, job, proposal, issues, result, non_order, auto, review_options
             )
-            if updated.rowcount != 1:
-                raise ValueError("Job is no longer being processed by this attempt.")
-            # A provisional context always requires human review, even if the
-            # predecessor was approved while inference was running.
-            auto = (
-                auto
-                and review_options is None
-                and not job.get("review_revision")
-                and job.get("context_job") is None
-                and not db.execute(
-                    "SELECT 1 FROM audio_messages a JOIN messages m "
-                    "ON a.message_id=m.id WHERE m.job_id=? LIMIT 1",
-                    (job["id"],),
-                ).fetchone()
-                and self._review_gate(db, job)["state"] == "ready"
-            )
-            if auto and not issues and non_order:
-                self._ignore(db, job["id"], "system", "non_order")
-            elif auto and not issues and proposal:
-                self._apply(db, job, proposal, "system")
-            else:
-                db.execute("UPDATE jobs SET state='review' WHERE id=?", (job["id"],))
 
     def resolve(
         self,
@@ -853,68 +543,11 @@ class Store:
         scope: str | None = None,
     ) -> None:
         with self.tx(True) as db:
-            row = db.execute(
-                "SELECT * FROM jobs WHERE id=? AND state='review'", (jid,)
-            ).fetchone()
-            if not row:
-                raise ValueError("Review is no longer pending.")
-            job = dict(row)
-            self._check_revision(job, revision)
-            gate = self._review_gate(db, job)
-            if gate["state"] == "blocked":
-                raise ValueError("Resuelve primero el lote anterior.")
-            if order is None:
-                self._ignore(db, jid, actor, "manual")
-                return
-            if gate["state"] == "stale":
-                raise ValueError("Contexto desactualizado. Reprocesa el lote.")
-            expected_scope = "new" if new_order else "apply"
-            if (
-                order.lines
-                and (job["review_options"] is not None or scope is not None)
-                and scope != expected_scope
-            ):
-                raise ValueError("Selecciona explícitamente el alcance del pedido.")
-            if job["context_job"] is not None:
-                current = self._open_order(db, job["customer"])
-                job.update(
-                    base_order=current["id"] if current else None,
-                    base_version=current["version"] if current else None,
-                )
-            if new_order:
-                current = self._open_order(db, job["customer"])
-                if not current or not self._same_base(job, current) or not order.lines:
-                    raise ValueError("No matching open order to close.")
-                self._close(db, current["id"], actor, jid, "new order")
-                job.update(base_order=None, base_version=None)
-            self._apply(db, job, order, actor)
-
-    def _close(
-        self, db: sqlite3.Connection, oid: int, actor: str, jid: int | None, detail: str
-    ) -> None:
-        db.execute(
-            "UPDATE orders SET status='closed', version=version+1, updated=? WHERE id=?",
-            (time.time(), oid),
-        )
-        self._audit(db, jid, oid, "close", actor, detail)
+            order_store.resolve(db, jid, order, actor, new_order, revision, scope)
 
     def close(self, oid: int, actor: str) -> None:
         with self.tx(True) as db:
-            row = db.execute(
-                "SELECT * FROM orders WHERE id=? AND status='open'", (oid,)
-            ).fetchone()
-            if not row:
-                raise ValueError("Order is not open.")
-            pending = db.execute(
-                """
-                SELECT 1 FROM jobs WHERE customer=? AND state IN ('queued','processing','review')
-                UNION SELECT 1 FROM messages WHERE customer=? AND job_id IS NULL LIMIT 1
-            """,
-                (row["customer"], row["customer"]),
-            ).fetchone()
-            if pending:
-                raise ValueError("Customer has unresolved messages.")
-            self._close(db, oid, actor, None, "")
+            order_store.close(db, oid, actor)
 
     def list_rows(self, sql: str, args: tuple = ()) -> list[dict]:
         with self.tx() as db:
@@ -958,20 +591,4 @@ class Store:
 
     def export_rows(self, delivery: str | None) -> list[dict]:
         with self.tx() as db:
-            pending = db.execute("""
-                SELECT 1 FROM messages WHERE job_id IS NULL
-                UNION SELECT 1 FROM jobs WHERE state IN ('queued','processing','review') LIMIT 1
-            """).fetchone()
-            if pending:
-                raise ValueError(
-                    "Resolve all pending messages before exporting to avoid stale orders."
-                )
-            rows = db.execute(
-                "SELECT * FROM orders WHERE status IN ('open','closed') ORDER BY id"
-            )
-            return [
-                dict(row)
-                for row in rows
-                if not delivery
-                or Order.model_validate_json(row["snapshot"]).delivery_date == delivery
-            ]
+            return order_store.export_rows(db, delivery)

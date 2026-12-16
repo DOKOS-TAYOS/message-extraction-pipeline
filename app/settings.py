@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
+from app.module_spec import select_module
 from app.pipeline_config import load_pipeline_config, read_task_instructions
 from app.sources import audio_source_names, source_configs
 
@@ -72,9 +73,10 @@ class Settings:
     ai_daily_token_limit: int = 0
     ai_monthly_token_limit: int = 0
     text_retention_days: int = 0
+    module: str = "orders"
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls, *, allow_pilot: bool = False) -> "Settings":
         env_file = Path(os.environ.get("MEP_ENV_FILE", ".env"))
         if "MEP_ENV_FILE" in os.environ and not env_file.is_file():
             raise ValueError("Configured MEP_ENV_FILE does not exist.")
@@ -93,6 +95,9 @@ class Settings:
         e = dict(os.environ)
         if pipeline_file.is_file():
             e.update(load_pipeline_config(pipeline_file))
+        module = select_module(e.get("MEP_MODULE", "orders"), allow_pilot=allow_pilot)
+        if module.identifier != "orders" and e.get("TASK_INSTRUCTIONS_FILE", ""):
+            raise ValueError("Order instructions are not supported in module pilots.")
         for flag in (
             "DEMO_MODE",
             "AUTO_ACCEPT",
@@ -129,7 +134,7 @@ class Settings:
             audio_secondary_policy=e.get("AUDIO_SECONDARY_POLICY", "always"),
             audio_azure_resource=e.get("AUDIO_AZURE_RESOURCE", ""),
             json_sources=e.get("JSON_SOURCES", "{}"),
-            output_format=e.get("OUTPUT_FORMAT", "xlsx"),
+            output_format=e.get("OUTPUT_FORMAT", module.output_formats[0]),
             ai_provider=e.get("AI_PROVIDER", "openai"),
             ai_base_url=e.get("AI_BASE_URL", ""),
             ai_api_key=e.get("AI_API_KEY", ""),
@@ -160,11 +165,13 @@ class Settings:
             ai_daily_token_limit=int(e.get("AI_DAILY_TOKEN_LIMIT", "0")),
             ai_monthly_token_limit=int(e.get("AI_MONTHLY_TOKEN_LIMIT", "0")),
             text_retention_days=int(e.get("TEXT_RETENTION_DAYS", "0")),
+            module=module.identifier,
         )
 
     def validate(self, *, custom_provider: bool = False) -> None:
         from zoneinfo import ZoneInfo
 
+        module = select_module(self.module)
         ZoneInfo(self.timezone)
         recovery_intervals = (
             self.ai_recovery_transient_seconds,
@@ -266,7 +273,7 @@ class Settings:
             raise ValueError("Use independent authentication secrets.")
         if self.text_retention_days > 36500:
             raise ValueError("Text retention exceeds the supported range.")
-        if self.output_format not in {"xlsx", "json"}:
+        if self.output_format not in module.output_formats:
             raise ValueError("Unknown output format.")
         if not self.demo and not (self.meta_phone_id or phones or bridges):
             raise ValueError("Production requires at least one source.")

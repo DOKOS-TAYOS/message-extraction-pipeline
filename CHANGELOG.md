@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Resolve repeated date references by their position inside each activity's
+  evidence, and separate export-field, evidence-support and literal-oracle
+  evaluation for time records.
+
 - Integrated time extraction 2.1 into the separate `time_tracking` pilot worker,
   retaining local validation, persistence and mandatory human review.
 

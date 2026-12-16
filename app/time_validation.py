@@ -104,9 +104,37 @@ def _duration_matches(
     )
 
 
-def _date_is_quoted(text: str, evidence: str) -> bool:
+def _date_is_quoted(
+    text: str, evidence: str, span: tuple[int, int] | None = None
+) -> bool:
+    if not evidence:
+        return False
     pattern = r"(?<![\w/-])" + re.escape(evidence) + r"(?![\w/-])"
-    return _unique_span(text, evidence) is not None and bool(re.search(pattern, text))
+    matches = list(re.finditer(pattern, text))
+    if span is None:
+        return len(matches) == 1
+
+    scoped_matches = [
+        match
+        for match in matches
+        if span[0] <= match.start() and match.end() <= span[1]
+    ]
+    if scoped_matches:
+        if len(scoped_matches) != 1:
+            return False
+        date_markers = [
+            marker
+            for marker in _DATE_MARKER.finditer(text)
+            if span[0] <= marker.start() and marker.end() <= span[1]
+        ]
+        return (
+            len(date_markers) == 1
+            and date_markers[0].span() == scoped_matches[0].span()
+        )
+
+    # A sole explicit date may apply to several activities even when its quote
+    # is outside a later activity's evidence span.
+    return len(matches) == 1 and sum(1 for _ in _DATE_MARKER.finditer(text)) == 1
 
 
 _DATE_MARKER = re.compile(
@@ -165,7 +193,7 @@ def validate_time(
             issues.append("implicit_date")
         else:
             if activity.date_evidence is None or not _date_is_quoted(
-                context.text, activity.date_evidence
+                context.text, activity.date_evidence, span
             ):
                 issues.append("invalid_date_evidence")
                 continue

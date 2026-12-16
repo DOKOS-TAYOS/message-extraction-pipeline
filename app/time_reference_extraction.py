@@ -155,8 +155,10 @@ def restore_reference_extraction(
             # A single explicit date may apply to multiple activities. Do not
             # guess associations between several different date markers.
             contained_dates = [ref for ref in table.dates if ref.inside(span)]
-            if (len(table.dates) == 1 or contained_dates == [date_ref]) and (
-                _date_is_quoted(table.message, date_ref.quote)
+            one_shared_date = len(table.dates) == 1
+            date_is_activity_local = contained_dates == [date_ref]
+            if (one_shared_date or date_is_activity_local) and _date_is_quoted(
+                table.message, date_ref.quote, span
             ):
                 date_evidence = masking.restore(date_ref.quote)
                 resolved = resolve_date(date_evidence, message_date)

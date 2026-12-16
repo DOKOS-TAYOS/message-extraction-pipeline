@@ -11,6 +11,7 @@ from collections.abc import Hashable, Sequence
 from pathlib import Path
 
 TimeEntry = tuple[str, str, int]  # issue ID, ISO work date, integer minutes
+TimeLiteralEntry = tuple[str, str, int, str]  # export fields plus exact evidence
 ReportFact = tuple[int, str, str]  # source line, kind, exact evidence
 
 
@@ -23,13 +24,45 @@ def score_time_entries(
 ) -> dict[str, int]:
     """Count jointly correct entries; repeated entries never inflate recall."""
     matched = _matched(expected, actual)
+    exact = int(matched == len(expected) == len(actual))
     return {
         "expected_entries": len(expected),
         "predicted_entries": len(actual),
         "matched_entries": matched,
         "missing_entries": len(expected) - matched,
         "unexpected_entries": len(actual) - matched,
-        "exact": int(matched == len(expected) == len(actual)),
+        "exportable_fields_exact": exact,
+        "exact": exact,
+    }
+
+
+def score_time_predictions(
+    expected_exportable: Sequence[TimeEntry],
+    actual_exportable: Sequence[TimeEntry],
+    evidence_validity: Sequence[bool],
+    expected_literal: Sequence[TimeLiteralEntry],
+    actual_literal: Sequence[TimeLiteralEntry],
+) -> dict[str, int]:
+    """Keep export fields, source support and literal-oracle match independent."""
+    if any(type(valid) is not bool for valid in evidence_validity):
+        raise ValueError("Evidence validity must contain booleans.")
+    export_counts = score_time_entries(expected_exportable, actual_exportable)
+    literal_matched = _matched(expected_literal, actual_literal)
+    valid_evidence = sum(evidence_validity)
+    return {
+        **export_counts,
+        "evidence_checked_activities": len(evidence_validity),
+        "evidence_valid_activities": valid_evidence,
+        "evidence_invalid_activities": len(evidence_validity) - valid_evidence,
+        "all_evidence_valid": int(valid_evidence == len(evidence_validity)),
+        "oracle_literal_expected_entries": len(expected_literal),
+        "oracle_literal_predicted_entries": len(actual_literal),
+        "oracle_literal_matched_entries": literal_matched,
+        "oracle_literal_missing_entries": len(expected_literal) - literal_matched,
+        "oracle_literal_unexpected_entries": len(actual_literal) - literal_matched,
+        "oracle_literal_exact": int(
+            literal_matched == len(expected_literal) == len(actual_literal)
+        ),
     }
 
 

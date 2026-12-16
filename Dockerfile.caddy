@@ -1,6 +1,7 @@
 # Temporary official-release build with upstream-patched Go dependencies.
 FROM caddy:2.11.9-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS builder
-ENV GOTOOLCHAIN=local GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
+# Select the exact patched toolchain through the authenticated Go module proxy.
+ENV GOTOOLCHAIN=go1.27.5 GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
 WORKDIR /src/caddy
 RUN git init \
     && git remote add origin https://github.com/caddyserver/caddy.git \
@@ -19,15 +20,16 @@ RUN cp /src/caddy/cmd/caddy/main.go main.go \
        github.com/smallstep/cli-utils@v0.13.0 \
        go.step.sm/crypto@v0.92.0 \
        github.com/go-jose/go-jose/v4@v4.1.9 \
-       golang.org/x/net@v0.62.0 \
+       golang.org/x/net@v0.64.0 \
        github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
     && go mod verify \
     && mkdir -p /out \
     && CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/caddy . \
     && go version -m /out/caddy > /out/build-info.txt \
+    && awk 'NR == 1 && $2 == "go1.27.5" { found=1 } END { exit !found }' /out/build-info.txt \
     && awk '$1 == "dep" && $2 == "github.com/caddyserver/caddy/v2" && $3 == "v2.11.9" { found=1 } END { exit !found }' /out/build-info.txt \
-    && awk '$1 == "dep" && $2 == "golang.org/x/net" && $3 == "v0.62.0" { found=1 } END { exit !found }' /out/build-info.txt \
+    && awk '$1 == "dep" && $2 == "golang.org/x/net" && $3 == "v0.64.0" { found=1 } END { exit !found }' /out/build-info.txt \
     && awk '$1 == "dep" && $2 == "github.com/go-jose/go-jose/v4" && $3 == "v4.1.9" { found=1 } END { exit !found }' /out/build-info.txt \
     && awk '$1 == "dep" && $2 == "github.com/klauspost/compress" && $3 == "v1.20.2" { found=1 } END { exit !found }' /out/build-info.txt \
     && ! grep -F 'github.com/go-jose/go-jose/v3' /out/build-info.txt

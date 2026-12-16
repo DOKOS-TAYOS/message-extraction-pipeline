@@ -140,7 +140,7 @@ def test_repeated_duration_reference_is_position_bound() -> None:
     assert "invalid_duration_evidence" in result.issues
 
 
-def test_shared_explicit_date_and_two_activities() -> None:
+def test_single_explicit_date_applies_to_multiple_activity_spans() -> None:
     message = "Ayer 25 minutos calibración; 30 minutos manual"
     result = execute(
         message,
@@ -157,6 +157,60 @@ def test_shared_explicit_date_and_two_activities() -> None:
     assert len(result.drafts) == 2
     assert {d.issue_id for d in result.drafts} == {"A1", "B1"}
     assert {d.work_date for d in result.drafts} == {date(2026, 12, 13)}
+
+
+def test_repeated_same_date_references_follow_activity_positions() -> None:
+    message = "Hoy 25 minutos calibración; Hoy 30 minutos manual"
+    result = execute(
+        message,
+        [
+            row("Hoy 25 minutos calibración", date_ref="F001"),
+            row(
+                "Hoy 30 minutos manual",
+                candidate="C02",
+                duration_ref="D002",
+                date_ref="F002",
+            ),
+        ],
+    )
+    assert [
+        (draft.issue_id, draft.minutes, draft.work_date) for draft in result.drafts
+    ] == [
+        ("A1", 25, DAY),
+        ("B1", 30, DAY),
+    ]
+
+
+def test_distinct_date_references_follow_activity_positions() -> None:
+    message = "Ayer 25 minutos calibración; Hoy 30 minutos manual"
+    result = execute(
+        message,
+        [
+            row("Ayer 25 minutos calibración", date_ref="F001"),
+            row(
+                "Hoy 30 minutos manual",
+                candidate="C02",
+                duration_ref="D002",
+                date_ref="F002",
+            ),
+        ],
+    )
+    assert [
+        (draft.issue_id, draft.minutes, draft.work_date) for draft in result.drafts
+    ] == [
+        ("A1", 25, date(2026, 12, 13)),
+        ("B1", 30, DAY),
+    ]
+
+
+def test_repeated_date_reference_from_another_activity_is_rejected() -> None:
+    message = "Hoy 25 minutos calibración; Hoy 30 minutos manual"
+    result = execute(
+        message,
+        [row("Hoy 25 minutos calibración", date_ref="F002")],
+    )
+    assert not result.drafts
+    assert "invalid_date_evidence" in result.issues
 
 
 def test_wrong_date_from_other_activity_is_not_accepted() -> None:

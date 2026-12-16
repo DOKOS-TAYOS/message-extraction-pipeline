@@ -10,6 +10,7 @@ from scripts.module_evaluation import (
     score_module_case,
     score_report_facts,
     score_time_entries,
+    score_time_predictions,
     summarize_module_predictions,
 )
 
@@ -26,11 +27,28 @@ def test_time_matches_require_all_three_fields() -> None:
         "matched_entries": 1,
         "missing_entries": 1,
         "unexpected_entries": 2,
+        "exportable_fields_exact": 0,
         "exact": 0,
     }
     assert score_time_entries([], [entry])["exact"] == 0
     assert score_time_entries([], [])["exact"] == 1
     assert score_time_entries([entry, other], [other, entry])["exact"] == 1
+
+
+def test_time_metrics_separate_export_fields_evidence_and_literal_oracle() -> None:
+    expected = [("QS-1", "2026-12-13", 25, "Ayer dediqué 25 minutos a calibración")]
+    counts = score_time_predictions(
+        [("QS-1", "2026-12-13", 25)],
+        [("QS-1", "2026-12-13", 25)],
+        [True],
+        expected,
+        [("QS-1", "2026-12-13", 25, "25 minutos a calibración")],
+    )
+    assert counts["exportable_fields_exact"] == 1
+    assert counts["all_evidence_valid"] == 1
+    assert counts["oracle_literal_exact"] == 0
+    assert counts["oracle_literal_missing_entries"] == 1
+    assert counts["oracle_literal_unexpected_entries"] == 1
 
 
 def test_report_omission_is_not_a_correct_gold_label() -> None:

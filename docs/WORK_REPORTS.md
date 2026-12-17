@@ -44,3 +44,47 @@ templates need representative examples before extending this schema.
 Synthetic tests cover privacy, local authorization, persistence, stale
 revisions, rejection, unsupported or omitted evidence, uncertainty,
 determinism and cross-module database identity. No paid inference.
+
+## Experimental position-bound candidate (reference-1)
+
+`app/report_reference_candidate.py` is an explicit, offline-comparison
+entry point. It is not selected by the pilot router, configuration, or
+production path; the existing `report_task.py` remains unchanged.
+`extract_candidate_report` takes the same arguments and returns the same
+context, extraction and usage as `extract_report`. It reuses the authorized
+request context, masked provider pipeline, output facts, and existing
+`validate_report` contract. The caller still owns budget and timeouts.
+
+The model returns an ordered vector of exactly one category per nonblank
+source line, plus a bounded list of explicit unresolved cross-line conflict
+pairs. The schema fixes the vector length for each request. The local
+processor reconstructs source evidence verbatim, rejects mismatched lengths
+and invalid/duplicate conflict pairs, and projects only referenced conflict
+lines to the existing `uncertain` category. Intrinsic uncertainty is still
+a category. Clear negative statements, resolved corrections and different
+events are not by themselves contradictions. Neither structural validity nor
+source-exact evidence proves the model's categorization or identifies all
+semantic contradictions.
+
+Offline regression checks (no provider network calls):
+
+```sh
+python -m unittest discover -s tests -p test_report_reference_candidate.py
+```
+
+These tests verify authorization, evidence and position identity, strict
+schema constraints, fail-closed references, the existing uncertainty block,
+and matched semantic requests for the actual OpenAI and llama.cpp adapters
+using synthetic HTTP responses. The baseline runtime remains unchanged.
+They do not measure real model accuracy.
+
+Before a live comparison, freeze the candidate, model profiles, equal
+request settings, development labels, and evaluator; use the existing
+`scripts/module_evaluation.py` scorer on the restored predictions. Archive
+provider responses privately to distinguish category/conflict errors from
+evidence/validation errors. Measure exact report and fact accuracy,
+uncertainty recall, false blocking, coverage, latency and usage separately.
+No reserved confirmation data or paid inference is authorized by this
+candidate. Automatic report extraction remains disabled for production;
+a later independent supervised assessment and explicit decision are required
+before any runtime change.

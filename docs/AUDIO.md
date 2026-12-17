@@ -43,8 +43,9 @@ rather than weakening the setup's private-by-default behavior. The script refuse
 binary wheels and downloads the selected pinned model. Parakeet TDT 0.6B
 v3 INT8 is the recommended experimental candidate after the [comparison](AUDIO_MODELS.md).
 It uses sherpa-onnx 2.0.3 on CPU, with faster-whisper's local VAD shared.
-Use `--engine whisper` to install Whisper Small instead. The catalog also
-supports named models and multiple downloads into a shared optional runtime:
+See [Install Whisper Small locally](#install-whisper-small-locally) for
+Whisper setup. The catalog supports named models and multiple downloads into
+a shared optional runtime:
 
 ~~~powershell
 python -m scripts.setup_audio --list-models
@@ -73,12 +74,8 @@ speech yet. Omitting the engine retains the existing Whisper setup behavior;
 the script prints an explicit `AUDIO_ENGINE` value. Local speech recognition
 requires internet only during provisioning and for WhatsApp's API, not for
 recognition itself. Setup checks that the model loads in CPU INT8 mode.
-The Small model download is about 486 MB and Parakeet about 671 MB;
-Base misrecognized the quantity in the synthetic acceptance test on both
-Windows and Linux, even with beam search. Small remains CPU-only. Keep an
-existing Base runtime untouched and provision a new directory if upgrading.
-Download/install time depends on network
-and machine; no low-end laptop benchmark has yet been run. If setup fails,
+The Parakeet model download is about 671 MB. Download time depends on the
+network and machine; no low-end laptop benchmark has yet been run. If setup fails,
 inspect the error, remove only the newly created incomplete runtime after
 confirming its path, and retry. Do not copy model files or dependencies into
 the application's main environment.
@@ -109,6 +106,59 @@ force the language for that engine. Existing configurations without
 `AUDIO_ENGINE` continue using Whisper. No automatic fallback or cloud
 transcription. Existing Meta app secret and webhook
 verification remain required. Restart the service normally.
+
+## Install Whisper Small locally
+
+The installer downloads the pinned faster-whisper/CTranslate2 export of
+Whisper Small (about 486 MB) and checks that it loads with CPU INT8. The
+worker expects a CTranslate2 model directory containing `config.json`,
+`model.bin` and `tokenizer.json`. Keep any `whisper.cpp` GGML/GGUF weights
+with their own runtime.
+
+Run the commands from the repository root with a supported Python. Use a
+fresh directory for each installation and select the instructions for the
+OS that runs the application.
+
+**Windows (PowerShell)**
+
+~~~powershell
+$audioRuntime = Join-Path $env:LOCALAPPDATA 'message-extraction-pipeline\audio-whisper-small'
+python -m scripts.setup_audio --model whisper-small --directory $audioRuntime
+
+$audioPython = Join-Path $audioRuntime 'venv\Scripts\python.exe'
+$audioModel = Join-Path $audioRuntime 'models\whisper-small'
+& $audioPython -I -m pip check
+& $audioPython -I app/audio_worker.py $audioModel es whisper --profile raw --check
+~~~
+
+For a Windows scheduled service, use an administrator-owned runtime path
+and grant the service account read and execute access as described in the
+[Windows deployment instructions](WINDOWS_LOCAL.md).
+
+**Linux or WSL (Bash)**
+
+~~~bash
+audio_runtime="$HOME/.local/share/mep-audio-whisper-small"
+python -m scripts.setup_audio --model whisper-small --directory "$audio_runtime"
+
+audio_python="$audio_runtime/venv/bin/python"
+audio_model="$audio_runtime/models/whisper-small"
+"$audio_python" -I -m pip check
+"$audio_python" -I app/audio_worker.py "$audio_model" es whisper --profile raw --check
+~~~
+
+`--check` loads the local model and exits without transcribing audio. It can
+run offline after installation. Copy the absolute `AUDIO_PYTHON` and
+`AUDIO_MODEL_DIR` values printed by the installer into the application's
+private `.env` and set `AUDIO_ENGINE=whisper`. For Spanish voice notes, use
+`AUDIO_LANGUAGE=es` and `AUDIO_PREPROCESS=raw`. Set up the WhatsApp source
+and its credentials as described above when you are ready to enable audio.
+
+To install another size, use `--model whisper-base` or
+`--model whisper-medium` with a fresh runtime directory and use the matching
+`models/<id>` path. Base previously missed the quantity on the synthetic
+voice fixture on both Windows and Linux. See the
+[audio model comparison](AUDIO_MODELS.md) for the measured differences.
 
 ## Experimental Cohere Nano (Spanish CPU only)
 

@@ -74,6 +74,18 @@ def _strong_ids(text: str, issues: tuple[Issue, ...]) -> frozenset[str]:
     )
 
 
+def _mentions_unassigned_id(text: str, unassigned_ids: frozenset[str]) -> bool:
+    """Check exact local catalog IDs without projecting unassigned metadata."""
+    text = _PSEUDONYM.sub(" ", text)
+    # Match possible IDs once, rather than scanning the text per catalog row.
+    # A trailing sentence period can also delimit an ID.
+    for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9_.-]*", text):
+        for identifier in (token, token.removesuffix(".")):
+            if identifier in unassigned_ids and _exact_id(text, identifier):
+                return True
+    return False
+
+
 def guard_candidate_assignments(
     extraction: TimeExtraction, context: TimeContext, catalog: TimeCatalog
 ) -> TimeExtraction:
@@ -89,6 +101,11 @@ def guard_candidate_assignments(
     if extraction.intent != "log":
         return extraction
     issues = catalog.authorized_issues(context.source, context.sender)
+    unassigned_ids = frozenset(
+        issue.id
+        for issue in catalog.issues
+        if (context.user_id, issue.id) not in catalog.assignments
+    )
     refs = dict(context.references)
     vetoes: list[TimeActivity] = []
     for activity in extraction.activities:
@@ -106,8 +123,12 @@ def guard_candidate_assignments(
         # Whole clauses catch deliberate omission of a contradictory task name.
         # In multi-duration clauses, avoid treating another activity as evidence.
         scope = clause or span
-        strong = _strong_ids(context.text[scope[0] : scope[1]], issues)
-        if strong and strong != {selected}:
+        scoped_text = context.text[scope[0] : scope[1]]
+        strong = _strong_ids(scoped_text, issues)
+        if (strong and strong != {selected}) or (
+            selected not in unassigned_ids
+            and _mentions_unassigned_id(scoped_text, unassigned_ids)
+        ):
             # Existing unresolved_candidate validation/approval gate handles it.
             vetoes.append(activity)
     # Removing a row must not turn a rejected daily total into valid drafts.

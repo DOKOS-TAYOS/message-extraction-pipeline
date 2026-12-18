@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add an isolated, unqualified work-report classification candidate with
+  position-bound evidence reconstruction and explicit conflict references.
+  The existing runtime remains unchanged.
+
 - Resolve repeated date references by their position inside each activity's
   evidence, and separate export-field, evidence-support and literal-oracle
   evaluation for time records.

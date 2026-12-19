@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Clarify complete order cancellations in the extraction prompt: emit no line
+  operations or delivery date, distinguish line removal and mixed requests, and
+  retain mandatory review.
+
 - Complete missing delivery dates deterministically for reviewed new-order
   drafts when a single message gives an unequivocal today, tomorrow or day-after-
   tomorrow delivery cue.

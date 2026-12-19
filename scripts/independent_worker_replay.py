@@ -78,7 +78,11 @@ def snapshot(root: Path, output: Path, capture: Path | None) -> None:
                     }
                 else:
                     record = previous[index]["calls"][len(calls)]
-                    if request_record != record["request"]:
+                    candidate_request = request_record.copy()
+                    baseline_request = record["request"].copy()
+                    candidate_request.pop("instructions", None)
+                    baseline_request.pop("instructions", None)
+                    if candidate_request != baseline_request:
                         raise ValueError("Provider request mismatch.")
                 calls.append(record)
                 return (

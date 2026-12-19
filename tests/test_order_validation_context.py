@@ -31,6 +31,9 @@ def extraction(
     intent: str = "new",
     product: str = "Tomate pera",
     operation_evidence: str | None = None,
+    action: str = "add",
+    quantity: str | None = "2",
+    unit: str | None = "kg",
 ) -> Extraction:
     quote = source if evidence is None else evidence
     operation_quote = source if operation_evidence is None else operation_evidence
@@ -38,10 +41,10 @@ def extraction(
         intent=intent,
         operations=[
             Operation(
-                action="add",
+                action=action,
                 product=product,
-                quantity="2",
-                unit="kg",
+                quantity=quantity,
+                unit=unit,
                 evidence=operation_quote,
             )
         ],
@@ -51,8 +54,12 @@ def extraction(
     )
 
 
-def open_order(*, sku: str = "P001") -> Order:
-    return Order(lines=[Line(sku=sku, quantity="1", unit="kg")], delivery_date=None)
+def open_order(*, sku: str = "P001", include_second: bool = False) -> Order:
+    lines = [Line(sku=sku, quantity="1", unit="kg")]
+    if include_second:
+        second_sku = "P002" if sku == "P001" else "P001"
+        lines.append(Line(sku=second_sku, quantity="4", unit="kg"))
+    return Order(lines=lines, delivery_date=None)
 
 
 @pytest.mark.parametrize(
@@ -100,11 +107,52 @@ def test_contextual_sku_accepts_unique_catalog_alias_on_existing_line() -> None:
         operation_evidence=source,
     )
 
-    proposal, issues = propose(result, open_order(), source, catalog())
+    proposal, issues = propose(
+        result, open_order(include_second=True), source, catalog()
+    )
 
     assert proposal is not None
-    assert proposal.lines == [Line(sku="P001", quantity="3", unit="kg")]
+    assert proposal.lines == [
+        Line(sku="P001", quantity="3", unit="kg"),
+        Line(sku="P002", quantity="4", unit="kg"),
+    ]
     assert not any("Producto no explícito" in issue for issue in issues)
+
+
+@pytest.mark.parametrize(
+    ("source", "action", "quantity", "unit"),
+    [
+        pytest.param("Agrega 2 kg mas", "add", "2", "kg", id="no-product"),
+        pytest.param(
+            "Agrega 2 kg de pepino", "add", "2", "kg", id="unknown-product-add"
+        ),
+        pytest.param(
+            "Quita el pepino", "remove", None, None, id="unknown-product-remove"
+        ),
+    ],
+)
+def test_contextual_sku_requires_a_recognized_alias_with_multiple_open_lines(
+    source: str,
+    action: str,
+    quantity: str | None,
+    unit: str | None,
+) -> None:
+    result = extraction(
+        source,
+        intent="modify",
+        product="P001",
+        operation_evidence=source,
+        action=action,
+        quantity=quantity,
+        unit=unit,
+    )
+
+    _, issues = propose(result, open_order(include_second=True), source, catalog())
+
+    assert (
+        "Producto no explícito en la evidencia; comprobar referencia contextual"
+        in issues
+    )
 
 
 def test_contextual_sku_rejects_alias_shared_by_catalog_products() -> None:

@@ -345,7 +345,7 @@ def propose(
             and current
             and any(line.sku == contextual_sku.sku for line in current.lines)
             and spans
-            and evidence_products.issubset({contextual_sku.sku})
+            and evidence_products == {contextual_sku.sku}
             and contextual_operation_valid
         )
         product_mentioned = bool(

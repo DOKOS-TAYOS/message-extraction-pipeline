@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from app.domain import Catalog, Extraction, Operation, Order, Product, propose
+from app.order_dates import relative_delivery_date
 from app.order_task import validate_result
 from app.settings import Settings
 from app.store import Store
@@ -30,6 +31,63 @@ def message(text: str, date: str = "2026-12-31T23:59:00+01:00") -> dict:
 )
 def test_direct_tomorrow(text: str) -> None:
     assert tomorrow_date([message(text)]) == "2027-01-01"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Ponme 1 kg de tomate para hoy", "2026-12-31"),
+        ("Hoy me traes 1 kg de tomate", "2026-12-31"),
+        ("Ponme 1 kg de tomate para mañana", "2027-01-01"),
+        ("Pedido nuevo para mañana: 9 kilogramos de limones", "2027-01-01"),
+        ("Ponme 1 kg de tomate para pasado mañana", "2027-01-02"),
+        ("Pasado mañana me traes 1 kg de tomate", "2027-01-02"),
+        ("Para pasado mañana, enviad 6 packs de yogures", "2027-01-02"),
+        ("Para hoy, enviad 1 kg de tomate", "2026-12-31"),
+        ("Para pasado mañana, enviad 11.5 kg de tomate", "2027-01-02"),
+    ],
+)
+def test_relative_delivery_date_uses_local_message_day(
+    text: str, expected: str
+) -> None:
+    assert relative_delivery_date([message(text)]) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No me traigas tomate para hoy",
+        "Si hay tomate, ponme 1 kg para hoy",
+        "Quizá para mañana me traes tomate",
+        "Tomate para hoy o mañana",
+        "Tomate para hoy, mejor mañana",
+        "Tomate para hoy y el viernes",
+        "Tomate para hoy y la semana que viene",
+        "Tomate para hoy y para el 21.12.",
+        "Tomate para pasado mañana y entrega el 21.12.",
+        "Tomate para hoy y el día 21.",
+        "Tomate para hoy, entrega el 21 de diciembre.",
+        "Tomate para hoy; cambiamos la entrega después",
+        "Cuando puedas, entrega el tomate para hoy",
+        "Cambia la entrega para hoy",
+        "Por la mañana me traes tomate",
+        "Tomate para ayer",
+        "Mejor cambia a para hoy",
+    ],
+)
+def test_relative_delivery_date_rejects_uncertain_or_changed_scope(text: str) -> None:
+    assert relative_delivery_date([message(text)]) is None
+
+
+def test_expansion_is_single_message_but_tomorrow_compatibility_is_preserved() -> None:
+    messages = [message("Tomate para hoy"), message("1 kg de tomate")]
+    assert relative_delivery_date(messages) is None
+    assert (
+        relative_delivery_date(
+            [message("Lista para mañana:"), message("1 kg de tomate")]
+        )
+        == "2027-01-01"
+    )
 
 
 def test_uses_message_day_not_batch_end_or_utc() -> None:
@@ -89,6 +147,30 @@ def test_only_reviewed_missing_date_draft() -> None:
     assert fill_draft_date(existing, **args) is existing
     empty = {**proposal, "lines": []}
     assert fill_draft_date(empty, **args) is empty
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Tomate para hoy", "2026-12-31"),
+        ("Tomate para mañana", "2027-01-01"),
+        ("Tomate para pasado mañana", "2027-01-02"),
+    ],
+)
+def test_fill_draft_date_only_changes_missing_delivery_date(
+    text: str, expected: str
+) -> None:
+    proposal = {"delivery_date": None, "lines": [{"sku": "P001", "qty": "1"}]}
+    result = fill_draft_date(
+        proposal,
+        intent="new",
+        current=None,
+        review=True,
+        issue_codes=["delivery_date_mention"],
+        messages=[message(text)],
+    )
+    assert result == {**proposal, "delivery_date": expected}
+    assert result["lines"] == proposal["lines"]
 
 
 SOURCE = "Ponme 1 kg de tomate pera para mañana"

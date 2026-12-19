@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Complete missing delivery dates deterministically for reviewed new-order
+  drafts when a single message gives an unequivocal today, tomorrow or day-after-
+  tomorrow delivery cue.
+
 - Add an isolated, unqualified work-report classification candidate with
   position-bound evidence reconstruction and explicit conflict references.
   The existing runtime remains unchanged.

@@ -19,6 +19,12 @@ _RELATIVE_CUE = re.compile(r"\bpasado\s+manana\b|\bmanana\b|\bhoy\b")
 _OTHER_DATE = re.compile(
     r"\b(?:ayer|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b"
     r"|\b\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?\b"
+    r"|\b(?:el\s+)?dia\s+\d{1,2}\b"
+    r"|\b(?:el\s+)?\d{1,2}\s+de\s+"
+    r"(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|"
+    r"octubre|noviembre|diciembre)\b"
+    r"|\b(?:el|para|entrega)\s+(?:dia\s+)?\d{1,2}\.\d{1,2}"
+    r"(?:\.\d{2,4})?\b"
 )
 _EXPANDED_UNCERTAIN = re.compile(
     r"\b(?:no|ni|nunca|sin|si|cuando|mientras|siempre|caso|depende|sujeto|"

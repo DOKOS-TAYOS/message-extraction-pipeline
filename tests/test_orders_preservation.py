@@ -24,7 +24,7 @@ FROZEN = {
     "app/order_task.py": "52a41e72c7505aa722da0ac774556d8cf95cc114",
     "app/order_review.py": "4ca7d199d5df4453c8c9ac1bac4e0c528f25ad76",
     "app/order_safety.py": "8ba9d4ad098e29899d18c0440ff94fdb7680f5e7",
-    "app/order_dates.py": "b6a7f60a5f8df389f6ba2b0897b4ba138c489643",
+    "app/order_dates.py": "b19ebcad6c4df3fbdf2114dbf4f528d113ae6d21",
     "app/order_totals.py": "b69946860fe34c5a354b4ea1ca22281e38407d83",
     "app/pipeline.py": "3583d72fe88e8b20cc8e92c300ebb43c952ecc22",
     "app/privacy.py": "edb9ebe012d5386275c49993ed715aa8484dc772",

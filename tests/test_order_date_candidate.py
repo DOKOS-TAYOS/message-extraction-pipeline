@@ -44,6 +44,7 @@ def test_direct_tomorrow(text: str) -> None:
         ("Pasado mañana me traes 1 kg de tomate", "2027-01-02"),
         ("Para pasado mañana, enviad 6 packs de yogures", "2027-01-02"),
         ("Para hoy, enviad 1 kg de tomate", "2026-12-31"),
+        ("Para pasado mañana, enviad 11.5 kg de tomate", "2027-01-02"),
     ],
 )
 def test_relative_delivery_date_uses_local_message_day(
@@ -62,6 +63,10 @@ def test_relative_delivery_date_uses_local_message_day(
         "Tomate para hoy, mejor mañana",
         "Tomate para hoy y el viernes",
         "Tomate para hoy y la semana que viene",
+        "Tomate para hoy y para el 21.12.",
+        "Tomate para pasado mañana y entrega el 21.12.",
+        "Tomate para hoy y el día 21.",
+        "Tomate para hoy, entrega el 21 de diciembre.",
         "Tomate para hoy; cambiamos la entrega después",
         "Cuando puedas, entrega el tomate para hoy",
         "Cambia la entrega para hoy",

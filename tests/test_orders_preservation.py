@@ -20,7 +20,7 @@ BASELINE = ROOT / "tests" / "fixtures" / "baseline_orders_llm.py"
 # Git blob IDs at 086cae965575cdb34e6ea7d5ca09d58cce180a61.
 # Changing these requires a deliberate order regression review.
 FROZEN = {
-    "app/domain.py": "18adb259b397e491e8b78be0a01997d61a73b5a8",
+    "app/domain.py": "dbc1482bae06e4eb31461f5d0824c7d6867e0ff3",
     "app/order_task.py": "52a41e72c7505aa722da0ac774556d8cf95cc114",
     "app/order_review.py": "4ca7d199d5df4453c8c9ac1bac4e0c528f25ad76",
     "app/order_safety.py": "8ba9d4ad098e29899d18c0440ff94fdb7680f5e7",

@@ -240,8 +240,7 @@ def propose(
     issues = list(result.ambiguities) + instruction_issues(source)
     issues.extend(semantic_review_issues(result, current, source))
 
-    def grounded_spans(e: str) -> list[tuple[int, int]]:
-        quote = e.strip().casefold()
+    def find_spans(quote: str, haystack: str) -> list[tuple[int, int]]:
         if not quote:
             return []
         # A literal substring is insufficient: "3 kg" also occurs in "13 kg".
@@ -251,18 +250,36 @@ def propose(
             else (r"(?<!\w)" if quote[0].isalnum() else "")
         )
         right = r"(?!\w)" if quote[-1].isalnum() else ""
-        normalized_source = source.casefold()
         spans = []
-        for match in re.finditer(left + re.escape(quote) + right, normalized_source):
+        for match in re.finditer(left + re.escape(quote) + right, haystack):
             if quote[0].isdigit() and re.search(
-                r"(?:[+\-−]|[0-9]\s*[/⁄:])\s*$",
-                normalized_source[: match.start()],
+                r"(?:[+\-−]|[0-9]\s*[/⁄:])\s*$", haystack[: match.start()]
             ):
                 continue
             spans.append(match.span())
         return spans
 
-    if not grounded_spans(result.evidence):
+    def grounded_spans(
+        evidence: str, *, allow_intent_formatting: bool = False
+    ) -> list[tuple[int, int]]:
+        quote = evidence.strip().casefold()
+        haystack = source.casefold()
+        spans = find_spans(quote, haystack)
+        if spans or not allow_intent_formatting:
+            return spans
+
+        quote = re.sub(r"[ \t\r\n]+", " ", quote)
+        normalized_source = re.sub(r"[ \t\r\n]+", " ", haystack)
+        if (
+            quote.startswith("«")
+            and quote.endswith("»")
+            and quote.count("«") == 1
+            and quote.count("»") == 1
+        ):
+            quote = quote[1:-1].strip()
+        return find_spans(quote, normalized_source)
+
+    if not grounded_spans(result.evidence, allow_intent_formatting=True):
         issues.append("Falta evidencia textual de la intención")
     if result.intent == "non_order":
         if result.operations or result.delivery_date:
@@ -303,13 +320,47 @@ def propose(
             if ambiguous:
                 continue
         mention = normalize(op.product)
-        if not mention or f" {mention} " not in f" {normalize(op.evidence)} ":
+        normalized_operation_evidence = normalize(op.evidence)
+        evidence_products = {
+            product.sku
+            for product in catalog.products.values()
+            for alias in [product.name, *product.aliases]
+            if normalize(alias)
+            and f" {normalize(alias)} " in f" {normalized_operation_evidence} "
+        }
+        contextual_sku = catalog.products.get(op.product)
+        contextual_operation_valid = op.action == "remove" and op.quantity is None
+        if op.action != "remove":
+            try:
+                contextual_operation_valid = quantity_supported(op) and bool(
+                    op.unit
+                    and contextual_sku
+                    and unit_key(op.unit) == unit_key(contextual_sku.unit)
+                )
+            except ValueError:
+                contextual_operation_valid = False
+        contextual_sku_allowed = bool(
+            contextual_sku
+            and result.intent == "modify"
+            and current
+            and any(line.sku == contextual_sku.sku for line in current.lines)
+            and spans
+            and evidence_products.issubset({contextual_sku.sku})
+            and contextual_operation_valid
+        )
+        product_mentioned = bool(
+            mention and f" {mention} " in f" {normalize(op.evidence)} "
+        )
+        if not product_mentioned and not contextual_sku_allowed:
             issues.append(
                 "Producto no explícito en la evidencia; comprobar referencia contextual"
             )
             if ambiguous:
                 continue
-        p, issue = catalog.match(op.product)
+        if contextual_sku_allowed:
+            p, issue = contextual_sku, ""
+        else:
+            p, issue = catalog.match(op.product)
         if issue:
             issues.append(issue)
         if p is None:

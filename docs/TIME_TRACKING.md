@@ -49,8 +49,14 @@ whole, not truncated before masking. No user bindings or unrelated
 issues are included. `extract_time` uses the existing privacy pipeline and
 integrated 2.1 reference scope. Only references and evidence are restored
 locally. A contradictory activity candidate is cleared; the unchanged
-validator then blocks its unresolved draft. Catalog text is data, not
-instructions. The caller must authorize the source/sender upstream.
+validator then blocks its unresolved draft. An exact unassigned catalog ID
+in the activity evidence (or its single-duration clause) also triggers that
+veto, even if the model selects an otherwise authorized candidate. This
+local check sends no unassigned catalog metadata to the provider and does
+not infer a replacement. Unassigned titles, aliases and semantic task
+matches are not resolved by this check; human review remains required.
+Catalog text is data, not instructions. The caller must authorize the
+source/sender upstream.
 
 `TimeExtraction` accepts at most 20 activities, integer minutes 1..1440 or
 null, exact activity and duration quotes, date/date evidence or null and a

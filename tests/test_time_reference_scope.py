@@ -213,3 +213,47 @@ def test_veto_does_not_rescue_over_limit_daily_total() -> None:
     )
     assert not validation.drafts
     assert "daily_minutes_exceeded" in validation.issues
+
+
+@pytest.mark.parametrize("reference", ["SECRET", "SECRET."])
+def test_explicit_unassigned_issue_cannot_be_mapped_to_authorized_candidate(
+    reference: str,
+) -> None:
+    text = f"Manual: 12 min; {reference} 48 min"
+    data, _, extraction, validation = execute(
+        text, [row("Manual: 12 min", "C01"), row("48 min", "C01", "D002")]
+    )
+    assert all(item["issue_id"] != "SECRET" for item in data["candidates"])
+    assert "private activity" not in str(data) and "private alias" not in str(data)
+    assert data["activity_candidate_hints"] == [
+        {"duration_ref": "D001", "candidate": "C01"}
+    ]
+    assert [a.candidate for a in extraction.activities] == ["C01", None]
+    assert [(d.issue_id, d.minutes) for d in validation.drafts] == [("DOC-21", 12)]
+    assert "unresolved_candidate" in validation.issues
+    assert "uncovered_duration" in validation.issues
+
+
+def test_unassigned_id_prefix_is_not_an_exact_conflict() -> None:
+    text = "Manual de SECRET-EXT: 12 min"
+    _, _, extraction, validation = execute(text, [row(text, "C01")])
+    assert extraction.activities[0].candidate == "C01"
+    assert len(validation.drafts) == 1
+
+
+def test_unassigned_id_veto_does_not_rescue_over_limit_daily_total() -> None:
+    _, _, _, validation = execute(
+        "Manual: 13 horas; SECRET: 12 horas",
+        [row("Manual: 13 horas", "C01"), row("12 horas", "C01", "D002")],
+    )
+    assert not validation.drafts
+    assert "daily_minutes_exceeded" in validation.issues
+
+
+def test_unassigned_id_does_not_veto_other_activity_in_multi_duration_clause() -> None:
+    text = "Manual 12 min y SECRET 48 min"
+    _, _, extraction, validation = execute(
+        text, [row("Manual 12 min", "C01"), row("SECRET 48 min", "C01", "D002")]
+    )
+    assert [a.candidate for a in extraction.activities] == ["C01", None]
+    assert [(d.issue_id, d.minutes) for d in validation.drafts] == [("DOC-21", 12)]

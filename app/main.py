@@ -343,6 +343,7 @@ def create_app(
             current_model=s.model,
             current_local=s.ai_provider == "llama_cpp",
             demo=s.demo,
+            desktop_managed=s.desktop_managed,
             profiles=profiles,
             revision=revision,
             error=error,

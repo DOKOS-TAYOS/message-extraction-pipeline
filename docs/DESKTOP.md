@@ -1,0 +1,130 @@
+# Per-user Windows desktop launcher (development preview)
+
+The desktop launcher is an alternative to the existing administrator-installed
+Windows startup task, not a replacement or upgrade of that service. It runs
+under the signed-in user and hosts the existing operator panel locally. No
+administrator rights, maintainer account, hosted API, public IP, or relay is
+needed. The launcher is still a source-checkout preview; it is not a signed
+Microsoft Store package and the native Windows UI still needs acceptance
+testing.
+
+## Start and try the offline demo
+
+Use a normal x64 Windows Python 3.12 or 3.13 installation including Tcl/Tk,
+and the virtual environment prepared in the
+[README](../README.md#download-and-install). From the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.desktop
+```
+
+1. On first launch the application creates a private, per-user configuration.
+   The default is **Demostración**, with a local profile. No AI endpoint is
+   contacted in demo mode.
+2. Select **Iniciar** and wait for the service address, then select **Abrir
+   panel**. Open **Credenciales locales** to find the operator user and password.
+   Use them to sign in at `http://127.0.0.1:8765`.
+3. Try fictional messages and manual review in the browser as described in the
+   README. A separate demo catalog and template are generated only in demo data.
+4. Select **Detener** to terminate the loopback service gracefully. Closing the
+   launcher also stops it. A restart waits for the previous worker to finish;
+   this can take time if an inference is outstanding.
+
+The launcher keeps at most one instance per user's state directory. Port
+8765 must be available; no proxy, firewall changes, elevated task or automatic
+boot service is installed. The existing native installer uses its own state
+and port and is unchanged.
+
+## Configure and switch inference profiles
+
+The desktop control provides two independent persistent slots: **Local**
+(`llama_cpp`) and **Nube** (OpenAI, Anthropic, Azure OpenAI/Foundry v1 or
+compatible HTTPS Chat Completions). The existing provider validation is
+reused; see [configuration](CONFIGURATION.md#ai-provider) for supported
+endpoint formats and model requirements. The desktop preview does not support
+the experimental Copilot gateway or optional audio settings yet.
+
+- For local use, obtain a suitable licensed GGUF model and start a trusted
+  loopback llama-server yourself as explained in the configuration guide.
+  Enter your actual model alias and loopback API URL. No model is downloaded
+  or bundled by this launcher.
+- For cloud use, create a provider account and API key yourself. Enter your
+  enabled model identifier, provider endpoint and key. Anthropic uses a fixed
+  endpoint, so leave the URL empty; OpenAI uses the approved standard or EU
+  URL. A compatible HTTPS endpoint or Azure endpoint must be entered
+  explicitly. Use a provider account with your own spending limits. No paid
+  probe is made to validate the key, model availability or connection.
+- Set an optional alternative model and timeout. The alternative model is
+  within the same provider; there is no automatic cloud failover.
+- Select the desired mode and profile and click **Guardar perfil y modo**.
+  The cloud selection requires explicit confirmation. Leave the key entry
+  empty to retain a previously saved key for the same provider and endpoint.
+  A changed provider or endpoint never silently receives the previous key.
+  The interface does not display saved API keys.
+- Click **Reiniciar** if the service is running, or **Iniciar** if stopped.
+  Unsaved form edits are not used. The existing service continues with its
+  original mode and profile until a full restart, even if the configuration
+  is saved while it runs.
+
+The demo never calls inference, including when a cloud profile is selected.
+Connected mode can incur external provider costs at the user's expense.
+The preview does not provide API-spending limits in its graphical settings;
+configure budgets directly with your provider. Local inference needs the
+user's hardware and separately provisioned runtime/model.
+
+## Use connected mode with an authenticated JSON adapter
+
+The preview supports the existing signed JSON ingestion contract, without
+deploying a public endpoint. In the launcher select **Carpeta de datos
+conectados** and place your own `catalog.xlsx` and `template.xlsx` there
+using the repository's [default Excel mapping](EXCEL.md). The launcher will
+not seed or replace connected data with demo workbooks.
+
+Select **Conectado**, save the chosen inference profile and restart. In the
+**Credenciales locales** dialog, find the endpoint
+`http://127.0.0.1:8765/ingest/desktop` and the generated private HMAC secret.
+Use these only in a trusted local adapter that follows the
+[existing JSON contract](EXTENDING.md#email-or-any-other-source). Preserve
+provider message IDs and advance connector cursors only after acceptance.
+The HMAC key is distinct from your provider API key and operator password.
+
+Real messages require a supervised pilot and human review. Keep auto-accept
+off (it is disabled in this launcher). The preview does **not** implement
+native Gmail, Outlook, Telegram or WhatsApp onboarding/polling, a public
+WhatsApp callback, or an external relay. These are separate integrations.
+To use the existing server deployment, follow its own instructions rather
+than moving its configuration or database to this launcher.
+
+## Persistence, credentials and troubleshooting
+
+State lives under `%LOCALAPPDATA%\MessageExtractionPipeline\Desktop`:
+
+| Location | Purpose |
+| --- | --- |
+| `desktop-state.bin` | Versioned settings, profile keys, operator authentication and HMAC secret, protected together with current-user Windows DPAPI. |
+| `demo\` | Synthetic demo workbooks, database and logs. |
+| `connected\` | User-supplied workbooks, separate database, exports and logs. |
+| `desktop.lock` | Single-instance lock, released when the launcher exits. |
+
+DPAPI relies on the user's Windows credentials and normally the same
+computer. There is no plaintext fallback or machine-wide decryption scope.
+Keep backups of business data and retain original provider credentials;
+a copied encrypted settings file is not a portable backup of the keys.
+Applications running as the same user may access that user's data, and this
+does **not** encrypt the SQLite database, workbooks or logs. Follow the
+[privacy and retention guidance](PRIVACY.md). Do not share the configuration
+directory, credentials, or raw customer data. No secrets are put in command
+arguments or the provider profile JSON files of the server deployment.
+
+If encryption or validation fails, preserve the existing encrypted file
+rather than overwriting it. If the service fails to start, check port 8765,
+the connected files and `logs\desktop.log` in the corresponding data directory.
+Stop the launcher before replacing workbooks, copying databases or erasing
+data. The persistent service and its installer remain separate.
+
+The new launcher uses the existing Python dependencies and standard-library
+Tk/ctypes. A future Store package must deliberately include and verify the
+runtime and Tcl/Tk resources and their applicable third-party notices.
+The Windows DPAPI round-trip is covered by a Windows-only regression test;
+the desktop UI and packaged runtime need real Windows acceptance testing
+before a Store submission.

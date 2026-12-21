@@ -77,6 +77,7 @@ class Settings:
     module: str = "orders"
     ai_profile_file: Path | None = None
     ai_profile_name: str = ""
+    desktop_managed: bool = False
 
     @classmethod
     def from_env(cls, *, allow_pilot: bool = False) -> "Settings":

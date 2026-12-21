@@ -23,6 +23,8 @@
     <button type="submit">Guardar perfil para el próximo reinicio</button>
     <p class="muted">No se reinicia el servicio ni se realizan llamadas de prueba. Los trabajos pendientes podrán usar el nuevo perfil tras reiniciar. Este ajuste no modifica las fuentes ni el procesamiento de audio.</p>
   </form>
+  {% elif desktop_managed %}
+  <p>Usa la ventana de configuración de escritorio para guardar otro perfil o modo. Los cambios se aplican al reiniciar el servicio.</p>
   {% elif not error %}
   <p>Los perfiles no están habilitados. El administrador puede configurar MEP_AI_PROFILES_FILE y reiniciar el servicio para habilitar el selector.</p>
   {% endif %}

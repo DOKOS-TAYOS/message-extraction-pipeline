@@ -1,0 +1,350 @@
+"""Windows-only, no-admin desktop launcher for the existing local application."""
+
+import os
+import webbrowser
+from pathlib import Path
+from typing import Literal
+
+from app.desktop_service import DesktopService
+from app.desktop_state import CLOUD_PROVIDERS, DesktopStore
+from app.windows_dpapi import WindowsDPAPI
+
+ROOT = Path(__file__).resolve().parents[1]
+LABELS = {
+    "demo": "Demostración (sin llamadas de IA)",
+    "connected": "Conectado (entrada JSON autenticada)",
+}
+PROFILE_LABELS = {"local": "Local", "cloud": "Nube"}
+ENDPOINTS = {
+    "llama_cpp": "http://127.0.0.1:8080/v1",
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "",
+    "chat_completions": "",
+    "azure_openai": "",
+}
+
+
+def launch(directory: Path, store: DesktopStore) -> None:
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+
+    saved = store.load_or_create()
+    service = DesktopService(directory, ROOT / "config" / "mapping.json")
+    root = tk.Tk()
+    root.title("Message Extraction Pipeline")
+    root.minsize(630, 560)
+    root.columnconfigure(0, weight=1)
+    frame = ttk.Frame(root, padding=18)
+    frame.grid(row=0, column=0, sticky="nsew")
+    frame.columnconfigure(1, weight=1)
+
+    mode = tk.StringVar(value=LABELS[saved.mode])
+    slot = tk.StringVar(value=PROFILE_LABELS[saved.profiles.active])
+    provider = tk.StringVar()
+    model = tk.StringVar()
+    endpoint = tk.StringVar()
+    fallback = tk.StringVar()
+    timeout = tk.StringVar()
+    key = tk.StringVar()
+    remove_key = tk.BooleanVar()
+    credential_status = tk.StringVar()
+    status = tk.StringVar(
+        value=f"Guardado: {LABELS[saved.mode]} · {PROFILE_LABELS[saved.profiles.active]}."
+    )
+    runtime_status = tk.StringVar(value="Servicio detenido.")
+    restart_pending = False
+    closing = False
+
+    def label(text: str, row: int) -> None:
+        ttk.Label(frame, text=text).grid(row=row, column=0, sticky="w", pady=5)
+
+    def entry(text: str, row: int, variable: tk.StringVar, **options: str) -> None:
+        label(text, row)
+        ttk.Entry(frame, textvariable=variable, **options).grid(
+            row=row, column=1, sticky="ew", pady=5
+        )
+
+    ttk.Label(frame, text="Configuración de escritorio", font=("Segoe UI", 15)).grid(
+        row=0, column=0, columnspan=2, sticky="w", pady=(0, 10)
+    )
+    label("Modo de uso", 1)
+    ttk.Combobox(
+        frame, textvariable=mode, values=list(LABELS.values()), state="readonly"
+    ).grid(row=1, column=1, sticky="ew", pady=5)
+    label("Perfil de IA", 2)
+    profile_select = ttk.Combobox(
+        frame, textvariable=slot, values=list(PROFILE_LABELS.values()), state="readonly"
+    )
+    profile_select.grid(row=2, column=1, sticky="ew", pady=5)
+    label("Proveedor", 3)
+    provider_select = ttk.Combobox(frame, textvariable=provider, state="readonly")
+    provider_select.grid(row=3, column=1, sticky="ew", pady=5)
+    entry("Modelo", 4, model)
+    entry("URL de la API", 5, endpoint)
+    entry("Modelo alternativo (opcional)", 6, fallback)
+    entry("Tiempo límite (s)", 7, timeout)
+    entry("Nueva clave API (opcional)", 8, key, show="*")
+    ttk.Label(frame, textvariable=credential_status).grid(row=9, column=1, sticky="w")
+    ttk.Checkbutton(frame, text="Eliminar la clave guardada", variable=remove_key).grid(
+        row=10, column=1, sticky="w"
+    )
+    ttk.Label(
+        frame,
+        text="El modelo local debe estar en ejecución por separado. "
+        "Para nube, utiliza tu propia cuenta del proveedor.",
+        wraplength=560,
+    ).grid(row=11, column=0, columnspan=2, sticky="w", pady=8)
+
+    def selected_slot() -> Literal["local", "cloud"]:
+        return "local" if slot.get() == PROFILE_LABELS["local"] else "cloud"
+
+    def selected_mode() -> Literal["demo", "connected"]:
+        return "demo" if mode.get() == LABELS["demo"] else "connected"
+
+    def refresh_profile() -> None:
+        name = selected_slot()
+        choices = ("llama_cpp",) if name == "local" else CLOUD_PROVIDERS
+        provider_select.configure(values=choices)
+        profile = saved.profiles.profiles.get(name)
+        provider.set(profile.provider if profile else choices[0])
+        model.set(profile.model if profile else "")
+        endpoint.set(
+            (
+                profile.openai_base_url
+                if profile.provider == "openai"
+                else profile.base_url
+            )
+            if profile
+            else ENDPOINTS[provider.get()]
+        )
+        fallback.set(profile.fallback_model if profile else "")
+        timeout.set(str(profile.timeout_seconds if profile else 35))
+        key.set("")
+        remove_key.set(False)
+        credential_status.set(
+            "Clave guardada; déjala vacía para conservarla."
+            if profile and profile.key_env
+            else "No hay una clave guardada."
+        )
+
+    def change_provider(_event: object) -> None:
+        endpoint.set(ENDPOINTS[provider.get()])
+        model.set("")
+        fallback.set("")
+        key.set("")
+        remove_key.set(False)
+        credential_status.set("Introduce la clave del nuevo proveedor si es necesaria.")
+
+    def save() -> None:
+        nonlocal saved
+        name = selected_slot()
+        remote = name == "cloud"
+        if remote and not messagebox.askyesno(
+            "Autorizar IA en la nube",
+            "El proveedor configurado podría recibir los mensajes y cobrar por la API "
+            "en modo conectado. ¿Guardar esta selección?",
+            parent=root,
+        ):
+            return
+        try:
+            candidate = saved.configure(
+                mode=selected_mode(),
+                slot=name,
+                provider=provider.get(),
+                model=model.get(),
+                endpoint=endpoint.get(),
+                fallback=fallback.get(),
+                timeout=int(timeout.get()),
+                credential=key.get(),
+                clear_credential=remove_key.get(),
+                allow_remote=remote,
+            )
+            store.save(candidate)
+        except (ValueError, OSError):
+            messagebox.showerror(
+                "No se guardó la configuración",
+                "Comprueba el modelo, la URL, el tiempo límite y la clave del proveedor. "
+                "Si cambias el proveedor o la URL, indica de nuevo su clave. "
+                "Comprueba también los permisos de la carpeta de configuración.",
+                parent=root,
+            )
+            return
+        saved = candidate
+        refresh_profile()
+        timing = (
+            "El cambio se aplicará cuando reinicies el servicio."
+            if service.running
+            else "Se aplicará al iniciar el servicio."
+        )
+        status.set(
+            f"Guardado: {LABELS[saved.mode]} · {PROFILE_LABELS[saved.profiles.active]}. {timing}"
+        )
+
+    def start() -> None:
+        if service.running:
+            return
+        try:
+            service.start(saved)
+        except Exception:
+            messagebox.showerror(
+                "No se pudo iniciar",
+                "Comprueba que el puerto local 8765 esté libre y, en modo conectado, "
+                "que catalog.xlsx y template.xlsx sean válidos en la carpeta de datos. "
+                "Revisa la configuración guardada y el registro en logs/desktop.log.",
+                parent=root,
+            )
+            return
+        runtime_status.set("Iniciando servicio local…")
+
+    def restart() -> None:
+        nonlocal restart_pending
+        if service.running:
+            restart_pending = True
+            service.stop()
+            runtime_status.set("Deteniendo el servicio antes de reiniciar…")
+        else:
+            start()
+
+    def open_panel() -> None:
+        if service.ready:
+            webbrowser.open(service.address)
+
+    def connected_folder() -> None:
+        folder = directory / "connected"
+        folder.mkdir(parents=True, exist_ok=True)
+        os.startfile(str(folder))
+
+    def credentials() -> None:
+        dialog = tk.Toplevel(root)
+        dialog.title("Credenciales locales")
+        dialog.transient(root)
+        credentials_frame = ttk.Frame(dialog, padding=16)
+        credentials_frame.pack(fill="both", expand=True)
+        values = (
+            ("Usuario del panel", "admin"),
+            ("Contraseña del panel", saved.operator_password),
+            ("Entrada JSON autenticada", "http://127.0.0.1:8765/ingest/desktop"),
+            ("Secreto HMAC de la entrada JSON", saved.ingress_secret),
+        )
+        for name, value in values:
+            ttk.Label(credentials_frame, text=name).pack(anchor="w", pady=(6, 0))
+            field = ttk.Entry(credentials_frame, width=65)
+            field.insert(0, value)
+            field.configure(state="readonly")
+            field.pack(fill="x")
+        ttk.Label(
+            credentials_frame,
+            text="No compartas estos secretos. Cierra la ventana cuando termines.",
+        ).pack(anchor="w", pady=(12, 0))
+
+    def close() -> None:
+        nonlocal closing, restart_pending
+        closing = True
+        restart_pending = False
+        service.stop()
+        runtime_status.set("Esperando el cierre seguro…")
+
+    ttk.Button(frame, text="Guardar perfil y modo", command=save).grid(
+        row=12, column=0, columnspan=2, sticky="ew", pady=5
+    )
+    ttk.Label(frame, textvariable=status, wraplength=560).grid(
+        row=13, column=0, columnspan=2, sticky="w", pady=5
+    )
+    buttons = ttk.Frame(frame)
+    buttons.grid(row=14, column=0, columnspan=2, sticky="ew", pady=(12, 4))
+    start_button = ttk.Button(buttons, text="Iniciar", command=start)
+    stop_button = ttk.Button(buttons, text="Detener", command=service.stop)
+    restart_button = ttk.Button(buttons, text="Reiniciar", command=restart)
+    panel_button = ttk.Button(buttons, text="Abrir panel", command=open_panel)
+    for button in (start_button, stop_button, restart_button, panel_button):
+        button.pack(side="left", padx=(0, 6))
+    ttk.Label(frame, textvariable=runtime_status, wraplength=560).grid(
+        row=15, column=0, columnspan=2, sticky="w"
+    )
+    ttk.Button(frame, text="Credenciales locales", command=credentials).grid(
+        row=16, column=0, sticky="ew", pady=10
+    )
+    ttk.Button(
+        frame, text="Carpeta de datos conectados", command=connected_folder
+    ).grid(row=16, column=1, sticky="ew", pady=10)
+
+    def poll() -> None:
+        nonlocal restart_pending
+        if closing and not service.running:
+            root.destroy()
+            return
+        if restart_pending and not service.running:
+            restart_pending = False
+            start()
+        stopping = service.server is not None and service.server.should_exit
+        if service.ready and not stopping:
+            runtime_status.set(
+                f"Servicio activo: {LABELS[service.active_mode]} · "
+                f"{PROFILE_LABELS[service.active_profile]} · {service.address}"
+            )
+        elif stopping and service.running:
+            runtime_status.set("Deteniendo el servicio de forma segura…")
+        elif not service.running:
+            runtime_status.set(service.error or "Servicio detenido.")
+        start_button.configure(
+            state="disabled" if service.running or closing else "normal"
+        )
+        stop_button.configure(
+            state="normal"
+            if service.running and not closing and not stopping
+            else "disabled"
+        )
+        restart_button.configure(
+            state="disabled" if closing or stopping and service.running else "normal"
+        )
+        panel_button.configure(
+            state="normal"
+            if service.ready and not stopping and not closing
+            else "disabled"
+        )
+        root.after(200, poll)
+
+    profile_select.bind("<<ComboboxSelected>>", lambda _event: refresh_profile())
+    provider_select.bind("<<ComboboxSelected>>", change_provider)
+    root.protocol("WM_DELETE_WINDOW", close)
+    refresh_profile()
+    poll()
+    try:
+        root.mainloop()
+    finally:
+        service.stop()
+        if service.thread is not None:
+            service.thread.join()
+
+
+def main() -> None:
+    if os.name != "nt":
+        raise SystemExit("The desktop launcher requires Windows and DPAPI.")
+    import msvcrt
+
+    directory = (
+        Path(os.environ["LOCALAPPDATA"]) / "MessageExtractionPipeline" / "Desktop"
+    )
+    directory.mkdir(parents=True, exist_ok=True)
+    # Hold a single-instance lock for the entire launcher/service lifetime.
+    # Closing the descriptor releases the lock even after abnormal exit.
+    with (directory / "desktop.lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise SystemExit(
+                "The desktop application is already open for this user."
+            ) from None
+        try:
+            launch(
+                directory, DesktopStore(directory / "desktop-state.bin", WindowsDPAPI())
+            )
+        except (OSError, ValueError):
+            raise SystemExit(
+                "Could not open desktop configuration. Preserve the existing encrypted file."
+            ) from None
+
+
+if __name__ == "__main__":
+    main()

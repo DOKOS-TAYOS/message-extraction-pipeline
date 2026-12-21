@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "active": "local",
+  "profiles": {
+    "local": {
+      "provider": "llama_cpp",
+      "model": "local-orders",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "timeout_seconds": 120
+    },
+    "cloud": {
+      "provider": "openai",
+      "model": "YOUR_ENABLED_MODEL",
+      "key_env": "MEP_PROFILE_KEY_OPENAI",
+      "timeout_seconds": 35
+    }
+  }
+}

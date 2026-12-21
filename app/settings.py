@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
+from app.ai_profiles import load_profiles
 from app.module_spec import select_module
 from app.pipeline_config import load_pipeline_config, read_task_instructions
 from app.sources import audio_source_names, source_configs
@@ -74,6 +75,8 @@ class Settings:
     ai_monthly_token_limit: int = 0
     text_retention_days: int = 0
     module: str = "orders"
+    ai_profile_file: Path | None = None
+    ai_profile_name: str = ""
 
     @classmethod
     def from_env(cls, *, allow_pilot: bool = False) -> "Settings":
@@ -106,7 +109,7 @@ class Settings:
         ):
             if flag in e and e[flag] not in {"0", "1"}:
                 raise ValueError(f"{flag} must be 0 or 1.")
-        return cls(
+        settings = cls(
             data=Path(e.get("DATA_DIR", "data")),
             config=Path(e.get("MAPPING_FILE", "config/mapping.json")),
             demo=e.get("DEMO_MODE", "1") == "1",
@@ -167,6 +170,11 @@ class Settings:
             text_retention_days=int(e.get("TEXT_RETENTION_DAYS", "0")),
             module=module.identifier,
         )
+        if e.get("MEP_AI_PROFILES_FILE"):
+            path = Path(e["MEP_AI_PROFILES_FILE"]).resolve()
+            profiles, _ = load_profiles(path)
+            return profiles.apply(settings, e, path)
+        return settings
 
     def validate(self, *, custom_provider: bool = False) -> None:
         from zoneinfo import ZoneInfo

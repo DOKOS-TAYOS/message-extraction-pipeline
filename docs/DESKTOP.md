@@ -90,10 +90,19 @@ The HMAC key is distinct from your provider API key and operator password.
 
 Real messages require a supervised pilot and human review. Keep auto-accept
 off (it is disabled in this launcher). The preview does **not** implement
-native Gmail, Outlook, Telegram or WhatsApp onboarding/polling, a public
+native Gmail, Telegram or WhatsApp onboarding/polling or automatic Outlook polling, a public
 WhatsApp callback, or an external relay. These are separate integrations.
 To use the existing server deployment, follow its own instructions rather
 than moving its configuration or database to this launcher.
+
+## Optional Outlook import preview
+
+With connected mode running, select **Importar Outlook** to connect your own
+Microsoft app registration and import individually selected fictional messages
+from the dedicated folder. No webhook or public endpoint is required. Follow the
+[Outlook pilot guide](OUTLOOK.md) for permissions, consent, data-retention
+limitations, disconnect and troubleshooting. There is no automated mailbox
+monitor or production certification.
 
 ## Persistence, credentials and troubleshooting
 
@@ -102,6 +111,7 @@ State lives under `%LOCALAPPDATA%\MessageExtractionPipeline\Desktop`:
 | Location | Purpose |
 | --- | --- |
 | `desktop-state.bin` | Versioned settings, profile keys, operator authentication and HMAC secret, protected together with current-user Windows DPAPI. |
+| `outlook-state.bin` | Optional encrypted Outlook client, tenant, account binding and refresh token. |
 | `demo\` | Synthetic demo workbooks, database and logs. |
 | `connected\` | User-supplied workbooks, separate database, exports and logs. |
 | `desktop.lock` | Single-instance lock, released when the launcher exits. |

@@ -5,7 +5,7 @@ import secrets
 import tempfile
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Generic, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -167,14 +167,18 @@ class DesktopState(BaseModel):
         return replace(config, ai_profile_name=self.profiles.active)
 
 
-class DesktopStore:
-    """One encrypted snapshot makes profile and credential updates atomic."""
+Snapshot = TypeVar("Snapshot", bound=BaseModel)
 
-    def __init__(self, path: Path, cipher: Cipher) -> None:
+
+class ProtectedStore(Generic[Snapshot]):
+    """One encrypted snapshot; used by independent user-owned desktop settings."""
+
+    def __init__(self, path: Path, cipher: Cipher, model: type[Snapshot]) -> None:
         self.path = path
         self.cipher = cipher
+        self.model = model
 
-    def load(self) -> DesktopState:
+    def load(self) -> Snapshot:
         try:
             with self.path.open("rb") as stream:
                 raw = stream.read(LIMIT + 1)
@@ -185,14 +189,14 @@ class DesktopStore:
         try:
             if not raw or len(raw) > LIMIT:
                 raise ValueError("Invalid encrypted configuration size.")
-            return DesktopState.model_validate_json(self.cipher.unprotect(raw))
+            return self.model.model_validate_json(self.cipher.unprotect(raw))
         except (OSError, ValueError, ValidationError):
             # Validation errors can contain submitted credential values.
             raise ValueError(
                 "Could not decrypt or validate desktop configuration."
             ) from None
 
-    def save(self, state: DesktopState) -> None:
+    def save(self, state: Snapshot) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary: Path | None = None
         try:
@@ -214,6 +218,11 @@ class DesktopStore:
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
+
+
+class DesktopStore(ProtectedStore[DesktopState]):
+    def __init__(self, path: Path, cipher: Cipher) -> None:
+        super().__init__(path, cipher, DesktopState)
 
     def load_or_create(self) -> DesktopState:
         try:

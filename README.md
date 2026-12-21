@@ -94,7 +94,8 @@ operator login. Demo mode is offline and requires no API key or administrator
 permissions. The launcher also stores independent local and cloud AI settings,
 supports a restart-only profile/mode change and uses Windows DPAPI for the
 configuration. Connected mode requires your workbooks and a trusted signed
-JSON adapter. See the [desktop guide](docs/DESKTOP.md) for details and limits.
+JSON adapter. The optional [Outlook preview](docs/OUTLOOK.md) imports explicitly
+selected messages from a dedicated folder using your own Microsoft app registration. See the [desktop guide](docs/DESKTOP.md) for details and limits.
 It is a source-checkout development preview, not a Store package. Close the
 launcher to stop the local service.
 

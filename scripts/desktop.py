@@ -6,8 +6,10 @@ from pathlib import Path
 from typing import Literal
 
 from app.desktop_service import DesktopService
-from app.desktop_state import CLOUD_PROVIDERS, DesktopStore
+from app.desktop_state import CLOUD_PROVIDERS, DesktopStore, ProtectedStore
 from app.windows_dpapi import WindowsDPAPI
+from integrations.outlook import OutlookAccount
+from scripts.outlook_dialog import open_outlook_dialog
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = {
@@ -268,6 +270,19 @@ def launch(directory: Path, store: DesktopStore) -> None:
         frame, text="Carpeta de datos conectados", command=connected_folder
     ).grid(row=16, column=1, sticky="ew", pady=10)
 
+    def outlook() -> None:
+        open_outlook_dialog(
+            root,
+            service,
+            ProtectedStore(
+                directory / "outlook-state.bin", store.cipher, OutlookAccount
+            ),
+            saved.ingress_secret,
+        )
+
+    outlook_button = ttk.Button(frame, text="Importar Outlook", command=outlook)
+    outlook_button.grid(row=17, column=0, columnspan=2, sticky="ew", pady=5)
+
     def poll() -> None:
         nonlocal restart_pending
         if closing and not service.running:
@@ -300,6 +315,14 @@ def launch(directory: Path, store: DesktopStore) -> None:
         panel_button.configure(
             state="normal"
             if service.ready and not stopping and not closing
+            else "disabled"
+        )
+        outlook_button.configure(
+            state="normal"
+            if service.ready
+            and service.active_mode == "connected"
+            and not stopping
+            and not closing
             else "disabled"
         )
         root.after(200, poll)

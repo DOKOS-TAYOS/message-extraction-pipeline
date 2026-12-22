@@ -90,7 +90,7 @@ The HMAC key is distinct from your provider API key and operator password.
 
 Real messages require a supervised pilot and human review. Keep auto-accept
 off (it is disabled in this launcher). The preview does **not** implement
-native Gmail, Telegram or WhatsApp onboarding/polling or automatic Outlook polling, a public
+direct Gmail API, Telegram or WhatsApp onboarding/polling or automatic Outlook polling, a public
 WhatsApp callback, or an external relay. These are separate integrations.
 To use the existing server deployment, follow its own instructions rather
 than moving its configuration or database to this launcher.
@@ -103,6 +103,15 @@ from the dedicated folder. No webhook or public endpoint is required. Follow the
 [Outlook pilot guide](OUTLOOK.md) for permissions, consent, data-retention
 limitations, disconnect and troubleshooting. There is no automated mailbox
 monitor or production certification.
+
+## Import downloaded email files (Gmail and other providers)
+
+With connected mode running, select **Importar correo (.eml)**. Enter a
+stable mailbox alias, select local EML files, preview their sender and subject
+and explicitly select and confirm the messages to import. There is no email
+provider API, credential or registration requirement for this path.
+See the [local file import guide](EMAIL_FILES.md) for the Gmail download
+steps, MIME limits, deduplication and privacy considerations.
 
 ## Persistence, credentials and troubleshooting
 

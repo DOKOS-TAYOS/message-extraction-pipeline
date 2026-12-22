@@ -9,6 +9,7 @@ from app.desktop_service import DesktopService
 from app.desktop_state import CLOUD_PROVIDERS, DesktopStore, ProtectedStore
 from app.windows_dpapi import WindowsDPAPI
 from integrations.outlook import OutlookAccount
+from scripts.email_file_dialog import open_email_file_dialog
 from scripts.outlook_dialog import open_outlook_dialog
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,7 +35,7 @@ def launch(directory: Path, store: DesktopStore) -> None:
     service = DesktopService(directory, ROOT / "config" / "mapping.json")
     root = tk.Tk()
     root.title("Message Extraction Pipeline")
-    root.minsize(630, 560)
+    root.minsize(630, 610)
     root.columnconfigure(0, weight=1)
     frame = ttk.Frame(root, padding=18)
     frame.grid(row=0, column=0, sticky="nsew")
@@ -281,7 +282,13 @@ def launch(directory: Path, store: DesktopStore) -> None:
         )
 
     outlook_button = ttk.Button(frame, text="Importar Outlook", command=outlook)
-    outlook_button.grid(row=17, column=0, columnspan=2, sticky="ew", pady=5)
+    outlook_button.grid(row=17, column=0, sticky="ew", pady=5)
+    email_button = ttk.Button(
+        frame,
+        text="Importar correo (.eml)",
+        command=lambda: open_email_file_dialog(root, service, saved.ingress_secret),
+    )
+    email_button.grid(row=17, column=1, sticky="ew", pady=5)
 
     def poll() -> None:
         nonlocal restart_pending
@@ -317,14 +324,16 @@ def launch(directory: Path, store: DesktopStore) -> None:
             if service.ready and not stopping and not closing
             else "disabled"
         )
-        outlook_button.configure(
-            state="normal"
+        import_state = (
+            "normal"
             if service.ready
             and service.active_mode == "connected"
             and not stopping
             and not closing
             else "disabled"
         )
+        outlook_button.configure(state=import_state)
+        email_button.configure(state=import_state)
         root.after(200, poll)
 
     profile_select.bind("<<ComboboxSelected>>", lambda _event: refresh_profile())

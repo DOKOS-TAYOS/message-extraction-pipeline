@@ -1,7 +1,6 @@
 """Read-only, user-owned Microsoft Graph connection for a staged Outlook folder."""
 
 import hashlib
-import hmac
 import json
 import re
 import threading
@@ -9,13 +8,15 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.sources import Incoming
+from integrations.local_ingress import LocalIngressError
+from integrations.local_ingress import submit_messages as submit_local_messages
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 AUTHORITY = "https://login.microsoftonline.com"
@@ -432,51 +433,8 @@ def submit_messages(
     *,
     cancel: threading.Event | None = None,
 ) -> int:
-    """Use the existing signed local desktop ingress; each send is idempotent."""
-    parsed = urlsplit(address)
-    if (
-        parsed.scheme != "http"
-        or parsed.hostname != "127.0.0.1"
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.port is None
-        or parsed.path not in ("", "/")
-        or parsed.query
-        or parsed.fragment
-    ):
-        raise OutlookError("Outlook import must target the local desktop service.")
-    count = 0
-    for message in messages:
-        if cancel is not None and cancel.is_set():
-            raise OutlookError(
-                f"Local import cancelled after {count} accepted messages; retry the selection safely."
-            )
-        body = json.dumps(
-            {"messages": [message.model_dump()]}, ensure_ascii=False
-        ).encode()
-        if len(body) > 1_000_000:
-            raise OutlookError("A selected email exceeds the local ingestion limit.")
-        signature = (
-            "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-        )
-        try:
-            response = local.post(
-                address.rstrip("/") + "/ingest/desktop",
-                content=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "X-Source-Signature": signature,
-                },
-                timeout=20,
-                follow_redirects=False,
-            )
-            if response.status_code != 200 or response.json() != {"status": "ok"}:
-                raise OutlookError(
-                    "The local service did not accept the selected email."
-                )
-        except (httpx.HTTPError, ValueError):
-            raise OutlookError(
-                f"Local import interrupted after {count} accepted messages; retry the selection safely."
-            ) from None
-        count += 1
-    return count
+    """Preserve the Outlook adapter's error contract for local ingress."""
+    try:
+        return submit_local_messages(local, address, secret, messages, cancel=cancel)
+    except LocalIngressError as error:
+        raise OutlookError(str(error)) from None

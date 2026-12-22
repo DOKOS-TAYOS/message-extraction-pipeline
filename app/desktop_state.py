@@ -45,6 +45,88 @@ class DesktopWhatsApp(BaseModel):
         return self
 
 
+class DesktopBudget(BaseModel):
+    """Existing durable limits, shared across desktop profiles and speech APIs."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    ai_daily_call_limit: int = Field(default=0, ge=0, le=2**31 - 1)
+    ai_monthly_call_limit: int = Field(default=0, ge=0, le=2**31 - 1)
+    ai_daily_token_limit: int = Field(default=0, ge=0, le=2**63 - 1)
+    ai_monthly_token_limit: int = Field(default=0, ge=0, le=2**63 - 1)
+
+    @property
+    def call_limits_enabled(self) -> bool:
+        return self.ai_daily_call_limit > 0 and self.ai_monthly_call_limit > 0
+
+
+AudioEngine = Literal["whisper", "parakeet", "cohere", "gemini", "azure_speech"]
+
+
+class DesktopAudio(BaseModel):
+    """A trusted, externally provisioned speech runtime and separate credentials."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    enabled: bool = True
+    engine: AudioEngine
+    python: str = Field(min_length=1, max_length=4096)
+    model_dir: str = Field(default="", max_length=4096)
+    language: Literal["es", "en", "auto"] = "es"
+    preprocess: Literal["raw", "standard", "denoise", "dehum"] = "raw"
+    graph_version: str = Field(pattern=r"^v[0-9]{1,3}\.[0-9]{1,2}$")
+    media_token: str = Field(min_length=1, max_length=8192, repr=False)
+    api_model: str = Field(default="", max_length=200)
+    azure_resource: str = Field(default="", max_length=63)
+    api_key: str = Field(default="", max_length=8192, repr=False)
+
+    @property
+    def remote(self) -> bool:
+        return self.engine in {"gemini", "azure_speech"}
+
+    @model_validator(mode="after")
+    def check_fields(self) -> "DesktopAudio":
+        for secret in (self.media_token, self.api_key):
+            if not secret.isascii() or any(not 33 <= ord(c) <= 126 for c in secret):
+                raise ValueError("Invalid audio credential.")
+        if self.remote:
+            if (
+                not self.api_key
+                or self.api_key == self.media_token
+                or self.model_dir
+                or self.preprocess != "raw"
+                or (
+                    self.engine == "gemini"
+                    and (not self.api_model or self.azure_resource)
+                )
+                or (
+                    self.engine == "azure_speech"
+                    and (not self.azure_resource or self.api_model)
+                )
+            ):
+                raise ValueError("Invalid remote speech configuration.")
+        elif (
+            not self.model_dir or self.api_key or self.api_model or self.azure_resource
+        ):
+            raise ValueError("Invalid local speech configuration.")
+        return self
+
+    def apply(self, settings: Settings, source: str) -> Settings:
+        return replace(
+            settings,
+            whatsapp_audio_sources=json.dumps([source]),
+            meta_media_token=self.media_token,
+            meta_graph_version=self.graph_version,
+            audio_engine=self.engine,
+            audio_python=self.python,
+            audio_model_dir=self.model_dir,
+            audio_language=self.language,
+            audio_preprocess=self.preprocess,
+            audio_allow_cloud=self.remote,
+            audio_api_model=self.api_model,
+            audio_azure_resource=self.azure_resource,
+            audio_api_key=self.api_key,
+        )
+
+
 class DesktopState(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     version: Literal[1] = 1
@@ -55,6 +137,8 @@ class DesktopState(BaseModel):
     csrf_secret: str = Field(min_length=32, repr=False)
     ingress_secret: str = Field(min_length=32, repr=False)
     whatsapp: DesktopWhatsApp | None = None
+    budget: DesktopBudget = Field(default_factory=DesktopBudget)
+    audio: DesktopAudio | None = None
 
     @classmethod
     def initial(cls) -> "DesktopState":
@@ -113,6 +197,29 @@ class DesktopState(BaseModel):
             if {self.whatsapp.app_secret, self.whatsapp.verify_token} & secrets_used:
                 raise ValueError(
                     "Meta credentials must be independent of other credentials."
+                )
+        if self.audio:
+            if not self.whatsapp or (self.audio.enabled and not self.whatsapp.enabled):
+                raise ValueError("Audio requires the configured WhatsApp source.")
+            other_secrets = {
+                self.operator_password,
+                self.csrf_secret,
+                self.ingress_secret,
+                self.whatsapp.app_secret,
+                self.whatsapp.verify_token,
+                *self.keys.values(),
+            }
+            if {self.audio.media_token, self.audio.api_key} & other_secrets:
+                raise ValueError(
+                    "Audio credentials must be independent of other credentials."
+                )
+            if (
+                self.audio.enabled
+                and self.audio.remote
+                and not self.budget.call_limits_enabled
+            ):
+                raise ValueError(
+                    "Cloud speech requires positive daily and monthly call limits."
                 )
         return self
 
@@ -173,14 +280,14 @@ class DesktopState(BaseModel):
             timeout_seconds=timeout,
             key_env=key_ref if key_ref in keys else "",
         )
-        return DesktopState(
-            mode=mode,
-            profiles=AIProfiles(version=1, active=slot, profiles=profiles),
-            keys=keys,
-            operator_password=self.operator_password,
-            csrf_secret=self.csrf_secret,
-            ingress_secret=self.ingress_secret,
-            whatsapp=self.whatsapp,
+        # Preserve unrelated settings as the desktop snapshot grows.
+        return DesktopState.model_validate(
+            self.model_dump()
+            | {
+                "mode": mode,
+                "profiles": AIProfiles(version=1, active=slot, profiles=profiles),
+                "keys": keys,
+            }
         )
 
     def configure_whatsapp(
@@ -210,7 +317,11 @@ class DesktopState(BaseModel):
             | {
                 "whatsapp": DesktopWhatsApp(
                     phone_id=phone_id, app_secret=app_secret, verify_token=token
-                )
+                ),
+                # Never reuse a previous Meta media credential for another app/phone.
+                "audio": self.audio
+                if previous and previous.app_secret == app_secret
+                else None,
             }
         )
 
@@ -220,7 +331,84 @@ class DesktopState(BaseModel):
             if forget or self.whatsapp is None
             else self.whatsapp.model_copy(update={"enabled": False})
         )
-        return DesktopState.model_validate(self.model_dump() | {"whatsapp": whatsapp})
+        audio = (
+            None
+            if forget or self.audio is None
+            else self.audio.model_copy(update={"enabled": False})
+        )
+        return DesktopState.model_validate(
+            self.model_dump() | {"whatsapp": whatsapp, "audio": audio}
+        )
+
+    def configure_budget(self, budget: DesktopBudget) -> "DesktopState":
+        return DesktopState.model_validate(self.model_dump() | {"budget": budget})
+
+    def configure_audio(
+        self,
+        *,
+        engine: AudioEngine,
+        python: str,
+        model_dir: str,
+        language: Literal["es", "en", "auto"],
+        preprocess: Literal["raw", "standard", "denoise", "dehum"],
+        graph_version: str,
+        media_token: str,
+        api_model: str,
+        azure_resource: str,
+        api_key: str,
+        allow_remote: bool,
+    ) -> "DesktopState":
+        if not self.whatsapp or not self.whatsapp.enabled:
+            raise ValueError("Configure and enable the WhatsApp receiver first.")
+        remote = engine in {"gemini", "azure_speech"}
+        if remote and not allow_remote:
+            raise ValueError("Remote speech requires explicit consent.")
+        previous = self.audio
+        if not media_token and previous:
+            media_token = previous.media_token
+        if (
+            remote
+            and not api_key
+            and previous
+            and (engine, api_model, azure_resource)
+            == (previous.engine, previous.api_model, previous.azure_resource)
+        ):
+            api_key = previous.api_key
+        audio = DesktopAudio(
+            engine=engine,
+            python=python,
+            model_dir="" if remote else model_dir,
+            language=language,
+            preprocess=preprocess,
+            graph_version=graph_version,
+            media_token=media_token,
+            api_model=api_model if engine == "gemini" else "",
+            azure_resource=azure_resource if engine == "azure_speech" else "",
+            api_key=api_key if remote else "",
+        )
+        candidate = DesktopState.model_validate(self.model_dump() | {"audio": audio})
+        # Reuse the production validation without invoking the runtime or accessing
+        # an environment secret. Loading a saved snapshot itself remains possible
+        # if a user later moves the runtime and needs to repair its paths.
+        source = f"desktop-wa-{self.whatsapp.phone_id}"
+        speech_settings = audio.apply(
+            Settings(
+                demo=False,
+                whatsapp_sources=json.dumps({source: self.whatsapp.phone_id}),
+                **candidate.budget.model_dump(),
+            ),
+            source,
+        )
+        speech_settings.validate_audio()
+        return candidate
+
+    def disable_audio(self, *, forget: bool = False) -> "DesktopState":
+        audio = (
+            None
+            if forget or self.audio is None
+            else self.audio.model_copy(update={"enabled": False})
+        )
+        return DesktopState.model_validate(self.model_dump() | {"audio": audio})
 
     def settings(self, directory: Path, mapping: Path) -> Settings:
         demo = self.mode == "demo"
@@ -247,7 +435,10 @@ class DesktopState(BaseModel):
             debounce=1,
             max_wait=5,
             desktop_managed=True,
+            **self.budget.model_dump(),
         )
+        if whatsapp and self.audio and self.audio.enabled:
+            config = self.audio.apply(config, f"desktop-wa-{whatsapp.phone_id}")
         config = self.profiles.profiles[self.profiles.active].apply(config, self.keys)
         return replace(config, ai_profile_name=self.profiles.active)
 

@@ -86,6 +86,8 @@ class DesktopService:
         self.error = ""
         self.active_mode = ""
         self.active_profile = ""
+        self.active_model = ""
+        self.active_audio = ""
 
     @property
     def running(self) -> bool:
@@ -169,6 +171,13 @@ class DesktopService:
             self.server = server
             self.active_mode = state.mode
             self.active_profile = state.profiles.active
+            self.active_model = f"{settings.ai_provider}: {settings.model}"
+            self.active_audio = (
+                ("Nube" if settings.audio_allow_cloud else "Local")
+                + f" ({settings.audio_engine})"
+                if settings.whatsapp_audio_sources != "[]"
+                else "Desactivado"
+            )
             self.address = f"http://127.0.0.1:{panel_port}"
             if webhook_port is not None:
                 self.webhook_address = f"http://127.0.0.1:{webhook_port}"

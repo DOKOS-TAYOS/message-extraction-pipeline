@@ -102,6 +102,8 @@ Gmail or other email clients without a mailbox API or credentials. See the
 [desktop guide](docs/DESKTOP.md) for details and limits. The optional
 [WhatsApp Business preview](docs/WHATSAPP_DESKTOP.md) accepts signed test
 webhooks via a separate local listener and your own external HTTPS tunnel.
+The [desktop options](docs/DESKTOP_OPTIONS.md) configure optional speech
+recognition and shared persistent call/token limits.
 It is a source-checkout development preview, not a Store package. Close the
 launcher to stop the local service.
 

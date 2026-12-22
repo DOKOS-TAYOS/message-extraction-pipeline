@@ -7,6 +7,10 @@ paid speech API or external transcription service is required for local mode.
 Explicit Gemini and Azure Speech API modes and sequential contrast are
 available below. The extraction provider is separately configured.
 
+For the per-user Windows launcher, use the [desktop audio options](DESKTOP_OPTIONS.md)
+after provisioning the trusted runtime documented below. No separate dotenv
+is needed for that launcher; the server/CLI setup remains unchanged.
+
 ## Setup on a native Windows or Linux host
 
 Start with an already working text-only installation and a synthetic test

@@ -1,11 +1,12 @@
 # WhatsApp Business Platform in the Windows desktop preview
 
-This optional, text-only receiver reuses the official Meta Cloud API webhook
+This optional receiver reuses the official Meta Cloud API webhook
 already implemented by the pipeline. You own the Meta app, business account,
 test phone number and public HTTPS endpoint. There are no maintainer credentials,
 servers, subscriptions or relay services. This feature does not use WhatsApp
 Web automation, personal-account credentials, unofficial libraries, polling,
-chat history, media retrieval or message sending.
+chat history or message sending. Text is the default; optional authorized voice
+notes use the separate [audio configuration](DESKTOP_OPTIONS.md).
 
 **Synthetic test-number pilot only.** Follow [WhatsApp setup](WHATSAPP.md)
 for creating your own Meta app and test assets. Do not migrate an existing
@@ -22,7 +23,7 @@ repository root on Windows:
 .\.venv\Scripts\python.exe -m scripts.desktop
 ```
 
-1. Open **Configurar WhatsApp Business**. Enter the test **Phone number ID**
+1. Open **WhatsApp Business**. Enter the test **Phone number ID**
    (not the displayed telephone number or WABA ID) and the Meta **App secret**.
    The launcher generates an independent random verification token.
 2. Select **Guardar y activar** and confirm the synthetic pilot. The launcher
@@ -83,7 +84,8 @@ panel, operator API, assets, health routes and signed JSON ingress are not
 available on that listener, even with valid local credentials. The existing
 webhook validates the verification token and HMAC signature on the exact POST
 body, rejects oversized requests and accepts only new text events addressed to
-the configured phone ID. The tunnel must preserve the raw body and signature.
+the configured phone ID by default; optional authorized voice notes can be
+enabled separately. The tunnel must preserve the raw body and signature.
 No public rate limiter, DDoS guarantee or production TLS/mTLS configuration is
 provided by the launcher.
 

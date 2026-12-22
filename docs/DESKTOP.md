@@ -41,8 +41,8 @@ The desktop control provides two independent persistent slots: **Local**
 (`llama_cpp`) and **Nube** (OpenAI, Anthropic, Azure OpenAI/Foundry v1 or
 compatible HTTPS Chat Completions). The existing provider validation is
 reused; see [configuration](CONFIGURATION.md#ai-provider) for supported
-endpoint formats and model requirements. The desktop preview does not support
-the experimental Copilot gateway or optional audio settings yet.
+endpoint formats and model requirements. The desktop preview does not support the experimental Copilot gateway.
+Optional audio uses a separate configuration described below.
 
 - For local use, obtain a suitable licensed GGUF model and start a trusted
   loopback llama-server yourself as explained in the configuration guide.
@@ -68,8 +68,9 @@ the experimental Copilot gateway or optional audio settings yet.
 
 The demo never calls inference, including when a cloud profile is selected.
 Connected mode can incur external provider costs at the user's expense.
-The preview does not provide API-spending limits in its graphical settings;
-configure budgets directly with your provider. Local inference needs the
+The **Límites de IA** dialog configures durable daily/monthly call and token
+limits (not monetary caps). Also configure budgets directly with your provider.
+Local inference needs the
 user's hardware and separately provisioned runtime/model.
 
 ## Use connected mode with an authenticated JSON adapter
@@ -116,7 +117,7 @@ steps, MIME limits, deduplication and privacy considerations.
 
 ## Optional WhatsApp Business receiver
 
-Select **Configurar WhatsApp Business**, supply the user-owned Meta test
+Select **WhatsApp Business**, supply the user-owned Meta test
 phone ID and app secret, and save. Restart connected mode. Only then is a
 second loopback listener opened at `http://127.0.0.1:8766/webhook`. The
 panel and JSON ingress are not accessible on that port. Connect your own
@@ -124,13 +125,22 @@ external HTTPS tunnel to that port only, never 8765. See the [WhatsApp desktop
 pilot guide](WHATSAPP_DESKTOP.md) for steps, account permissions, isolation,
 data-processing and operating limitations.
 
+## Optional audio and usage limits
+
+Use **Audio de WhatsApp** to configure an independently provisioned local
+speech runtime or explicitly opt in to remote speech. Use **Límites de IA**
+to configure the existing daily and monthly call/token accounting. Both
+settings persist and take effect only at the next service start. See the
+[desktop options guide](DESKTOP_OPTIONS.md) for runtime provisioning,
+credentials, privacy, costs and usage semantics.
+
 ## Persistence, credentials and troubleshooting
 
 State lives under `%LOCALAPPDATA%\MessageExtractionPipeline\Desktop`:
 
 | Location | Purpose |
 | --- | --- |
-| `desktop-state.bin` | Versioned settings, profile keys, operator authentication, HMAC secret and optional Meta settings, protected together with current-user Windows DPAPI. |
+| `desktop-state.bin` | Versioned settings, profile keys, operator authentication, HMAC secret, limits and optional Meta/speech settings, protected together with current-user Windows DPAPI. |
 | `outlook-state.bin` | Optional encrypted Outlook client, tenant, account binding and refresh token. |
 | `demo\` | Synthetic demo workbooks, database and logs. |
 | `connected\` | User-supplied workbooks, separate database, exports and logs. |
@@ -157,4 +167,4 @@ Tk/ctypes. A future Store package must deliberately include and verify the
 runtime and Tcl/Tk resources and their applicable third-party notices.
 The Windows DPAPI round-trip is covered by a Windows-only regression test;
 the desktop UI and packaged runtime need real Windows acceptance testing
-before a Store submission.
+before a Store submission. See the [upstream distribution boundary and acceptance checklist](DESKTOP_DISTRIBUTION.md).

@@ -9,6 +9,7 @@ from app.desktop_service import DesktopService
 from app.desktop_state import CLOUD_PROVIDERS, DesktopStore, ProtectedStore
 from app.windows_dpapi import WindowsDPAPI
 from integrations.outlook import OutlookAccount
+from scripts.desktop_options import configure_audio_dialog, configure_budget_dialog
 from scripts.email_file_dialog import open_email_file_dialog
 from scripts.outlook_dialog import open_outlook_dialog
 from scripts.whatsapp_dialog import configure_whatsapp_dialog
@@ -16,7 +17,7 @@ from scripts.whatsapp_dialog import configure_whatsapp_dialog
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = {
     "demo": "Demostración (sin llamadas de IA)",
-    "connected": "Conectado (entrada JSON autenticada)",
+    "connected": "Conectado (fuentes autorizadas)",
 }
 PROFILE_LABELS = {"local": "Local", "cloud": "Nube"}
 ENDPOINTS = {
@@ -305,10 +306,36 @@ def launch(directory: Path, store: DesktopStore) -> None:
                 )
             )
 
+    def options(kind: str) -> None:
+        nonlocal saved
+        previous = saved
+        configure = (
+            configure_budget_dialog if kind == "Límites" else configure_audio_dialog
+        )
+        saved = configure(root, saved, store)
+        if saved != previous:
+            status.set(
+                f"{kind}: configuración guardada. "
+                + (
+                    "Reinicia el servicio para aplicarla."
+                    if service.running
+                    else "Se aplicará al iniciar el servicio."
+                )
+            )
+
+    option_buttons = ttk.Frame(frame)
+    option_buttons.grid(row=18, column=0, columnspan=2, sticky="ew", pady=5)
     whatsapp_button = ttk.Button(
-        frame, text="Configurar WhatsApp Business", command=whatsapp
+        option_buttons, text="WhatsApp Business", command=whatsapp
     )
-    whatsapp_button.grid(row=18, column=0, columnspan=2, sticky="ew", pady=5)
+    audio_button = ttk.Button(
+        option_buttons, text="Audio de WhatsApp", command=lambda: options("Audio")
+    )
+    budget_button = ttk.Button(
+        option_buttons, text="Límites de IA", command=lambda: options("Límites")
+    )
+    for button in (whatsapp_button, audio_button, budget_button):
+        button.pack(side="left", expand=True, fill="x", padx=(0, 5))
 
     def poll() -> None:
         nonlocal restart_pending
@@ -323,6 +350,7 @@ def launch(directory: Path, store: DesktopStore) -> None:
             runtime_status.set(
                 f"Servicio activo: {LABELS[service.active_mode]} · "
                 f"{PROFILE_LABELS[service.active_profile]} · {service.address}"
+                f"\nModelo: {service.active_model} · Audio: {service.active_audio}"
                 + (
                     f"\nWebhook de WhatsApp activo: {service.webhook_address}/webhook"
                     if service.webhook_address
@@ -359,7 +387,8 @@ def launch(directory: Path, store: DesktopStore) -> None:
         )
         outlook_button.configure(state=import_state)
         email_button.configure(state=import_state)
-        whatsapp_button.configure(state="disabled" if closing else "normal")
+        for button in (whatsapp_button, audio_button, budget_button):
+            button.configure(state="disabled" if closing else "normal")
         root.after(200, poll)
 
     profile_select.bind("<<ComboboxSelected>>", lambda _event: refresh_profile())

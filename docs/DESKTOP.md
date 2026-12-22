@@ -31,8 +31,8 @@ and the virtual environment prepared in the
    this can take time if an inference is outstanding.
 
 The launcher keeps at most one instance per user's state directory. Port
-8765 must be available; no proxy, firewall changes, elevated task or automatic
-boot service is installed. The existing native installer uses its own state
+8765 must be available (also 8766 when WhatsApp is enabled). The launcher
+installs no proxy, firewall changes, elevated task or automatic boot service. The existing native installer uses its own state
 and port and is unchanged.
 
 ## Configure and switch inference profiles
@@ -90,8 +90,9 @@ The HMAC key is distinct from your provider API key and operator password.
 
 Real messages require a supervised pilot and human review. Keep auto-accept
 off (it is disabled in this launcher). The preview does **not** implement
-direct Gmail API, Telegram or WhatsApp onboarding/polling or automatic Outlook polling, a public
-WhatsApp callback, or an external relay. These are separate integrations.
+direct Gmail API, Telegram onboarding or automatic Outlook polling.
+The optional WhatsApp receiver requires an independently configured Meta
+app and HTTPS endpoint; the launcher does not provide an external relay.
 To use the existing server deployment, follow its own instructions rather
 than moving its configuration or database to this launcher.
 
@@ -113,13 +114,23 @@ provider API, credential or registration requirement for this path.
 See the [local file import guide](EMAIL_FILES.md) for the Gmail download
 steps, MIME limits, deduplication and privacy considerations.
 
+## Optional WhatsApp Business receiver
+
+Select **Configurar WhatsApp Business**, supply the user-owned Meta test
+phone ID and app secret, and save. Restart connected mode. Only then is a
+second loopback listener opened at `http://127.0.0.1:8766/webhook`. The
+panel and JSON ingress are not accessible on that port. Connect your own
+external HTTPS tunnel to that port only, never 8765. See the [WhatsApp desktop
+pilot guide](WHATSAPP_DESKTOP.md) for steps, account permissions, isolation,
+data-processing and operating limitations.
+
 ## Persistence, credentials and troubleshooting
 
 State lives under `%LOCALAPPDATA%\MessageExtractionPipeline\Desktop`:
 
 | Location | Purpose |
 | --- | --- |
-| `desktop-state.bin` | Versioned settings, profile keys, operator authentication and HMAC secret, protected together with current-user Windows DPAPI. |
+| `desktop-state.bin` | Versioned settings, profile keys, operator authentication, HMAC secret and optional Meta settings, protected together with current-user Windows DPAPI. |
 | `outlook-state.bin` | Optional encrypted Outlook client, tenant, account binding and refresh token. |
 | `demo\` | Synthetic demo workbooks, database and logs. |
 | `connected\` | User-supplied workbooks, separate database, exports and logs. |
@@ -136,8 +147,8 @@ directory, credentials, or raw customer data. No secrets are put in command
 arguments or the provider profile JSON files of the server deployment.
 
 If encryption or validation fails, preserve the existing encrypted file
-rather than overwriting it. If the service fails to start, check port 8765,
-the connected files and `logs\desktop.log` in the corresponding data directory.
+rather than overwriting it. If the service fails to start, check port 8765
+(and 8766 when WhatsApp is enabled), the connected files and `logs\desktop.log` in the corresponding data directory.
 Stop the launcher before replacing workbooks, copying databases or erasing
 data. The persistent service and its installer remain separate.
 

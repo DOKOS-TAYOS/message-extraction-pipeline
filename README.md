@@ -93,12 +93,15 @@ Select **Iniciar**, then **Abrir panel**; **Credenciales locales** provides the
 operator login. Demo mode is offline and requires no API key or administrator
 permissions. The launcher also stores independent local and cloud AI settings,
 supports a restart-only profile/mode change and uses Windows DPAPI for the
-configuration. Connected mode requires your workbooks and a trusted signed
-JSON adapter. The optional [Outlook preview](docs/OUTLOOK.md) imports explicitly
-selected messages from a dedicated folder using your own Microsoft app registration.
+configuration. Connected mode requires your workbooks. Use a trusted signed
+JSON adapter or one of the optional user-owned imports. The optional
+[Outlook preview](docs/OUTLOOK.md) imports explicitly selected messages from a
+dedicated folder using your own Microsoft app registration.
 The [local EML import](docs/EMAIL_FILES.md) accepts messages downloaded from
 Gmail or other email clients without a mailbox API or credentials. See the
-[desktop guide](docs/DESKTOP.md) for details and limits.
+[desktop guide](docs/DESKTOP.md) for details and limits. The optional
+[WhatsApp Business preview](docs/WHATSAPP_DESKTOP.md) accepts signed test
+webhooks via a separate local listener and your own external HTTPS tunnel.
 It is a source-checkout development preview, not a Store package. Close the
 launcher to stop the local service.
 

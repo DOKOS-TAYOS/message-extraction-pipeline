@@ -1,6 +1,8 @@
 """Per-user desktop configuration; no environment or service-account inheritance."""
 
+import json
 import os
+import re
 import secrets
 import tempfile
 from dataclasses import replace
@@ -24,6 +26,25 @@ class Cipher(Protocol):
     def unprotect(self, data: bytes) -> bytes: ...
 
 
+class DesktopWhatsApp(BaseModel):
+    """User-owned Meta text-receiving credentials, retained when disabled."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    enabled: bool = True
+    phone_id: str = Field(pattern=r"^[0-9]{5,32}$")
+    app_secret: str = Field(min_length=32, max_length=256, repr=False)
+    verify_token: str = Field(min_length=32, max_length=128, repr=False)
+
+    @model_validator(mode="after")
+    def check_credentials(self) -> "DesktopWhatsApp":
+        for secret in (self.app_secret, self.verify_token):
+            if not secret.isascii() or any(not 33 <= ord(c) <= 126 for c in secret):
+                raise ValueError("Invalid Meta credential.")
+        if self.app_secret == self.verify_token:
+            raise ValueError("Meta credentials must be independent.")
+        return self
+
+
 class DesktopState(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     version: Literal[1] = 1
@@ -33,6 +54,7 @@ class DesktopState(BaseModel):
     operator_password: str = Field(min_length=16, repr=False)
     csrf_secret: str = Field(min_length=32, repr=False)
     ingress_secret: str = Field(min_length=32, repr=False)
+    whatsapp: DesktopWhatsApp | None = None
 
     @classmethod
     def initial(cls) -> "DesktopState":
@@ -81,6 +103,17 @@ class DesktopState(BaseModel):
             for key in self.keys.values()
         ):
             raise ValueError("Desktop inference secrets must be independent.")
+        if self.whatsapp:
+            secrets_used = {
+                self.operator_password,
+                self.csrf_secret,
+                self.ingress_secret,
+                *self.keys.values(),
+            }
+            if {self.whatsapp.app_secret, self.whatsapp.verify_token} & secrets_used:
+                raise ValueError(
+                    "Meta credentials must be independent of other credentials."
+                )
         return self
 
     def configure(
@@ -147,10 +180,55 @@ class DesktopState(BaseModel):
             operator_password=self.operator_password,
             csrf_secret=self.csrf_secret,
             ingress_secret=self.ingress_secret,
+            whatsapp=self.whatsapp,
         )
+
+    def configure_whatsapp(
+        self, phone_id: str, app_secret: str, *, allow_public: bool
+    ) -> "DesktopState":
+        if not allow_public:
+            raise ValueError(
+                "WhatsApp webhook activation requires explicit confirmation."
+            )
+        phone_id = phone_id.strip()
+        if not re.fullmatch(r"[0-9]{5,32}", phone_id):
+            raise ValueError("Use the numeric Meta phone number ID.")
+        previous = (
+            self.whatsapp
+            if self.whatsapp and self.whatsapp.phone_id == phone_id
+            else None
+        )
+        if not app_secret and previous:
+            app_secret = previous.app_secret
+        token = (
+            previous.verify_token
+            if previous and previous.app_secret == app_secret
+            else secrets.token_urlsafe(32)
+        )
+        return DesktopState.model_validate(
+            self.model_dump()
+            | {
+                "whatsapp": DesktopWhatsApp(
+                    phone_id=phone_id, app_secret=app_secret, verify_token=token
+                )
+            }
+        )
+
+    def disable_whatsapp(self, *, forget: bool = False) -> "DesktopState":
+        whatsapp = (
+            None
+            if forget or self.whatsapp is None
+            else self.whatsapp.model_copy(update={"enabled": False})
+        )
+        return DesktopState.model_validate(self.model_dump() | {"whatsapp": whatsapp})
 
     def settings(self, directory: Path, mapping: Path) -> Settings:
         demo = self.mode == "demo"
+        whatsapp = (
+            self.whatsapp
+            if not demo and self.whatsapp and self.whatsapp.enabled
+            else None
+        )
         config = Settings(
             data=directory / ("demo" if demo else "connected"),
             config=mapping,
@@ -159,6 +237,13 @@ class DesktopState(BaseModel):
             admin_password=self.operator_password,
             csrf_secret=self.csrf_secret,
             json_sources="{}" if demo else '{"desktop":"MEP_DESKTOP_INGRESS_SECRET"}',
+            meta_secret=whatsapp.app_secret if whatsapp else "",
+            meta_verify=whatsapp.verify_token if whatsapp else "",
+            whatsapp_sources=json.dumps(
+                {f"desktop-wa-{whatsapp.phone_id}": whatsapp.phone_id}
+                if whatsapp
+                else {}
+            ),
             debounce=1,
             max_wait=5,
             desktop_managed=True,

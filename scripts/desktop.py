@@ -11,6 +11,7 @@ from app.windows_dpapi import WindowsDPAPI
 from integrations.outlook import OutlookAccount
 from scripts.email_file_dialog import open_email_file_dialog
 from scripts.outlook_dialog import open_outlook_dialog
+from scripts.whatsapp_dialog import configure_whatsapp_dialog
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = {
@@ -35,7 +36,7 @@ def launch(directory: Path, store: DesktopStore) -> None:
     service = DesktopService(directory, ROOT / "config" / "mapping.json")
     root = tk.Tk()
     root.title("Message Extraction Pipeline")
-    root.minsize(630, 610)
+    root.minsize(630, 650)
     root.columnconfigure(0, weight=1)
     frame = ttk.Frame(root, padding=18)
     frame.grid(row=0, column=0, sticky="nsew")
@@ -191,7 +192,7 @@ def launch(directory: Path, store: DesktopStore) -> None:
         except Exception:
             messagebox.showerror(
                 "No se pudo iniciar",
-                "Comprueba que el puerto local 8765 esté libre y, en modo conectado, "
+                "Comprueba que el puerto local 8765 (y 8766 si WhatsApp está activado) esté libre y, en modo conectado, "
                 "que catalog.xlsx y template.xlsx sean válidos en la carpeta de datos. "
                 "Revisa la configuración guardada y el registro en logs/desktop.log.",
                 parent=root,
@@ -290,6 +291,25 @@ def launch(directory: Path, store: DesktopStore) -> None:
     )
     email_button.grid(row=17, column=1, sticky="ew", pady=5)
 
+    def whatsapp() -> None:
+        nonlocal saved
+        previous = saved
+        saved = configure_whatsapp_dialog(root, saved, store, service)
+        if saved != previous:
+            status.set(
+                "Configuración de WhatsApp guardada. "
+                + (
+                    "Reinicia el servicio para aplicarla."
+                    if service.running
+                    else "Se aplicará al iniciar el servicio."
+                )
+            )
+
+    whatsapp_button = ttk.Button(
+        frame, text="Configurar WhatsApp Business", command=whatsapp
+    )
+    whatsapp_button.grid(row=18, column=0, columnspan=2, sticky="ew", pady=5)
+
     def poll() -> None:
         nonlocal restart_pending
         if closing and not service.running:
@@ -303,6 +323,11 @@ def launch(directory: Path, store: DesktopStore) -> None:
             runtime_status.set(
                 f"Servicio activo: {LABELS[service.active_mode]} · "
                 f"{PROFILE_LABELS[service.active_profile]} · {service.address}"
+                + (
+                    f"\nWebhook de WhatsApp activo: {service.webhook_address}/webhook"
+                    if service.webhook_address
+                    else ""
+                )
             )
         elif stopping and service.running:
             runtime_status.set("Deteniendo el servicio de forma segura…")
@@ -334,6 +359,7 @@ def launch(directory: Path, store: DesktopStore) -> None:
         )
         outlook_button.configure(state=import_state)
         email_button.configure(state=import_state)
+        whatsapp_button.configure(state="disabled" if closing else "normal")
         root.after(200, poll)
 
     profile_select.bind("<<ComboboxSelected>>", lambda _event: refresh_profile())

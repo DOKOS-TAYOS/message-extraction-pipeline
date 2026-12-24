@@ -63,14 +63,20 @@ as described in the [desktop guide](DESKTOP.md). From the repository root:
 1. Select **Conectado**, save the desired model and **Iniciar**. Supply the
    catalog and template required by the existing connected workflow.
 2. Select **Importar Outlook**. Enter your application client ID and tenant
-   (or supported alias), then **Conectar**. Read the permission confirmation.
+   (or supported alias), then **Conectar**. Explicitly approve the stated
+   purpose (extract fictional test orders), the actual mailbox-wide delegated
+   read scope and the adapter's folder restriction before Microsoft OAuth.
+   Declining or closing the confirmation starts no OAuth request.
 3. Click **Abrir inicio de sesión de Microsoft** once a code appears. Verify the
    official Microsoft address in the browser, enter the displayed device code,
    sign in to your test mailbox and consent to the requested permissions.
    Only enter codes requested by your own open launcher. Never send a device
    code to another person. The app does not collect your Microsoft password.
-4. Select **Ver carpeta**. Only the most recent 50 messages in the dedicated
-   folder are listed (sender, subject and received date, not message body).
+4. Select **Ver carpeta** and affirmatively authorize the purpose of the
+   preview before any refresh or folder request, even with a cached token.
+   Only the most recent 50 messages in the dedicated folder are listed
+   (sender, subject and received date, not message body). Declining or closing
+   does not request the folder.
 5. Select the intended messages and **Importar selección**. Review the
    confirmation of data processing, then import. Open the main operator panel
    to review proposals. The connector fetches only the selected plain-text
@@ -84,11 +90,16 @@ rejected. If a batch is interrupted, select the same messages again. The
 adapter never moves or deletes mail: move already handled test messages out
 of the dedicated folder yourself if you want to expose older entries. It
 does not automatically poll or paginate beyond the 50-message preview.
+Restarting or changing the active connected session requires closing and
+reopening this dialog. An in-flight provider request cannot be recalled.
+The confirmations are scope disclosures and operator choices, not proof of
+noncustomer consent, downstream rights or automated data deletion.
 
 The configured model may be local or cloud; a pending job could use a different
 model after a service restart. Cloud providers may charge you or process data
 outside your computer. Use a local model for synthetic tests where possible,
-and do not import real data unless the model and processing have been approved.
+and use only fictional messages in this pilot. A real-data edition requires
+separate review and controls.
 The existing deterministic checks and human review remain enabled.
 
 ## 3. Disconnect and maintain

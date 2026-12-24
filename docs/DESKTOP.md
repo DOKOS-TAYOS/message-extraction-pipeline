@@ -101,7 +101,8 @@ than moving its configuration or database to this launcher.
 
 With connected mode running, select **Importar Outlook** to connect your own
 Microsoft app registration and import individually selected fictional messages
-from the dedicated folder. No webhook or public endpoint is required. Follow the
+from the dedicated folder. Confirm the stated order purpose before OAuth and
+before each folder preview, even if a cached refresh token exists. No webhook or public endpoint is required. Follow the
 [Outlook pilot guide](OUTLOOK.md) for permissions, consent, data-retention
 limitations, disconnect and troubleshooting. There is no automated mailbox
 monitor or production certification.
@@ -109,8 +110,10 @@ monitor or production certification.
 ## Import downloaded email files (Gmail and other providers)
 
 With connected mode running, select **Importar correo (.eml)**. Enter a
-stable mailbox alias, select local EML files, preview their sender and subject
-and explicitly select and confirm the messages to import. There is no email
+stable mailbox alias after confirming the local read for fictional order
+extraction, select local EML files, preview their sender and subject and
+explicitly select and confirm the messages to import. Both mail dialogs
+require a fresh dialog after a service restart or active profile change. There is no email
 provider API, credential or registration requirement for this path.
 See the [local file import guide](EMAIL_FILES.md) for the Gmail download
 steps, MIME limits, deduplication and privacy considerations.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Require affirmative purpose-specific desktop mail access before EML parsing
+  and Outlook OAuth/folder preview, including cached Outlook authorization.
+  Bind import dialogs to the active connected session and reject stale
+  operations; fictional pilot only, not a production privacy clearance.
+
 - Complete missing delivery dates deterministically for reviewed new-order
   drafts when a single message gives an unequivocal today, tomorrow or day-after-
   tomorrow delivery cue.

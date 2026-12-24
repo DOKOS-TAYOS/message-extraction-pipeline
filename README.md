@@ -98,8 +98,10 @@ JSON adapter or one of the optional user-owned imports. The optional
 [Outlook preview](docs/OUTLOOK.md) imports explicitly selected messages from a
 dedicated folder using your own Microsoft app registration.
 The [local EML import](docs/EMAIL_FILES.md) accepts messages downloaded from
-Gmail or other email clients without a mailbox API or credentials. See the
-[desktop guide](docs/DESKTOP.md) for details and limits. The optional
+Gmail or other email clients without a mailbox API or credentials. Both
+mail previews require an affirmative purpose-specific authorization before
+reading or contacting the provider; use fictional messages in these pilots.
+See the [desktop guide](docs/DESKTOP.md) for details and limits. The optional
 [WhatsApp Business preview](docs/WHATSAPP_DESKTOP.md) accepts signed test
 webhooks via a separate local listener and your own external HTTPS tunnel.
 The [desktop options](docs/DESKTOP_OPTIONS.md) configure optional speech

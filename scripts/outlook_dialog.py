@@ -8,8 +8,6 @@ from typing import TYPE_CHECKING, Any, Callable
 
 import httpx
 
-from app.desktop_service import DesktopService
-from app.desktop_state import ProtectedStore
 from integrations.outlook import (
     FOLDER,
     Inbox,
@@ -18,21 +16,26 @@ from integrations.outlook import (
     OutlookError,
     submit_messages,
 )
+from scripts.desktop_access import ConnectedSession
 
 if TYPE_CHECKING:
     import tkinter as tk
 
+    from app.desktop_service import DesktopService
+    from app.desktop_state import ProtectedStore
+
 
 def open_outlook_dialog(
     parent: "tk.Tk",
-    service: DesktopService,
-    cache: ProtectedStore[OutlookAccount],
+    service: "DesktopService",
+    cache: "ProtectedStore[OutlookAccount]",
     ingress_secret: str,
 ) -> None:
     import tkinter as tk
     from tkinter import messagebox, ttk
 
-    if not service.ready or service.active_mode != "connected":
+    session = ConnectedSession.capture(service)
+    if session is None:
         messagebox.showinfo(
             "Outlook", "Inicia primero el modo conectado.", parent=parent
         )
@@ -84,7 +87,8 @@ def open_outlook_dialog(
     ttk.Entry(frame, textvariable=tenant).grid(row=1, column=1, sticky="ew", pady=4)
     ttk.Label(
         frame,
-        text=f"Solo lectura de la carpeta raíz «{FOLDER}». No se modifica el buzón.",
+        text="Mail.Read permite leer el buzón autenticado; el programa limita las consultas "
+        f"a la carpeta raíz «{FOLDER}». Piloto: usa solo correo ficticio. No se modifica el buzón.",
         wraplength=560,
     ).grid(row=2, column=0, columnspan=2, sticky="w", pady=5)
     ttk.Label(frame, textvariable=code_text, wraplength=560).grid(
@@ -93,7 +97,11 @@ def open_outlook_dialog(
     browser_button = ttk.Button(
         frame,
         text="Abrir inicio de sesión de Microsoft",
-        command=lambda: webbrowser.open("https://microsoft.com/devicelogin"),
+        command=lambda: (
+            webbrowser.open("https://microsoft.com/devicelogin")
+            if session.matches(service) and not cancel.is_set()
+            else None
+        ),
         state="disabled",
     )
     browser_button.grid(row=4, column=0, columnspan=2, sticky="w", pady=4)
@@ -109,11 +117,17 @@ def open_outlook_dialog(
         work: Callable[[], Any], done: Callable[[Any], None], message: str
     ) -> None:
         nonlocal pending, completion
-        if pending is None and not closing:
+        if pending is None and not closing and session.matches(service):
             cancel.clear()
             pending = executor.submit(work)
             completion = done
             status.set(message)
+        elif not session.matches(service):
+            status.set("El servicio conectado cambió. Abre otra vez el diálogo.")
+
+    def require_session() -> None:
+        if cancel.is_set() or not session.matches(service):
+            raise OutlookError("The connected service stopped or changed. Open again.")
 
     def connected(result: OutlookAccount) -> None:
         nonlocal current_account, rows
@@ -128,19 +142,27 @@ def open_outlook_dialog(
         cid, authority = client_id.get().strip(), tenant.get().strip()
         if not messagebox.askyesno(
             "Conectar Outlook",
-            "Usa tu propia aplicación registrada. Se solicitarán permisos delegados "
-            "de lectura de correo e identificación de cuenta; la aplicación no enviará "
-            "correos ni modificará el buzón. ¿Continuar?",
+            "Autorizas el acceso de Microsoft Graph para extraer pedidos de tu "
+            "buzón de prueba. Usa tu propia aplicación registrada. Mail.Read da "
+            "acceso de lectura al buzón autenticado, no solo a la carpeta dedicada; "
+            "el programa limita las consultas a esa carpeta. Se solicita también "
+            "identificación de cuenta y acceso sin conexión para renovar el token. "
+            "Usa solo mensajes ficticios; no se enviarán ni modificarán correos. "
+            "¿Autorizas iniciar la conexión?",
+            default="no",
             parent=dialog,
         ):
             return
 
         def work() -> OutlookAccount:
+            require_session()
             with httpx.Client() as http:
                 api = OutlookClient(http, cid, authority)
                 device = api.begin()
+                require_session()
                 updates.put(device.user_code)
                 tokens = api.authorize(device, cancel)
+                require_session()
                 account_id = api.account_id(tokens.access)
                 result = OutlookAccount(
                     client_id=api.client_id,
@@ -148,8 +170,7 @@ def open_outlook_dialog(
                     account_id=account_id,
                     refresh_token=tokens.refresh,
                 )
-                if cancel.is_set():
-                    raise OutlookError("Microsoft sign-in stopped.")
+                require_session()
                 cache.save(result)
                 return result
 
@@ -169,31 +190,42 @@ def open_outlook_dialog(
     def refresh_account(
         api: OutlookClient, saved: OutlookAccount
     ) -> tuple[OutlookAccount, str]:
-        if cancel.is_set():
-            raise OutlookError("Outlook operation cancelled.")
+        require_session()
         tokens = api.refresh(saved)
-        if cancel.is_set():
-            raise OutlookError("Outlook operation cancelled.")
+        require_session()
         if api.account_id(tokens.access) != saved.account_id:
             raise OutlookError("The Microsoft account changed. Connect again.")
         refreshed = saved.model_copy(update={"refresh_token": tokens.refresh})
-        if cancel.is_set():
-            raise OutlookError("Outlook operation cancelled.")
+        require_session()
         cache.save(refreshed)
         return refreshed, tokens.access
 
     def load_preview() -> None:
         nonlocal rows
         saved = require_account()
-        if saved is None:
+        if saved is None or not session.matches(service):
+            return
+        if not messagebox.askyesno(
+            "Autorizar consulta de Outlook",
+            f"Vas a consultar remitentes, asuntos y fechas de la carpeta «{FOLDER}» "
+            "para seleccionar pedidos ficticios. Mail.Read permite leer el buzón "
+            "autenticado; la limitación de carpeta la aplica este programa. "
+            "La consulta renueva la autorización guardada si es necesario. "
+            "No se leerán cuerpos para importar hasta una confirmación aparte. "
+            "¿Autorizas esta consulta?",
+            default="no",
+            parent=dialog,
+        ):
             return
         rows = None
         listing.delete(0, tk.END)
 
         def work() -> tuple[OutlookAccount, Inbox]:
+            require_session()
             with httpx.Client() as http:
                 api = OutlookClient(http, saved.client_id, saved.tenant)
                 refreshed, access = refresh_account(api, saved)
+                require_session()
                 return refreshed, api.inbox(access, refreshed.account_id)
 
         def done(result: tuple[OutlookAccount, Inbox]) -> None:
@@ -223,9 +255,11 @@ def open_outlook_dialog(
         if not selected:
             messagebox.showinfo("Outlook", "Selecciona algún mensaje.", parent=dialog)
             return
-        if not service.ready or service.active_mode != "connected":
+        if not session.matches(service):
             messagebox.showerror(
-                "Outlook", "El servicio conectado no está activo.", parent=dialog
+                "Outlook",
+                "El servicio conectado cambió. Abre otra vez el diálogo.",
+                parent=dialog,
             )
             return
         if not messagebox.askyesno(
@@ -233,34 +267,26 @@ def open_outlook_dialog(
             f"Vas a importar {len(selected)} correos seleccionados y autorizados al "
             "procesador local. El contenido quedará en los datos conectados y podrá "
             "procesarse por el modelo elegido, incluso tras un cambio posterior a nube. "
-            "Usa solo mensajes de prueba o datos con autorización y términos revisados. "
-            "¿Continuar?",
+            "En este piloto usa solo mensajes ficticios de prueba. ¿Continuar?",
+            default="no",
             parent=dialog,
         ):
             return
         snapshot = rows
-        address, running_thread = service.address, service.thread
 
         def work() -> tuple[OutlookAccount, int]:
+            require_session()
             with httpx.Client() as http:
                 api = OutlookClient(http, saved.client_id, saved.tenant)
                 refreshed, access = refresh_account(api, saved)
+                require_session()
                 messages = api.selected_messages(
                     access, snapshot, selected, cancel=cancel
                 )
-            if (
-                cancel.is_set()
-                or not service.ready
-                or service.thread is not running_thread
-                or service.active_mode != "connected"
-                or service.address != address
-            ):
-                raise OutlookError(
-                    "The connected service stopped or changed. Preview again."
-                )
+            require_session()
             with httpx.Client(trust_env=False) as local:
                 count = submit_messages(
-                    local, address, ingress_secret, messages, cancel=cancel
+                    local, session.address, ingress_secret, messages, cancel=cancel
                 )
             return refreshed, count
 
@@ -280,6 +306,7 @@ def open_outlook_dialog(
             "Se eliminará la autorización guardada en este equipo. Revoca también el "
             "permiso en Microsoft si procede. Los pedidos y correos ya importados "
             "no se borran automáticamente.",
+            default="no",
             parent=dialog,
         ):
             return
@@ -316,7 +343,13 @@ def open_outlook_dialog(
         button.pack(side="left", padx=(0, 5))
 
     def poll() -> None:
-        nonlocal pending, completion, current_account
+        nonlocal pending, completion, current_account, rows
+        current = session.matches(service)
+        if not current:
+            cancel.set()
+            rows = None
+            listing.delete(0, tk.END)
+            status.set("El servicio conectado cambió. Abre otra vez el diálogo.")
         while True:
             try:
                 code = updates.get_nowait()
@@ -330,7 +363,7 @@ def open_outlook_dialog(
         if pending is not None and pending.done():
             try:
                 result = pending.result()
-                if not closing and completion is not None:
+                if not closing and completion is not None and current:
                     completion(result)
             except Exception as error:
                 # OutlookError diagnostics are fixed/redacted by the adapter.
@@ -355,13 +388,14 @@ def open_outlook_dialog(
             dialog.destroy()
             return
         busy = pending is not None or closing
-        connect_button.configure(state="disabled" if busy else "normal")
+        unavailable = busy or not current
+        connect_button.configure(state="disabled" if unavailable else "normal")
         preview_button.configure(
-            state="disabled" if busy or current_account is None else "normal"
+            state="disabled" if unavailable or current_account is None else "normal"
         )
         import_button.configure(
             state="disabled"
-            if busy or rows is None or current_account is None
+            if unavailable or rows is None or current_account is None
             else "normal"
         )
         disconnect_button.configure(

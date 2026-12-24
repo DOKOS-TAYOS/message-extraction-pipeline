@@ -20,7 +20,10 @@ other frontends.
    .\.venv\Scripts\python.exe -m scripts.desktop
    ```
 
-3. Start **Conectado** and select **Importar correo (.eml)**. Enter a stable
+3. Start **Conectado** and select **Importar correo (.eml)**. Before selecting
+   files, explicitly confirm the local header/body read for fictional order
+   extraction. Declining or closing the confirmation does not open the file
+   picker or parse any file. Enter a stable
    alias for your source mailbox, for example `orders@example.test`. Use the
    same alias each time for that mailbox and different aliases for different
    mailboxes. The alias is not a login, and the adapter cannot verify it.
@@ -30,6 +33,10 @@ other frontends.
    Highlight only the intended test emails, select **Importar selección**,
    and explicitly confirm processing. Open the operator panel and review
    the resulting proposals. Accepted counts include duplicate submissions.
+   Preview and import are bound to the active connected session; if it stops
+   or changes, close and reopen the dialog. An already-started operation
+   cannot be recalled, and the control is not a data-subject permission
+   record, real-data detector, downstream authorization or deletion mechanism.
 
 Only a supported nonempty plain-text message body, the sender and the
 original timezone-bearing Date header are imported. HTML, attachments

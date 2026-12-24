@@ -11,6 +11,10 @@
   Bind import dialogs to the active connected session and reject stale
   operations; fictional pilot only, not a production privacy clearance.
 
+- Clarify complete order cancellations in the extraction prompt: emit no line
+  operations or delivery date, distinguish line removal and mixed requests, and
+  retain mandatory review.
+
 - Complete missing delivery dates deterministically for reviewed new-order
   drafts when a single message gives an unequivocal today, tomorrow or day-after-
   tomorrow delivery cue.

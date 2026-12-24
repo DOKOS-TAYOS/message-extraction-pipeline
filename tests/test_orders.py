@@ -14,6 +14,7 @@ from app.domain import Catalog, Extraction, Line, Operation, Order, propose
 from app.excel import export_xlsx, read_catalog, read_mapping
 from app.llm import redact
 from app.main import create_app
+from app.order_task import PROMPT
 from app.settings import Settings
 from app.store import Store
 from app.worker import process_one
@@ -184,6 +185,13 @@ def test_review_does_not_block_inference_but_blocks_export(setup):
     )
     assert db.claim(0, 0, 30) is None
     assert db.list_rows("SELECT state FROM jobs WHERE id=2")[0]["state"] == "review"
+
+
+def test_cancel_prompt_contract() -> None:
+    assert "use intent cancel, operations [], and delivery_date null" in PROMPT
+    assert "even when the open order contains lines or a delivery date" in PROMPT
+    assert "Removing lines is modify with remove operations" in PROMPT
+    assert "leaves cancellation scope unclear, is ambiguous" in PROMPT
 
 
 def test_non_order_and_cancel(setup):

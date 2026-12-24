@@ -4,7 +4,7 @@ Extract structured data from incoming messages with a modular, privacy-aware AI 
 
 **Status:** functional pilot, not a production-certified release. The native Windows installer and its update/recovery/removal paths passed isolated Windows CI. The installer is unsigned and may be blocked by Windows application-control policies. A synthetic live WhatsApp/AI trial was reported successful. Before using real orders, complete the [deployment acceptance checklist](docs/INSTALLATION.md#before-switching-to-real-messages). Human approval is enabled by default.
 
-**Start:** [Offline demo](#try-it-on-your-computer-free) · [Install](#download-and-install) · [Tests](#run-the-regression-tests) · [Deployment choices](#choose-a-connected-or-persistent-deployment) · [All guides](#which-guide-should-i-read).
+**Start:** [Offline demo](#try-it-on-your-computer-free) · [Desktop preview](#try-the-windows-desktop-launcher-development-preview) · [Install](#download-and-install) · [Tests](#run-the-regression-tests) · [Deployment choices](#choose-a-connected-or-persistent-deployment) · [All guides](#which-guide-should-i-read).
 
 ## What it does
 
@@ -80,6 +80,39 @@ and never calls an AI provider. The demo directory persists across launches;
 do not overwrite existing data to repeat the example. Stop with Ctrl+C.
 Do not expose the demo server or share its terminal credentials.
 
+### Try the Windows desktop launcher (development preview)
+
+On Windows with the standard Python installation including Tcl/Tk and the
+virtual environment above, launch the per-user configuration window:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.desktop
+```
+
+Select **Iniciar**, then **Abrir panel**; **Credenciales locales** provides the
+operator login. Demo mode is offline and requires no API key or administrator
+permissions. The launcher also stores independent local and cloud AI settings,
+supports a restart-only profile/mode change and uses Windows DPAPI for the
+configuration. Connected mode requires your workbooks. Use a trusted signed
+JSON adapter or one of the optional user-owned imports. The optional
+[Outlook preview](docs/OUTLOOK.md) imports explicitly selected messages from a
+dedicated folder using your own Microsoft app registration.
+The [local EML import](docs/EMAIL_FILES.md) accepts messages downloaded from
+Gmail or other email clients without a mailbox API or credentials. Both
+mail previews require an affirmative purpose-specific authorization before
+reading or contacting the provider; use fictional messages in these pilots.
+See the [desktop guide](docs/DESKTOP.md) for details and limits. The optional
+[WhatsApp Business preview](docs/WHATSAPP_DESKTOP.md) accepts signed test
+webhooks via a separate local listener and your own external HTTPS tunnel.
+The [desktop options](docs/DESKTOP_OPTIONS.md) configure optional speech
+recognition and shared persistent call/token limits.
+For a separate keyless local preview, add `--local-only` to the launch command.
+This uses independent per-user data, accepts no external credentials and leaves
+the ordinary local/cloud profile switch unchanged. See the [limits and setup](docs/DESKTOP.md#separate-keyless-local-preview).
+
+It is a source-checkout development preview, not a Store package. Close the
+launcher to stop the local service.
+
 ### Run the regression tests
 
 From the same installed checkout (no real orders or live provider credentials):
@@ -100,11 +133,12 @@ does not establish real-order extraction quality or deployment acceptance.
 | Goal | Procedure and expected result |
 | --- | --- |
 | Local online trial with a Meta test number | [WhatsApp and AI trial](docs/LOCAL_WHATSAPP_DEMO.md): prepare separate test data, authorize paid API use, start the configured app, establish temporary HTTPS, test synthetic messages, then shut down the trial and tunnel. |
+| Per-user Windows desktop preview | [Desktop launcher](docs/DESKTOP.md): graphical profile and mode configuration, local demo and signed JSON ingestion; no administrator or public endpoint required. |
 | Native Windows installation | [Windows installer](docs/WINDOWS_LOCAL.md): obtain the reviewed installer, prepare private settings, install, verify the local panel and startup task; use the documented update/recovery/removal paths. The unsigned installer may be blocked by local policy. |
 | Persistent VPS | [Installation and deployment](docs/INSTALLATION.md): prepare DNS, private configuration, catalog and template before starting Compose; verify the app and Caddy and complete the acceptance checklist. |
 | Separately hosted panel | [Sites integration](docs/SITES.md): keep the Python backend running, use an independent private server-side API token, initially grant status-only access, and verify synthetic allow/deny and review flows before enabling order access. |
 
-The connected trial, installer, VPS and Site are alternatives to the offline
+The desktop preview, connected trial, installer, VPS and Site are alternatives to the offline
 demo, not automatic next steps. Never reuse demo credentials, expose the
 loopback demo directly, or treat a Site as a verified standalone Python
 runtime. Review permissions, privacy, costs and the shutdown instructions in
@@ -167,6 +201,7 @@ Recommended order: run the free offline demo; choose the Windows or VPS deployme
 | Queue, retries and order storage | `app/worker.py`, `app/store.py` |
 | Output formats and Excel mapping | `app/outputs.py`, `app/excel.py`, `config/mapping.json` |
 | Environment and configuration | `app/settings.py`, `app/pipeline_config.py`, `.env.example`, `config/pipeline.example.toml` |
+| Per-user Windows desktop configuration and lifecycle | `scripts/desktop.py`, `app/desktop_state.py`, `app/windows_dpapi.py`, `app/desktop_service.py` |
 | Native installer and task lifecycle | `deployment/windows/`, `deployment/caddy_config.py`, `scripts/local_proxy.py` |
 | Container deployment | `compose.yaml`, `Dockerfile`, `Dockerfile.caddy`, `Caddyfile` |
 | Demo, evaluation and backups | `scripts/` |

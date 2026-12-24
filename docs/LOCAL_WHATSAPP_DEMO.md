@@ -6,6 +6,10 @@ demo in [INSTALLATION.md](INSTALLATION.md) needs neither service. This online
 trial needs a paid API account but only synthetic messages and the Meta test
 number. Do not expose real customer conversations through a temporary tunnel.
 
+For the newer per-user desktop preview, the [isolated WhatsApp receiver](WHATSAPP_DESKTOP.md)
+is preferable: point your own tunnel at port 8766, not the panel. This older
+CLI demonstration is separate and must use fictional data only.
+
 ## 1. Accounts and tools
 
 - Install Git, Python 3.12 or 3.13, and GitHub CLI if needed. Clone the repository

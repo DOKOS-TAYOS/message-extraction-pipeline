@@ -29,6 +29,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData
 
+from app.ai_profiles import load_profiles, save_selection
 from app.audio import AUDIO_BATCH_TIMEOUT
 from app.domain import Catalog, Extraction, Line, Order, check_order
 from app.flow import detail as flow_detail
@@ -324,6 +325,54 @@ def create_app(
     def status_page(actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
         status = operational_status()
         return page("status.html", "Estado del sistema", ops=status)
+
+    @app.get("/settings/ai", response_class=HTMLResponse)
+    def ai_settings(actor: Annotated[str, Depends(operator)]) -> HTMLResponse:
+        profiles = None
+        revision = ""
+        error = ""
+        if s.ai_profile_file is not None and provider is None:
+            try:
+                profiles, revision = load_profiles(s.ai_profile_file)
+            except ValueError:
+                error = "No se puede leer la configuración de perfiles."
+        return page(
+            "ai_settings.html",
+            "Configuración de IA",
+            current_name=s.ai_profile_name,
+            current_model=s.model,
+            current_local=s.ai_provider == "llama_cpp",
+            demo=s.demo,
+            desktop_managed=s.desktop_managed,
+            profiles=profiles,
+            revision=revision,
+            error=error,
+            csrf=csrf(actor),
+        )
+
+    @app.post("/settings/ai")
+    async def select_ai_profile(
+        request: Request, actor: Annotated[str, Depends(operator)]
+    ) -> Response:
+        data = await form(request, actor)
+        if s.ai_profile_file is None or provider is not None:
+            raise HTTPException(409, "AI profiles are not enabled.")
+        try:
+            # No await between reading and saving; the running worker keeps s.
+            save_selection(
+                s.ai_profile_file,
+                str(data.get("profile", "")),
+                str(data.get("revision", "")),
+                s,
+                os.environ,
+                allow_remote=data.get("allow_remote") == "1",
+            )
+        except ValueError:
+            raise HTTPException(
+                409,
+                "Profile not saved. Check configuration, credentials and confirmation; reload the page.",
+            ) from None
+        return RedirectResponse("/settings/ai", status_code=303)
 
     @app.get("/assets/panel.css")
     def panel_css() -> FileResponse:

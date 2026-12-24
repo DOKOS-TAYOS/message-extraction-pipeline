@@ -4,7 +4,7 @@ import argparse
 import os
 import webbrowser
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NoReturn
 
 from app.desktop_service import DesktopService
 from app.desktop_state import (
@@ -440,6 +440,23 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
             service.thread.join()
 
 
+def _fail_startup(message: str) -> NoReturn:
+    """Report a sanitized startup error even when no main window was created."""
+    try:
+        from tkinter import TclError, messagebox
+    except ImportError:
+        pass
+    else:
+        try:
+            messagebox.showerror(
+                "No se pudo abrir Message Extraction Pipeline", message
+            )
+        except (TclError, OSError, RuntimeError):
+            # Keep the error visible in a console if Tk itself cannot start.
+            pass
+    raise SystemExit(message) from None
+
+
 def main(*, local_only: bool = False) -> None:
     if os.name != "nt":
         raise SystemExit("The desktop launcher requires Windows and DPAPI.")
@@ -450,17 +467,26 @@ def main(*, local_only: bool = False) -> None:
         / "MessageExtractionPipeline"
         / ("DesktopLocalOnly" if local_only else "Desktop")
     )
-    directory.mkdir(parents=True, exist_ok=True)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        lock = (directory / "desktop.lock").open("a+b")
+    except OSError:
+        _fail_startup(
+            "No se pudo acceder a la carpeta de configuración. "
+            "Comprueba sus permisos sin eliminar los datos existentes."
+        )
     # Hold a single-instance lock for the entire launcher/service lifetime.
     # Closing the descriptor releases the lock even after abnormal exit.
-    with (directory / "desktop.lock").open("a+b") as lock:
+    with lock:
         lock.seek(0)
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
-            raise SystemExit(
-                "The desktop application is already open for this user."
-            ) from None
+            _fail_startup(
+                "No se pudo obtener el bloqueo de la aplicación. "
+                "Comprueba si ya está abierta para este usuario y cierra esa "
+                "instancia antes de volver a intentarlo."
+            )
         try:
             store_type = KeylessDesktopStore if local_only else DesktopStore
             launch(
@@ -469,9 +495,18 @@ def main(*, local_only: bool = False) -> None:
                 local_only=local_only,
             )
         except (OSError, ValueError):
-            raise SystemExit(
-                "Could not open desktop configuration. Preserve the existing encrypted file."
-            ) from None
+            _fail_startup(
+                "No se pudo abrir el lanzador o su configuración protegida. "
+                "No se restablecerá automáticamente.\n\n"
+                "Si no se puede descifrar o validar la configuración, conserva "
+                "desktop-state.bin en "
+                f"%LOCALAPPDATA%\\MessageExtractionPipeline\\{directory.name}. "
+                "Con la aplicación cerrada, restaura una copia válida del mismo "
+                "usuario y variante, o guarda el archivo cifrado en otra ubicación "
+                "privada antes de volver a configurar desde cero. "
+                "Se crearán credenciales locales nuevas; no se recuperarán las "
+                "anteriores. No muevas las carpetas demo ni connected."
+            )
 
 
 if __name__ == "__main__":

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Show a visible Windows startup error for inaccessible or invalid protected
+  desktop settings and instance-lock conflicts; preserve encrypted state and
+  document explicit, data-preserving recovery.
+
 - Add an optional isolated keyless local desktop preview, rejecting cloud
   profiles and third-party credentials at persistence and service startup.
   Keep the ordinary desktop profile switch and server behavior unchanged.

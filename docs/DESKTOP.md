@@ -182,8 +182,20 @@ does **not** encrypt the SQLite database, workbooks or logs. Follow the
 directory, credentials, or raw customer data. No secrets are put in command
 arguments or the provider profile JSON files of the server deployment.
 
-If encryption or validation fails, preserve the existing encrypted file
-rather than overwriting it. If the service fails to start, check port 8765
+If encryption or validation fails, the launcher reports a startup error and
+stops without automatically resetting the protected settings. Close the app
+before attempting recovery. Use the directory for the affected variant:
+`Desktop` or `DesktopLocalOnly`. Restore a known-valid encrypted
+`desktop-state.bin` from the same Windows user and compatible variant, or,
+only if you intentionally want to reconfigure from scratch, move the existing
+encrypted file to a private, non-overwriting backup location and relaunch.
+A new snapshot starts in offline demo mode with new operator and HMAC secrets;
+the previous credentials and settings are not recovered. Reconfigure any
+authorized connected sources to use the new credentials. Do not remove the
+`demo` or `connected` directories; their data is independent of the settings.
+If the single-instance lock is unavailable, close the other instance before
+retrying; do not delete the lock file while an instance is running.
+If the service fails to start, check port 8765
 (and 8766 when WhatsApp is enabled), the connected files and `logs\desktop.log` in the corresponding data directory.
 Stop the launcher before replacing workbooks, copying databases or erasing
 data. The persistent service and its installer remain separate.

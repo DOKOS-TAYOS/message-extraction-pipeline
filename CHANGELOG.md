@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add an optional isolated keyless local desktop preview, rejecting cloud
+  profiles and third-party credentials at persistence and service startup.
+  Keep the ordinary desktop profile switch and server behavior unchanged.
+
 - Require affirmative purpose-specific desktop mail access before EML parsing
   and Outlook OAuth/folder preview, including cached Outlook authorization.
   Bind import dialogs to the active connected session and reject stale

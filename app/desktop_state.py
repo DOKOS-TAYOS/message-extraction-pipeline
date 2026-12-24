@@ -223,6 +223,22 @@ class DesktopState(BaseModel):
                 )
         return self
 
+    def require_keyless_local(self) -> None:
+        """Reject external credentials and non-local profiles for a restricted launcher."""
+        if (
+            self.profiles.active != "local"
+            or set(self.profiles.profiles) != {"local"}
+            or self.keys
+            or self.whatsapp is not None
+            or self.audio is not None
+        ):
+            raise ValueError("This launcher only accepts a keyless local profile.")
+        profile = self.profiles.profiles["local"]
+        if not profile.local or profile.key_env:
+            raise ValueError("This launcher only accepts a keyless local profile.")
+        # Also validate the endpoint for snapshots constructed in memory.
+        profile.apply(Settings(), {})
+
     def configure(
         self,
         *,
@@ -507,3 +523,16 @@ class DesktopStore(ProtectedStore[DesktopState]):
             state = DesktopState.initial()
             self.save(state)
             return state
+
+
+class KeylessDesktopStore(DesktopStore):
+    """Fail closed on incompatible snapshots; never silently migrate credentials."""
+
+    def load(self) -> DesktopState:
+        state = super().load()
+        state.require_keyless_local()
+        return state
+
+    def save(self, state: DesktopState) -> None:
+        state.require_keyless_local()
+        super().save(state)

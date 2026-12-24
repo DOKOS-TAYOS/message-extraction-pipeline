@@ -35,6 +35,29 @@ The launcher keeps at most one instance per user's state directory. Port
 installs no proxy, firewall changes, elevated task or automatic boot service. The existing native installer uses its own state
 and port and is unchanged.
 
+## Separate keyless local preview
+
+For evaluation of a narrower distribution configuration, run:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.desktop --local-only
+```
+
+This uses `%LOCALAPPDATA%\MessageExtractionPipeline\DesktopLocalOnly` for
+configuration and data, independently of the ordinary launcher. Do not copy
+the ordinary encrypted snapshot into this directory. The same ports are used;
+stop one launcher before starting the other. The restricted launch accepts only
+an unauthenticated loopback llama-server profile, retains demo/connected mode,
+manual review, signed local JSON, file-based EML and exports. It rejects saved
+cloud profiles (even inactive), provider keys, WhatsApp and audio configurations;
+Outlook, WhatsApp and audio dialogs are unavailable. Locally generated panel
+and ingress secrets are still used. The runtime and model remain separately
+provisioned, and the launcher does not prove that the local runtime never
+contacts other services. This optional development configuration is not a
+production privacy or Store eligibility guarantee; use synthetic fixtures only
+until the independent release gates are resolved. It does not change the default
+launcher or server deployment.
+
 ## Configure and switch inference profiles
 
 The desktop control provides two independent persistent slots: **Local**

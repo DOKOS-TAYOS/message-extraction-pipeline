@@ -1,12 +1,18 @@
 """Windows-only, no-admin desktop launcher for the existing local application."""
 
+import argparse
 import os
 import webbrowser
 from pathlib import Path
 from typing import Literal
 
 from app.desktop_service import DesktopService
-from app.desktop_state import CLOUD_PROVIDERS, DesktopStore, ProtectedStore
+from app.desktop_state import (
+    CLOUD_PROVIDERS,
+    DesktopStore,
+    KeylessDesktopStore,
+    ProtectedStore,
+)
 from app.windows_dpapi import WindowsDPAPI
 from integrations.outlook import OutlookAccount
 from scripts.desktop_options import configure_audio_dialog, configure_budget_dialog
@@ -29,14 +35,18 @@ ENDPOINTS = {
 }
 
 
-def launch(directory: Path, store: DesktopStore) -> None:
+def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) -> None:
     import tkinter as tk
     from tkinter import messagebox, ttk
 
     saved = store.load_or_create()
-    service = DesktopService(directory, ROOT / "config" / "mapping.json")
+    if local_only:
+        saved.require_keyless_local()
+    service = DesktopService(
+        directory, ROOT / "config" / "mapping.json", local_only=local_only
+    )
     root = tk.Tk()
-    root.title("Message Extraction Pipeline")
+    root.title("Message Extraction Pipeline" + (" · Solo local" if local_only else ""))
     root.minsize(630, 650)
     root.columnconfigure(0, weight=1)
     frame = ttk.Frame(root, padding=18)
@@ -78,7 +88,12 @@ def launch(directory: Path, store: DesktopStore) -> None:
     ).grid(row=1, column=1, sticky="ew", pady=5)
     label("Perfil de IA", 2)
     profile_select = ttk.Combobox(
-        frame, textvariable=slot, values=list(PROFILE_LABELS.values()), state="readonly"
+        frame,
+        textvariable=slot,
+        values=[PROFILE_LABELS["local"]]
+        if local_only
+        else list(PROFILE_LABELS.values()),
+        state="readonly",
     )
     profile_select.grid(row=2, column=1, sticky="ew", pady=5)
     label("Proveedor", 3)
@@ -88,15 +103,22 @@ def launch(directory: Path, store: DesktopStore) -> None:
     entry("URL de la API", 5, endpoint)
     entry("Modelo alternativo (opcional)", 6, fallback)
     entry("Tiempo límite (s)", 7, timeout)
-    entry("Nueva clave API (opcional)", 8, key, show="*")
-    ttk.Label(frame, textvariable=credential_status).grid(row=9, column=1, sticky="w")
-    ttk.Checkbutton(frame, text="Eliminar la clave guardada", variable=remove_key).grid(
-        row=10, column=1, sticky="w"
-    )
+    if not local_only:
+        entry("Nueva clave API (opcional)", 8, key, show="*")
+        ttk.Label(frame, textvariable=credential_status).grid(
+            row=9, column=1, sticky="w"
+        )
+        ttk.Checkbutton(
+            frame, text="Eliminar la clave guardada", variable=remove_key
+        ).grid(row=10, column=1, sticky="w")
     ttk.Label(
         frame,
         text="El modelo local debe estar en ejecución por separado. "
-        "Para nube, utiliza tu propia cuenta del proveedor.",
+        + (
+            "Esta variante no admite credenciales externas."
+            if local_only
+            else "Para nube, utiliza tu propia cuenta del proveedor."
+        ),
         wraplength=560,
     ).grid(row=11, column=0, columnspan=2, sticky="w", pady=8)
 
@@ -164,6 +186,8 @@ def launch(directory: Path, store: DesktopStore) -> None:
                 clear_credential=remove_key.get(),
                 allow_remote=remote,
             )
+            if local_only:
+                candidate.require_keyless_local()
             store.save(candidate)
         except (ValueError, OSError):
             messagebox.showerror(
@@ -274,6 +298,8 @@ def launch(directory: Path, store: DesktopStore) -> None:
     ).grid(row=16, column=1, sticky="ew", pady=10)
 
     def outlook() -> None:
+        if local_only:
+            return
         open_outlook_dialog(
             root,
             service,
@@ -284,7 +310,8 @@ def launch(directory: Path, store: DesktopStore) -> None:
         )
 
     outlook_button = ttk.Button(frame, text="Importar Outlook", command=outlook)
-    outlook_button.grid(row=17, column=0, sticky="ew", pady=5)
+    if not local_only:
+        outlook_button.grid(row=17, column=0, sticky="ew", pady=5)
     email_button = ttk.Button(
         frame,
         text="Importar correo (.eml)",
@@ -294,6 +321,8 @@ def launch(directory: Path, store: DesktopStore) -> None:
 
     def whatsapp() -> None:
         nonlocal saved
+        if local_only:
+            return
         previous = saved
         saved = configure_whatsapp_dialog(root, saved, store, service)
         if saved != previous:
@@ -308,6 +337,8 @@ def launch(directory: Path, store: DesktopStore) -> None:
 
     def options(kind: str) -> None:
         nonlocal saved
+        if local_only and kind != "Límites":
+            return
         previous = saved
         configure = (
             configure_budget_dialog if kind == "Límites" else configure_audio_dialog
@@ -334,7 +365,12 @@ def launch(directory: Path, store: DesktopStore) -> None:
     budget_button = ttk.Button(
         option_buttons, text="Límites de IA", command=lambda: options("Límites")
     )
-    for button in (whatsapp_button, audio_button, budget_button):
+    visible_options = (
+        (budget_button,)
+        if local_only
+        else (whatsapp_button, audio_button, budget_button)
+    )
+    for button in visible_options:
         button.pack(side="left", expand=True, fill="x", padx=(0, 5))
 
     def poll() -> None:
@@ -385,9 +421,9 @@ def launch(directory: Path, store: DesktopStore) -> None:
             and not closing
             else "disabled"
         )
-        outlook_button.configure(state=import_state)
+        outlook_button.configure(state="disabled" if local_only else import_state)
         email_button.configure(state=import_state)
-        for button in (whatsapp_button, audio_button, budget_button):
+        for button in visible_options:
             button.configure(state="disabled" if closing else "normal")
         root.after(200, poll)
 
@@ -404,13 +440,15 @@ def launch(directory: Path, store: DesktopStore) -> None:
             service.thread.join()
 
 
-def main() -> None:
+def main(*, local_only: bool = False) -> None:
     if os.name != "nt":
         raise SystemExit("The desktop launcher requires Windows and DPAPI.")
     import msvcrt
 
     directory = (
-        Path(os.environ["LOCALAPPDATA"]) / "MessageExtractionPipeline" / "Desktop"
+        Path(os.environ["LOCALAPPDATA"])
+        / "MessageExtractionPipeline"
+        / ("DesktopLocalOnly" if local_only else "Desktop")
     )
     directory.mkdir(parents=True, exist_ok=True)
     # Hold a single-instance lock for the entire launcher/service lifetime.
@@ -424,8 +462,11 @@ def main() -> None:
                 "The desktop application is already open for this user."
             ) from None
         try:
+            store_type = KeylessDesktopStore if local_only else DesktopStore
             launch(
-                directory, DesktopStore(directory / "desktop-state.bin", WindowsDPAPI())
+                directory,
+                store_type(directory / "desktop-state.bin", WindowsDPAPI()),
+                local_only=local_only,
             )
         except (OSError, ValueError):
             raise SystemExit(
@@ -434,4 +475,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--local-only", action="store_true", help="Separate keyless local preview"
+    )
+    main(local_only=parser.parse_args().local_only)

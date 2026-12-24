@@ -35,6 +35,16 @@ The user supplies any inference, speech, mailbox and Meta credentials and
 external services. A third-party local model/runtime or tunnel is separately
 obtained and not silently installed or bundled.
 
+The optional source launcher `--local-only` / `main(local_only=True)`
+provides a separate keyless configuration boundary for evaluating a narrower
+distribution. It preserves the ordinary launcher and has a distinct state/data
+directory. External credential and profile rejection occurs at persistence and
+service startup, not only UI presentation. The distribution repository must
+choose and pin the reviewed launch path explicitly; no change to the historic
+diagnostic recipe or package eligibility is implied. Local-only is not an OS
+network sandbox or a complete data-purpose/deletion policy. Validate real local
+inference and the installed experience separately, not just the offline demo.
+
 ## User data and offboarding
 
 Read [privacy](PRIVACY.md) and the integration-specific guides before use

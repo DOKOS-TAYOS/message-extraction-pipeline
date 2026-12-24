@@ -106,6 +106,10 @@ See the [desktop guide](docs/DESKTOP.md) for details and limits. The optional
 webhooks via a separate local listener and your own external HTTPS tunnel.
 The [desktop options](docs/DESKTOP_OPTIONS.md) configure optional speech
 recognition and shared persistent call/token limits.
+For a separate keyless local preview, add `--local-only` to the launch command.
+This uses independent per-user data, accepts no external credentials and leaves
+the ordinary local/cloud profile switch unchanged. See the [limits and setup](docs/DESKTOP.md#separate-keyless-local-preview).
+
 It is a source-checkout development preview, not a Store package. Close the
 launcher to stop the local service.
 

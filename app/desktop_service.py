@@ -74,11 +74,14 @@ class DesktopService:
         mapping: Path,
         port: int = PANEL_PORT,
         webhook_port: int = WEBHOOK_PORT,
+        *,
+        local_only: bool = False,
     ) -> None:
         self.directory = directory
         self.mapping = mapping
         self.port = port
         self.webhook_port = webhook_port
+        self.local_only = local_only
         self.server: uvicorn.Server | None = None
         self.thread: threading.Thread | None = None
         self.address = ""
@@ -100,6 +103,8 @@ class DesktopService:
     def start(self, state: DesktopState) -> None:
         if self.running:
             raise ValueError("The desktop service is already running.")
+        if self.local_only:
+            state.require_keyless_local()
         self.error = ""
         self.webhook_address = ""
         settings = state.settings(self.directory, self.mapping)

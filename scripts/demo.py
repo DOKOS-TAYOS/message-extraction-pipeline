@@ -1,6 +1,7 @@
 """Generate synthetic XLSX fixtures and start a local, offline demo."""
 
 import secrets
+import sys
 from pathlib import Path
 
 import uvicorn
@@ -100,6 +101,8 @@ def create_examples(folder: Path) -> None:
 
 
 def main() -> None:
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise SystemExit("The demo requires a private interactive terminal.")
     folder = Path("demo-data")
     create_examples(folder)
     password = secrets.token_urlsafe(20)
@@ -110,10 +113,17 @@ def main() -> None:
         debounce=1,
         max_wait=5,
     )
+    app = create_app(settings)
     print(
-        f"Open http://127.0.0.1:8000 — user: admin — password: {password}", flush=True
+        "Private terminal only. Do not record, share or reuse this password.",
+        file=sys.stderr,
     )
-    uvicorn.run(create_app(settings), host="127.0.0.1", port=8000, access_log=False)
+    print(
+        f"Open http://127.0.0.1:8000 — user: admin — password: {password}",
+        file=sys.stderr,
+        flush=True,
+    )
+    uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False)
 
 
 if __name__ == "__main__":

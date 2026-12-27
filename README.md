@@ -66,8 +66,10 @@ the installed environment and the repository root; activation is unnecessary.
 .venv/bin/python -m scripts.demo
 ```
 
-Keep this terminal open. The demo prints the local address and temporary
-operator credentials. Open <http://127.0.0.1:8000>, sign in and:
+Keep this private, interactive terminal open. The demo displays the local
+address and temporary operator credentials there and refuses to start without
+interactive input and standard error. Do not redirect or record its terminal
+output. Open <http://127.0.0.1:8000>, sign in and:
 
 1. Enter a fictional order message (for example the tomato and milk messages above).
 2. Open **Revisiones** after a few seconds. Select the corresponding catalog

@@ -1,6 +1,9 @@
 """Generate synthetic XLSX fixtures and start a local, offline demo."""
 
+import getpass
 import secrets
+import sys
+import warnings
 from pathlib import Path
 
 import uvicorn
@@ -100,9 +103,20 @@ def create_examples(folder: Path) -> None:
 
 
 def main() -> None:
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise SystemExit("The demo requires a private interactive terminal.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            password = getpass.getpass(
+                "Choose a unique temporary demo password (16+ ASCII characters): "
+            )
+    except (getpass.GetPassWarning, EOFError):
+        raise SystemExit("Cannot read the demo password without echo.") from None
+    if len(password) < 16 or not password.isascii() or not password.isprintable():
+        raise SystemExit("The demo password must be 16+ printable ASCII characters.")
     folder = Path("demo-data")
     create_examples(folder)
-    password = secrets.token_urlsafe(20)
     settings = Settings(
         data=folder,
         admin_password=password,
@@ -110,10 +124,9 @@ def main() -> None:
         debounce=1,
         max_wait=5,
     )
-    print(
-        f"Open http://127.0.0.1:8000 — user: admin — password: {password}", flush=True
-    )
-    uvicorn.run(create_app(settings), host="127.0.0.1", port=8000, access_log=False)
+    app = create_app(settings)
+    print("Open http://127.0.0.1:8000 — user: admin", flush=True)
+    uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False)
 
 
 if __name__ == "__main__":

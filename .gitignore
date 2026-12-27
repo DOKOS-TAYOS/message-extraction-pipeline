@@ -38,3 +38,6 @@ pipeline.toml
 
 # Locally built Windows installer
 dist/
+
+# Local inference profile configuration
+ai-profiles.json

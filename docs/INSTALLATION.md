@@ -22,7 +22,7 @@ python -m pytest -q
 python -m scripts.demo
 ```
 
-Open `http://127.0.0.1:8000` using the random credentials printed by the demo. Enter a synthetic message, wait briefly, open Revisiones, select or correct the product and quantity, save and download. The demo never calls an LLM; it generates synthetic Excel files and stores state in `demo-data/`. Stop with Ctrl+C. Use a fresh demo directory if you want a clean dataset; never delete production data to reset a demo. Windows installs the pinned Python time-zone data automatically. The Docker build installs Alpine time-zone data.
+Run the demo in a private interactive terminal and choose a unique temporary password with at least 16 printable ASCII characters when prompted. Input is hidden, the demo never prints the password, and startup is refused when hidden input is unavailable. Use the username `admin` and the chosen password to open `http://127.0.0.1:8000`. Enter a synthetic message, wait briefly, open Revisiones, select or correct the product and quantity, save and download. The demo never calls an LLM; it generates synthetic Excel files and stores state in `demo-data/`. Stop with Ctrl+C. Use a fresh demo directory if you want a clean dataset; never delete production data to reset a demo. Windows installs the pinned Python time-zone data automatically. The Docker build installs Alpine time-zone data.
 
 ## Local WhatsApp and AI trial
 

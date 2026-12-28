@@ -21,7 +21,7 @@ BASELINE = ROOT / "tests" / "fixtures" / "baseline_orders_llm.py"
 # Changing these requires a deliberate order regression review.
 FROZEN = {
     "app/domain.py": "eebca75b0aed3a2e56babfc70a26143ca40c1536",
-    "app/order_task.py": "52a41e72c7505aa722da0ac774556d8cf95cc114",
+    "app/order_task.py": "95d4a38e307eced06caae69b541592dbfcfc718e",
     "app/order_review.py": "4ca7d199d5df4453c8c9ac1bac4e0c528f25ad76",
     "app/order_safety.py": "8ba9d4ad098e29899d18c0440ff94fdb7680f5e7",
     "app/order_dates.py": "b19ebcad6c4df3fbdf2114dbf4f528d113ae6d21",

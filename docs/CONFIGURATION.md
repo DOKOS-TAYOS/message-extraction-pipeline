@@ -88,6 +88,42 @@ the same provider; it is disabled by default.
 | `llama_cpp` | Local llama-server chat API with schema constraints; optional `AI_API_KEY` |
 | `copilot_studio_gateway` | Experimental tenant-owned HTTPS extraction gateway; independent `AI_API_KEY`; mandatory review |
 
+### Optional persistent local/cloud profiles
+
+This is an opt-in alternative to editing the AI fields every time. Copy
+[the profile example](../config/ai-profiles.example.json) to a private, writable
+configuration directory, then set `MEP_AI_PROFILES_FILE` in your private
+`.env` to its absolute path. Provide the API credentials in the
+corresponding `MEP_PROFILE_KEY_...` environment variables (one per provider
+or account). Never put keys in the JSON file. The reference `key_env` is
+optional only for a local profile. Keep the directory protected by OS
+permissions; do not include personal configurations in installers or Git.
+
+On startup the selected profile overrides the provider, model, base URLs,
+fallback model, timeout and inference API credentials from TOML/environment.
+No profile inherits another profile's credentials or endpoint. All existing
+source, audio, authentication, rate limit, usage budget, and task settings
+continue to apply globally, including existing provider validation.
+
+In the authenticated operator panel, open **Configuración de IA** and select
+the desired preconfigured profile. Remote selection requires explicit
+confirmation because messages may be sent to a provider and API fees may
+apply. Saving does not make an API call, restart the service, or change the
+running worker. Restart using the existing service controls, including when
+editing the selected profile's settings on disk. Pending jobs may use the
+new profile after restart. A local text inference profile does **not** disable
+external sources or separately configured remote audio. Demo mode still
+skips inference. No automatic local-to-cloud failover is introduced.
+
+Edit the JSON with the service stopped and configure credentials in the
+environment before startup. The panel only selects existing profiles; it
+does not edit endpoints or secrets. Operate a single service instance per
+configuration file. A missing or invalid explicitly configured file fails
+startup; an invalid pending selection is rejected without changing the saved
+file. This validates configuration rather than probing API connectivity.
+
+Without `MEP_AI_PROFILES_FILE`, the existing settings behavior is unchanged.
+
 Anthropic example:
 
 ```toml

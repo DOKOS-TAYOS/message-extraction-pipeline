@@ -4,6 +4,10 @@ This service receives **new inbound text messages** through the official Meta Cl
 
 This guide describes the Meta setup as of 2026-11-27, using Meta's [platform documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview), [webhook verification documentation](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/) and [official API collection](https://www.postman.com/meta/whatsapp-business-platform/collection/wlk6lh4/whatsapp-cloud-api). Menu names, eligible business accounts, Graph versions and permission requirements may change. The maintainer subsequently completed a synthetic test-number trial on 2026-11-28. Production onboarding remains unverified.
 
+For the per-user Windows launcher, prefer the [desktop WhatsApp pilot](WHATSAPP_DESKTOP.md),
+which isolates the public webhook from the operator panel and uses encrypted
+local Meta configuration. The server and VPS instructions below remain separate.
+
 ## What you need before starting
 
 - Access to the business’s Meta portfolio and permission to create an app.

@@ -11,6 +11,14 @@ from pathlib import Path
 from uuid import UUID
 
 BASELINE = "086cae965575cdb34e6ea7d5ca09d58cce180a61"
+BASELINE_PROMPT_SHA256 = (
+    "7d66787a9c0da52eca71f86c97cd724662e7d57d8c73067ba0a3d4c20373b783"
+)
+CANCEL_PROMPT_SHA256 = (
+    "200b0d488623ddeeadb1ea5d8bc6018e7da42295fd2adc687957860422bdf287"
+)
+BASELINE_PROMPT_VERSION = "1.3"
+CANCEL_PROMPT_VERSION = "1.4"
 SCENARIOS = (
     ("new", False, False, "3 kg de tomate pera"),
     ("ambiguous", False, True, "Quizá 3 kg de tomate pera"),
@@ -20,7 +28,64 @@ SCENARIOS = (
 )
 
 
-def snapshot(root: Path, output: Path, capture: Path | None) -> None:
+def verify_request(
+    baseline: dict, candidate: dict, *, allow_cancel_prompt_change: bool = False
+) -> None:
+    if allow_cancel_prompt_change:
+        for request, expected_hash in (
+            (baseline, BASELINE_PROMPT_SHA256),
+            (candidate, CANCEL_PROMPT_SHA256),
+        ):
+            instructions = request.get("instructions")
+            if (
+                not isinstance(instructions, str)
+                or hashlib.sha256(instructions.encode("utf-8")).hexdigest()
+                != expected_hash
+            ):
+                raise ValueError("Unexpected prompt hash for cancellation transition.")
+        candidate = {**candidate, "instructions": baseline["instructions"]}
+    if candidate != baseline:
+        raise ValueError("Provider request mismatch.")
+
+
+def compare_cancel_prompt_transition(
+    baseline: list[dict], candidate: list[dict]
+) -> None:
+    """Compare every field except the exact, verified prompt/version transition."""
+    for old_case, new_case in zip(baseline, candidate, strict=True):
+        for old_call, new_call in zip(
+            old_case["calls"], new_case["calls"], strict=True
+        ):
+            verify_request(
+                old_call["request"],
+                new_call["request"],
+                allow_cancel_prompt_change=True,
+            )
+            new_call["request"] = {
+                **new_call["request"],
+                "instructions": old_call["request"]["instructions"],
+            }
+        for old_job, new_job in zip(old_case["jobs"], new_case["jobs"], strict=True):
+            old_result = json.loads(old_job["result"])
+            new_result = json.loads(new_job["result"])
+            if (
+                old_result.get("prompt_version") != BASELINE_PROMPT_VERSION
+                or new_result.get("prompt_version") != CANCEL_PROMPT_VERSION
+            ):
+                raise ValueError("Unexpected stored prompt version for transition.")
+            new_result["prompt_version"] = BASELINE_PROMPT_VERSION
+            new_job["result"] = json.dumps(new_result, ensure_ascii=False)
+    if baseline != candidate:
+        raise ValueError("Independent orders worker replay differs.")
+
+
+def snapshot(
+    root: Path,
+    output: Path,
+    capture: Path | None,
+    *,
+    allow_cancel_prompt_change: bool = False,
+) -> None:
     # Each child imports only its own complete checkout, even under -I.
     sys.path.insert(0, str(root.resolve()))
     import httpx
@@ -78,8 +143,12 @@ def snapshot(root: Path, output: Path, capture: Path | None) -> None:
                     }
                 else:
                     record = previous[index]["calls"][len(calls)]
-                    if request_record != record["request"]:
-                        raise ValueError("Provider request mismatch.")
+                    verify_request(
+                        record["request"],
+                        request_record,
+                        allow_cancel_prompt_change=allow_cancel_prompt_change,
+                    )
+                    record = {**record, "request": request_record}
                 calls.append(record)
                 return (
                     Extraction.model_validate(record["response"]),
@@ -159,9 +228,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--child-root", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--capture", type=Path)
+    parser.add_argument(
+        "--allow-cancel-prompt-1-4",
+        action="store_true",
+        help="Permit only the evaluated cancellation prompt 1.3 to 1.4 transition.",
+    )
     args = parser.parse_args(argv)
     if args.child_root:
-        snapshot(args.child_root, args.output, args.capture)
+        snapshot(
+            args.child_root,
+            args.output,
+            args.capture,
+            allow_cancel_prompt_change=args.allow_cancel_prompt_1_4,
+        )
         return
     if not args.baseline_root or not args.candidate_root or not args.candidate_sha:
         parser.error("Specify both independent checkouts and the exact candidate SHA.")
@@ -196,24 +275,39 @@ def main(argv: list[str] | None = None) -> None:
                     "--output",
                     str(output),
                     *capture,
+                    *(
+                        ["--allow-cancel-prompt-1-4"]
+                        if args.allow_cancel_prompt_1_4
+                        else []
+                    ),
                 ],
                 cwd=root,
                 timeout=60,
                 check=True,
             )
-        if baseline.read_bytes() != candidate.read_bytes():
-            raise ValueError("Independent orders worker replay differs.")
-        print(
-            json.dumps(
-                {
-                    "baseline": BASELINE,
-                    "candidate": args.candidate_sha,
-                    "synthetic_cases": len(SCENARIOS),
-                    "replay_sha256": hashlib.sha256(baseline.read_bytes()).hexdigest(),
-                    "equal": True,
-                }
+        report: dict = {
+            "baseline": BASELINE,
+            "candidate": args.candidate_sha,
+            "synthetic_cases": len(SCENARIOS),
+            "replay_sha256": hashlib.sha256(baseline.read_bytes()).hexdigest(),
+        }
+        if args.allow_cancel_prompt_1_4:
+            compare_cancel_prompt_transition(
+                json.loads(baseline.read_text(encoding="utf-8")),
+                json.loads(candidate.read_text(encoding="utf-8")),
             )
-        )
+            report["equal_except_verified_prompt_transition"] = True
+            report["prompt_transition"] = {
+                "baseline_version": BASELINE_PROMPT_VERSION,
+                "baseline_sha256": BASELINE_PROMPT_SHA256,
+                "candidate_version": CANCEL_PROMPT_VERSION,
+                "candidate_sha256": CANCEL_PROMPT_SHA256,
+            }
+        else:
+            if baseline.read_bytes() != candidate.read_bytes():
+                raise ValueError("Independent orders worker replay differs.")
+            report["equal"] = True
+        print(json.dumps(report))
 
 
 if __name__ == "__main__":

@@ -28,7 +28,7 @@
   <div class="brand"><span class="brand-mark" aria-hidden="true">M</span><div class="nav-label"><b>Extractor IA</b><small>Operaciones</small></div></div>
   <button id="sidebar-toggle" class="secondary icon-button" type="button" aria-label="Contraer menú" aria-expanded="true">{{ icon('menu') }}</button>
   <nav aria-label="Navegación principal">
-    {% for href,label,symbol in [('/','Pedidos','orders'),('/flow','Flujo','flow'),('/reviews','Revisiones','review'),('/status','Estado','status')] %}
+    {% for href,label,symbol in [('/','Pedidos','orders'),('/flow','Flujo','flow'),('/reviews','Revisiones','review'),('/status','Estado','status'),('/settings/ai','Configuración de IA','model')] %}
     <a href="{{ href }}" title="{{ label }}">{{ icon(symbol) }}<span class="nav-label">{{ label }}</span></a>
     {% endfor %}
   </nav>

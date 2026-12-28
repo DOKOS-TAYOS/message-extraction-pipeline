@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block content %}
+<section>
+  <h2>Servicio actual</h2>
+  <p>{{ current_name or "Configuración de inicio" }} · {{ current_model }} · {{ "Local" if current_local else "Nube" }}</p>
+  {% if demo %}<p>Modo demo: no se realizan inferencias.</p>{% endif %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if profiles %}
+  <p>Perfil guardado: <b>{{ profiles.active }}</b></p>
+  {% if profiles.active != current_name %}
+  <p role="status">Cambio pendiente. Se aplicará la próxima vez que reinicies el servicio.</p>
+  {% endif %}
+  <form method="post" action="/settings/ai">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <label for="profile">Perfil para el próximo arranque</label>
+    <select id="profile" name="profile" required>
+      {% for name, profile in profiles.profiles.items() %}
+      <option value="{{ name }}" {% if name == profiles.active %}selected{% endif %}>{{ name }} · {{ "Local" if profile.local else "Nube" }} · {{ profile.model }}</option>
+      {% endfor %}
+    </select>
+    <p><label><input type="checkbox" name="allow_remote" value="1"> Si elijo nube, autorizo que el proveedor configurado procese los mensajes y pueda cobrar por su API.</label></p>
+    <button type="submit">Guardar perfil para el próximo reinicio</button>
+    <p class="muted">No se reinicia el servicio ni se realizan llamadas de prueba. Los trabajos pendientes podrán usar el nuevo perfil tras reiniciar. Este ajuste no modifica las fuentes ni el procesamiento de audio.</p>
+  </form>
+  {% elif desktop_managed %}
+  <p>Usa la ventana de configuración de escritorio para guardar otro perfil o modo. Los cambios se aplican al reiniciar el servicio.</p>
+  {% elif not error %}
+  <p>Los perfiles no están habilitados. El administrador puede configurar MEP_AI_PROFILES_FILE y reiniciar el servicio para habilitar el selector.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -56,7 +56,8 @@ jobs:
           .venv/bin/python -m scripts.independent_worker_replay \
             --baseline-root "$RUNNER_TEMP/mep-baseline" \
             --candidate-root "$RUNNER_TEMP/mep-candidate" \
-            --candidate-sha "$CANDIDATE_SHA"
+            --candidate-sha "$CANDIDATE_SHA" \
+            --allow-cancel-prompt-1-4
 
   quality-and-secrets:
     runs-on: ubuntu-latest

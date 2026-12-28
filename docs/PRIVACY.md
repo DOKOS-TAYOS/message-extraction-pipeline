@@ -13,6 +13,13 @@ This implementation supplies technical safeguards, **not a legal compliance cert
 - The optional operator API can transmit original messages, customer identifiers, order snapshots and exports to authenticated external frontends. This is separate from pseudonymization for inference. A hosted frontend, including ChatGPT Sites, adds another data-processing boundary; keep it private and synthetic-only until its access, storage, retention and processing terms are approved. Keep SITE_API_ALLOW_ORDERS disabled unless explicitly needed. See [SITES.md](SITES.md).
 - Raw bodies, model proposals, order snapshots, audit records, backups and exported spreadsheets have different retention needs. The included purge command handles only resolved message bodies and model output/issues. Configure retention according to the business and define a process to respond to access, rectification, erasure, portability and restriction requests, including exported copies and backups. The software does not fully automate these rights. Use a test data set with no identifiable customers.
 
+The optional [desktop WhatsApp receiver](WHATSAPP_DESKTOP.md) isolates the
+signed webhook from the local panel, but a user-supplied public HTTPS tunnel
+can process the raw data and verification parameters. Meta's Business Solution
+Terms impose additional AI and third-party processing restrictions. Validate
+the model and tunnel arrangements, including training/reuse restrictions and
+retention, before real use; receiving test events is not legal certification.
+
 ## Pre-production privacy checklist
 
 - Identify controller, processor(s), purposes, legal basis and necessary data fields. Ordinary order handling may be contractual, but unrelated uses such as training or marketing must have their own basis.

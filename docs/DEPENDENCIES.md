@@ -13,10 +13,11 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 | [Pydantic](https://pypi.org/project/pydantic/2.14.4/) | 2.14.4 | MIT | Validation |
 | [HTTPX](https://pypi.org/project/httpx/0.29.0/) | 0.29.0 | BSD-3-Clause | HTTP client |
 | [openpyxl](https://pypi.org/project/openpyxl/3.1.5/) | 3.1.5 | MIT | Excel |
-| [RapidFuzz](https://pypi.org/project/RapidFuzz/3.14.7/) | 3.14.7 | MIT | Product matching |
+| [RapidFuzz](https://pypi.org/project/RapidFuzz/4.0.1/) | 4.0.1 | MIT | Product matching |
 | [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSFL | XML |
 | [Jinja2](https://pypi.org/project/Jinja2/3.1.6/) | 3.1.6 | BSD-3-Clause | HTML |
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | BSD-3-Clause | Local configuration without shell evaluation |
+| [tzdata](https://pypi.org/project/tzdata/2026.6/) (Windows) | 2026.6 | Apache-2.0; IANA data public domain | Time zones |
 | [pytest](https://pypi.org/project/pytest/9.2.0/) | 9.2.0 | MIT | Dev only |
 
 ## Optional audio environment
@@ -61,15 +62,18 @@ a requirement to relicense separate application files. If redistributing
 certifi, retain its notices and make the corresponding MPL-covered source
 available as required by the license. See the [license](https://github.com/certifi/python-certifi/blob/master/LICENSE)
 and [Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
-Every installed distribution had a license file. The wheel review included
-bundled notices, such as et-xmlfile's Python license, packaging's SPDX code
-notice and the license files in the compiled MarkupSafe, pydantic-core and
+Every installed distribution in the historical audit had a license file.
+That wheel review included et-xmlfile's Python license, packaging's SPDX code
+notice and license files in the compiled MarkupSafe, pydantic-core and
 RapidFuzz wheels. The corresponding upstream sources were also inspected.
-RapidFuzz builds with MIT-licensed rapidfuzz-cpp and Taskflow. Taskflow's
-source archive also contains separately licensed material. The pydantic-core
-Rust lock includes build, test and platform dependencies with permissive or
-alternative license terms. For a binary release, verify which components are
-actually linked and include their license and attribution texts.
+The RapidFuzz 3.14.7 review included MIT-licensed rapidfuzz-cpp and Taskflow;
+Taskflow's source archive also contains separately licensed material. The
+current RapidFuzz pin is 4.0.1. Do not assume the previous compiled-source
+review applies to the new wheel. A pydantic-core Rust lock or embedded SBOM
+can include build, test or platform-conditional dependencies; it does not
+establish every component linked into an actual Windows extension. For a
+binary release, reconcile the exact wheels, final collected components,
+applicable notices, source provenance and redistribution obligations.
 
 ## Reproduce the inventory
 
@@ -86,7 +90,12 @@ python -m pip freeze > resolved-versions.txt
 
 CI prints the installed license inventory. Platform markers and resolver
 changes affect the result. Keep the exact resolver output and record which
-license and notice files ship with each artifact before redistribution.
+license and notice files ship with each artifact before redistribution. For a
+binary build, preserve the actual pip installation report (\`python -m pip
+install --report install-report.json ...\`) together with the exact selected
+wheel filenames and SHA-256 values. A version pin or installed-package list
+alone does not identify a particular platform wheel or its native payload.
+Keep private repository URLs and local paths out of public evidence.
 
 ## Infrastructure and external services
 

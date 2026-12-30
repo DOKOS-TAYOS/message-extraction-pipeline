@@ -75,6 +75,58 @@ establish every component linked into an actual Windows extension. For a
 binary release, reconcile the exact wheels, final collected components,
 applicable notices, source provenance and redistribution obligations.
 
+### Exact native-source follow-up (2026-12-30)
+
+The [RapidFuzz 4.0.1 publication](https://pypi.org/project/RapidFuzz/4.0.1/)
+attests both the CPython 3.14 Windows x64 wheel and the source distribution
+to [commit 9357ccc](https://github.com/rapidfuzz/RapidFuzz/commit/9357ccc947b138149f39ef36a0cb0a31d8e008af).
+The inspected official source distribution (`rapidfuzz-4.0.1.tar.gz`,
+SHA-256 `e8605966c19d216f498e28e8f52ff9f9446dfb2df75666869bf5a8140d50216a`)
+contains distinct MIT notices for RapidFuzz and its pinned rapidfuzz-cpp
+4.1.0 submodule ([9947fcb](https://github.com/rapidfuzz/rapidfuzz-cpp/tree/9947fcb3e2183caad69652f7f7eec7eee21413f2)).
+The 383-member archive contains no Taskflow source or license; historical
+changelog mentions are not evidence of its presence in this release.
+The exact source's `src/rapidfuzz/utils.cpp` uses generated Unicode 18.0.0
+tables. Retain the applicable [Unicode data notice](https://www.unicode.org/license.txt)
+and identify the [UCD version](https://www.unicode.org/Public/18.0.0/ucd/ReadMe.txt).
+Preserve attribution for applicable CPython-derived table-generation material.
+[Cython 3.3.2's output exception](https://github.com/cython/cython/blob/3.3.2/COPYING.txt)
+does not impose its own license restrictions on the emitted code merely because
+it generated the extensions. If the Windows wheel's generated delvewheel
+loader fragment is redistributed, preserve applicable
+[delvewheel 1.13.4 MIT attribution](https://github.com/adang1345/delvewheel/blob/04d8541f6e656a8dfbfe6f4dedf29fdce904ef60/LICENSE).
+Review actual binary members and modification provenance, not just wheel METADATA.
+
+For frozen Windows builds using the official CPython 3.14.11 runtime,
+the CPython [HACL* refresh script](https://github.com/python/cpython/blob/v3.14.11/Modules/_hacl/refresh.sh)
+pins the generated cryptographic code to commit 8ba599b. Its
+[generated-code MIT notice](https://github.com/hacl-star/hacl-star/blob/8ba599b2f6c9701b3dc961db895b0856a2210f76/dist/LICENSE.txt)
+is distinct from the upstream project-root license. CPython's
+[Unicode database source](https://github.com/python/cpython/blob/v3.14.11/Modules/unicodedata_db.h)
+identifies Unicode 16.0.0, unlike RapidFuzz's independent tables. Include
+applicable native-code and data notices in addition to the interpreter's
+installed LICENSE.txt. Establish exact runtime contents first; these references
+do not expand the application's supported Python matrix.
+
+For Certifi 2026.11.20, the inspected official sdist and wheel match both
+[PyPI publication attestations](https://pypi.org/project/certifi/2026.11.20/)
+for [commit bf6a485](https://github.com/certifi/python-certifi/tree/bf6a4859116b0cba96673893e394298bbe529b1f).
+The `certifi-2026.11.20.tar.gz` source distribution has SHA-256
+`af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e`;
+its certificate bundle and license bytes match those in the verified wheel.
+When redistributing matching executable-form material, maintain recipient-facing
+instructions for obtaining its corresponding MPL-covered source under
+[MPL 2.0 section 3.2](https://www.mozilla.org/en-US/MPL/2.0/).
+A reference in development documentation is not by itself a recipient source
+delivery mechanism. Keep source availability and actual redistribution review
+separate from dependency installation.
+
+These dated findings apply to the identified exact inputs, including standalone
+binary builds. They are not a complete binary SBOM, an approval of native
+redistribution or of any Store package. See the [distribution audit](https://github.com/DOKOS-TAYOS/Microsoft-Store/pull/109)
+for MEP-specific Windows evidence and [shared CPython findings](https://github.com/DOKOS-TAYOS/Microsoft-Store/blob/a6d09f313caffd6807c38146d0ca7d3f9c736bf7/docs/evidence/tne-tt-cp314-hacl-notice-delta-step49.json)
+for TNE and TransTools provenance.
+
 ## Reproduce the inventory
 
 In a clean activated virtual environment, install production requirements
@@ -91,8 +143,8 @@ python -m pip freeze > resolved-versions.txt
 CI prints the installed license inventory. Platform markers and resolver
 changes affect the result. Keep the exact resolver output and record which
 license and notice files ship with each artifact before redistribution. For a
-binary build, preserve the actual pip installation report (\`python -m pip
-install --report install-report.json ...\`) together with the exact selected
+binary build, preserve the actual pip installation report (`python -m pip
+install --report install-report.json ...`) together with the exact selected
 wheel filenames and SHA-256 values. A version pin or installed-package list
 alone does not identify a particular platform wheel or its native payload.
 Keep private repository URLs and local paths out of public evidence.

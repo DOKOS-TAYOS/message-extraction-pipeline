@@ -87,6 +87,40 @@ encrypted credential file is not full data erasure or external revocation.
 Real-data deletion, correction, access and portability procedures remain a
 production gate; the software does not automate them comprehensively.
 
+## Lessons for any frozen Windows distribution
+
+These checks apply to a standalone frozen desktop build as well as a Store
+package. They do not change the normal source, native service, virtual
+environment or Docker deployment. The existing source CI tests Python 3.12
+and 3.13 on Windows and Linux; successful installation or freezing with a
+newer interpreter is not evidence that the full source regression suite or
+user workflows support it.
+
+- Build using a dedicated environment with exact interpreter and wheel
+  identities. Bound the process environment and dependency search paths;
+  avoid collecting DLLs from unrelated applications or tools on the host.
+  Record actual collected-file origins and hashes. Do not change global
+  PATH, system trust or application-control policies to make a build pass.
+- Separate installed analysis/build-only tools from material actually
+  collected into the binary. Inspect both loose payload files and compressed
+  application archives. An installed package, hidden import or license
+  roster is not proof of runtime inclusion; absence from the loose tree is
+  not proof of exclusion. Preserve necessary runtime hooks and test any
+  altered collection boundary with the real application.
+- Review native imports and provider exports separately from Python package
+  metadata. Static symbol compatibility is not proof of runtime loading or
+  behavior. Check dynamic loader paths, platform-supplied libraries and
+  actual loaded-module origins on a clean supported Windows target before
+  adopting a different runtime provider. Preserve original third-party
+  artifacts and distinguish any explicitly reviewed binary modification.
+- Bind license, attribution and SBOM evidence to the exact final payload.
+  Preserve the Windows CPython license and applicable native notices; an
+  open-source application license does not relicense proprietary runtime
+  components. Separate build-tool licensing from the specific rights of a
+  generated executable. See [dependencies](DEPENDENCIES.md) for wheel,
+  platform-specific and covered-source review. No actual provider replacement
+  or redistribution approval follows from these checks.
+
 ## Distribution acceptance checklist
 
 - Run the full regression, license inventory and security workflows at the

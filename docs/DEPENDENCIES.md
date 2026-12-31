@@ -14,7 +14,7 @@ relicense them. MIT does not grant provider API rights or trademark rights.
 | [HTTPX](https://pypi.org/project/httpx/0.29.0/) | 0.29.0 | BSD-3-Clause | HTTP client |
 | [openpyxl](https://pypi.org/project/openpyxl/3.1.5/) | 3.1.5 | MIT | Excel |
 | [RapidFuzz](https://pypi.org/project/RapidFuzz/4.0.1/) | 4.0.1 | MIT | Product matching |
-| [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSFL | XML |
+| [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSF-2.0 (wheel label: PSFL) | XML |
 | [Jinja2](https://pypi.org/project/Jinja2/3.1.6/) | 3.1.6 | BSD-3-Clause | HTML |
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | BSD-3-Clause | Local configuration without shell evaluation |
 | [tzdata](https://pypi.org/project/tzdata/2026.6/) (Windows) | 2026.6 | Apache-2.0; IANA data public domain | Time zones |
@@ -107,6 +107,46 @@ identifies Unicode 16.0.0, unlike RapidFuzz's independent tables. Include
 applicable native-code and data notices in addition to the interpreter's
 installed LICENSE.txt. Establish exact runtime contents first; these references
 do not expand the application's supported Python matrix.
+
+#### CPython Windows native-source scope (2026-12-31)
+
+The exact CPython 3.14.11 [Windows build dependency script](https://github.com/python/cpython/blob/28de0e370c679378fe11ef1de8aecc6df1329e99/PCbuild/get_externals.bat) and
+[project defaults](https://github.com/python/cpython/blob/28de0e370c679378fe11ef1de8aecc6df1329e99/PCbuild/python.props)
+identify xz 5.2.5, Zstandard 1.6.0, bzip2 1.0.8, mpdecimal 4.0.0, libffi 3.4.4,
+OpenSSL 3.5.10, SQLite 3.50.4.0, Tcl/Tk 9.0.5.0 and zlib-ng 2.2.5
+as Windows build inputs. These are source/default configurations, not a
+claim that every installed build collected or linked every component.
+
+- [Windows liblzma project](https://github.com/python/cpython/blob/28de0e370c679378fe11ef1de8aecc6df1329e99/PCbuild/liblzma.vcxproj)
+  selects liblzma and two public-domain tuklib sources, not the command-line
+  programs, GNU getopt or shell scripts. The exact
+  [xz 5.2.5 COPYING](https://github.com/python/cpython-source-deps/blob/c6bc0c612605622aaef101a33a751f9de2ecc193/COPYING)
+  distinguishes these license scopes. Do not equate the entire source
+  archive's GPL/LGPL contents with the compiled library.
+- The [Windows _zstd project](https://github.com/python/cpython/blob/28de0e370c679378fe11ef1de8aecc6df1329e99/PCbuild/_zstd.vcxproj)
+  explicitly lists Zstandard 1.6.0 library sources, including dictBuilder
+  [divsufsort.c](https://github.com/python/cpython-source-deps/blob/41f39d841d843224e4ba1238ff358d41b4950b27/lib/dictBuilder/divsufsort.c)
+  (MIT notice, Yuta Mori),
+  [xxhash.c](https://github.com/python/cpython-source-deps/blob/41f39d841d843224e4ba1238ff358d41b4950b27/lib/common/xxhash.c)
+  (Yann Collet/Meta attribution), and
+  [threading.c](https://github.com/python/cpython-source-deps/blob/41f39d841d843224e4ba1238ff358d41b4950b27/lib/common/threading.c)
+  (Tino Reichardt attribution). For a matching redistributed _zstd
+  extension, retain those applicable copyright/license notices, not merely
+  the generic Zstandard root text. The Zstandard sources examined permit a
+  [BSD route](https://github.com/python/cpython-source-deps/blob/41f39d841d843224e4ba1238ff358d41b4950b27/LICENSE)
+  (alternative GPLv2 terms also present); the MIT component is distinct.
+  Check the matching headers, actual binary build provenance and full
+  applicable notices before distribution. This source review does not
+  establish final static linkage, prove exhaustive header coverage, or
+  authorize redistribution.
+
+Exact wheel notice texts for defusedxml 0.7.1 ([PSF-2.0](https://github.com/tiran/defusedxml/blob/v0.7.1/LICENSE),
+SHA-256 `b80ce9da8c42a1f91079627fbbe2bf27210ae108a0ffe5f077d5b08e076c24c8`)
+and Jinja2 3.1.6 ([BSD-3-Clause](https://github.com/pallets/jinja/blob/3.1.6/LICENSE.txt),
+SHA-256 `3b49dcee4105eb37bac10faf1be260408fe85d252b8e9df2e0979fc1e094437b`)
+match their respective tagged upstream files. License-text evidence helps
+classify the exact materials even where wheel metadata lacks a machine-readable
+SPDX expression; preserve original wheel metadata separately.
 
 For Certifi 2026.11.20, the inspected official sdist and wheel match both
 [PyPI publication attestations](https://pypi.org/project/certifi/2026.11.20/)

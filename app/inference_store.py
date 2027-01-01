@@ -2,12 +2,13 @@
 
 import sqlite3
 import time
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from app.recovery import InferenceFailure, retry_delay
 
 
-def reserve_call(
+def budget_available(
     db: sqlite3.Connection,
     now: datetime,
     daily_calls: int,
@@ -15,7 +16,7 @@ def reserve_call(
     daily_tokens: int,
     monthly_tokens: int,
 ) -> bool:
-    """Check UTC budgets and reserve one attempted call atomically."""
+    """Check UTC budgets without consuming a reservation or changing the pause."""
     day = now.date().isoformat()
     month = day[:7] + "-01"
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -44,6 +45,23 @@ def reserve_call(
             >= limit
         ):
             return False
+    return True
+
+
+def reserve_call(
+    db: sqlite3.Connection,
+    now: datetime,
+    daily_calls: int,
+    monthly_calls: int,
+    daily_tokens: int,
+    monthly_tokens: int,
+) -> bool:
+    """Check UTC budgets and reserve one attempted call atomically."""
+    if not budget_available(
+        db, now, daily_calls, monthly_calls, daily_tokens, monthly_tokens
+    ):
+        return False
+    day = now.date().isoformat()
     db.execute(
         """INSERT INTO inference_calls(day,calls) VALUES(?,1)
         ON CONFLICT(day) DO UPDATE SET calls=calls+1""",
@@ -53,6 +71,50 @@ def reserve_call(
     # even if the subsequent model request fails for another reason.
     db.execute("DELETE FROM inference_pause WHERE category='budget'")
     return True
+
+
+@dataclass(frozen=True)
+class TextRetryBudget:
+    daily_calls: int
+    monthly_calls: int
+    daily_tokens: int
+    monthly_tokens: int
+    max_chars: int
+    check_seconds: int
+
+    def allows_retry(
+        self, db: sqlite3.Connection, job: sqlite3.Row, now: float
+    ) -> bool:
+        """Postpone a deferred text-only retry without fabricating a new failure."""
+        if not job["retry_baseline"] or budget_available(
+            db,
+            datetime.fromtimestamp(now, timezone.utc),
+            self.daily_calls,
+            self.monthly_calls,
+            self.daily_tokens,
+            self.monthly_tokens,
+        ):
+            return True
+        if db.execute(
+            """SELECT 1 FROM audio_messages a JOIN messages m ON m.id=a.message_id
+            WHERE m.job_id=? AND a.media_id IS NOT NULL LIMIT 1""",
+            (job["id"],),
+        ).fetchone():
+            # Pending transcription has its own execution and reservation policy.
+            return True
+        texts = db.execute(
+            "SELECT text FROM messages WHERE job_id=? ORDER BY ts,received,id",
+            (job["id"],),
+        )
+        # prepare_messages leaves text unchanged. Match the worker's joined
+        # source threshold, including separators and Unicode characters.
+        if len("\n".join(row["text"] for row in texts)) > self.max_chars:
+            return True  # Manual review must remain possible.
+        db.execute(
+            "UPDATE inference_pause SET next_retry_at=? WHERE id=1",
+            (now + self.check_seconds,),
+        )
+        return False
 
 
 def usage_counts(usage: dict) -> tuple[int, int]:

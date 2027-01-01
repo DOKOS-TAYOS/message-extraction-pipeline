@@ -88,6 +88,23 @@ the same provider; it is disabled by default.
 | `llama_cpp` | Local llama-server chat API with schema constraints; optional `AI_API_KEY` |
 | `copilot_studio_gateway` | Experimental tenant-owned HTTPS extraction gateway; independent `AI_API_KEY`; mandatory review |
 
+### Budget-limited text recovery
+
+The worker checks the shared UTC daily/monthly call and token limits before
+each actual provider call. If an already deferred text job reaches its retry
+deadline while the local budget is still exhausted, the worker postpones the
+next check (up to 60 seconds) without claiming the job again or incrementing
+its attempt/failure counters. The displayed pause retains the last actual
+failure and its timestamp; the next retry time may be a budget check, not a
+provider request. When the budget opens again, the normal atomic reservation
+is still required before sending any request.
+
+This check applies only to queued, previously deferred text jobs with an
+existing inference pause, a configured limit, and a batch that would require
+inference. Demo/manual review and pending audio transcription retain their
+existing behavior. Recovery does not change profile consent, provider
+selection, token accounting or authentication.
+
 ### Optional persistent local/cloud profiles
 
 This is an opt-in alternative to editing the AI fields every time. Copy

@@ -3,6 +3,8 @@
 import sqlite3
 from collections.abc import Callable
 
+from app.inference_store import TextRetryBudget
+
 
 def select_next_batch(
     db: sqlite3.Connection, now: float, debounce: int, max_wait: int, limit: int
@@ -55,11 +57,13 @@ def claim_next(
     select_batch: Callable[
         [sqlite3.Connection, float, int, int, int], tuple[str, list[str]] | None
     ] = select_next_batch,
+    retry_budget: TextRetryBudget | None = None,
 ) -> dict | None:
     """Claim a job and capture context within the caller's write transaction."""
-    if db.execute(
-        "SELECT 1 FROM inference_pause WHERE next_retry_at>?", (now,)
-    ).fetchone():
+    pause = db.execute(
+        "SELECT next_retry_at FROM inference_pause WHERE id=1"
+    ).fetchone()
+    if pause is not None and pause["next_retry_at"] > now:
         return None
     job = db.execute(
         """SELECT * FROM jobs j WHERE state='queued' AND next_attempt<=?
@@ -69,6 +73,12 @@ def claim_next(
         (now,),
     ).fetchone()
     if job:
+        if (
+            pause is not None
+            and retry_budget is not None
+            and not retry_budget.allows_retry(db, job, now)
+        ):
+            return None
         jid = job["id"]
         if needs_recapture(job):
             capture_context(db, jid, job["customer"])

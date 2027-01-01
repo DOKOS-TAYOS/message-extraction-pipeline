@@ -60,10 +60,10 @@ def claim_next(
     retry_budget: TextRetryBudget | None = None,
 ) -> dict | None:
     """Claim a job and capture context within the caller's write transaction."""
-    pause = db.execute(
-        "SELECT next_retry_at FROM inference_pause WHERE id=1"
-    ).fetchone()
-    if pause is not None and pause["next_retry_at"] > now:
+    pause_due = db.execute(
+        "SELECT MAX(next_retry_at) FROM inference_pause"
+    ).fetchone()[0]
+    if pause_due is not None and pause_due > now:
         return None
     job = db.execute(
         """SELECT * FROM jobs j WHERE state='queued' AND next_attempt<=?
@@ -74,7 +74,7 @@ def claim_next(
     ).fetchone()
     if job:
         if (
-            pause is not None
+            pause_due is not None
             and retry_budget is not None
             and not retry_budget.allows_retry(db, job, now)
         ):

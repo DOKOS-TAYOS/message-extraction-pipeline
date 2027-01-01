@@ -484,10 +484,14 @@ def run_worker(
         [Extraction, Order | None, str, Catalog], tuple[Order | None, list[str]]
     ] = validate_result,
 ) -> None:
+    trust_env = not settings.data_scope and settings.ai_provider not in {
+        "llama_cpp",
+        "copilot_studio_gateway",
+    }
     with httpx.Client(
         timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10),
         follow_redirects=False,
-        trust_env=settings.ai_provider not in {"llama_cpp", "copilot_studio_gateway"},
+        trust_env=trust_env,
     ) as client:
 
         def process_next() -> bool:

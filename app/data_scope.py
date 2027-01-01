@@ -22,14 +22,15 @@ def scope_id(settings: "Settings") -> str:
     """Derive an opaque workspace ID without storing keys or source IDs in paths."""
     if settings.ai_provider not in {"llama_cpp", "openai"}:
         raise ValueError("Unsupported connected pilot provider.")
-    # Use the private per-user CSRF secret, not a credential shared with an
-    # ingestion adapter. Domain-separate this calculation from CSRF tokens.
+    # Use the private per-user CSRF secret as the salt, not a credential
+    # shared with an ingestion adapter. Domain-separate from CSRF tokens.
+    # Use a slow KDF because the binding can include low-entropy secrets.
     remote = settings.ai_provider == "openai"
     endpoint = settings.api_base if remote else settings.ai_base_url
     credential = settings.api_key if remote else settings.ai_api_key
     binding = json.dumps(
         {
-            "version": 1,
+            "version": 2,
             "provider": settings.ai_provider,
             "endpoint": endpoint,
             "model": settings.model,
@@ -43,11 +44,12 @@ def scope_id(settings: "Settings") -> str:
         sort_keys=True,
         separators=(",", ":"),
     ).encode()
-    digest = hmac.new(
-        settings.csrf_secret.encode(),
-        b"MEP-connected-scope-v1\x00" + binding,
-        hashlib.sha256,
-    ).hexdigest()
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        binding,
+        b"MEP-connected-scope-v2\x00" + settings.csrf_secret.encode(),
+        600_000,
+    ).hex()
     prefix = "openai" if remote else "local"
     return f"{prefix}-{digest}"
 

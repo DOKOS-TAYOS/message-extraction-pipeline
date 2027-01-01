@@ -72,14 +72,16 @@ automatic acceptance or other cloud provider is available in this variant.
 The OpenAI session requires positive daily/monthly call limits and a new
 explicit authorization before start (including restart). That authorization
 covers current enabled sources, pending messages in the same workspace,
-order context and relevant catalog information. It is not consent from
-message senders or a determination of compliance. The existing per-source
+order context and relevant catalog information. The scoped worker ignores
+environment proxy/certificate overrides; redirects remain disabled. It is not
+consent from message senders or a determination of compliance. The existing per-source
 import/WhatsApp consent and authentication checks still apply.
 
 Each recipient/source configuration has its own connected data folder,
 database, orders, captured context, usage history and exports. The opaque
-folder identity is derived from the protected per-user state, active provider,
-endpoint, model, credential and enabled Meta source configuration. Changing
+folder identity is derived using a versioned PBKDF2-HMAC-SHA256 with 600,000
+iterations and a private salt from the protected per-user state, binding the
+active provider, endpoint, model, credential and enabled Meta source configuration. Changing
 any of these can select a different folder; returning to the same exact
 configuration reopens the prior one. No automatic transfer or merge occurs.
 The data-folder button opens the folder for the **saved** configuration,

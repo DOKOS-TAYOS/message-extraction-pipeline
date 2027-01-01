@@ -60,9 +60,8 @@ def claim_next(
     retry_budget: TextRetryBudget | None = None,
 ) -> dict | None:
     """Claim a job and capture context within the caller's write transaction."""
-    pause_due = db.execute(
-        "SELECT MAX(next_retry_at) FROM inference_pause"
-    ).fetchone()[0]
+    pause = db.execute("SELECT MAX(next_retry_at) FROM inference_pause").fetchone()
+    pause_due = pause[0]
     if pause_due is not None and pause_due > now:
         return None
     job = db.execute(

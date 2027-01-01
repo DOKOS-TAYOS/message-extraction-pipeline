@@ -304,12 +304,86 @@ def test_local_budget_resumes_without_paid_probe(config: Settings) -> None:
         pause = store.operational_counts()["inference_pause"]
         assert pause["category"] == "budget"
         assert pause["next_retry_at"] - pause["last_failure_at"] == 60
+        initial_job = store.list_rows("SELECT * FROM jobs")[0]
+        for _ in range(3):
+            _due(store)
+            assert not process_one(store, settings, catalog, client)
+            assert not calls
+            assert store.list_rows("SELECT * FROM jobs") == [initial_job]
+            later_pause = store.operational_counts()["inference_pause"]
+            assert later_pause["last_failure_at"] == pause["last_failure_at"]
+            assert later_pause["failures"] == pause["failures"]
+            assert later_pause["next_retry_at"] > later_pause["last_failure_at"]
         with store.tx(True) as db:
             db.execute("UPDATE inference_calls SET day='1970-01-01'")
         _due(store)
         assert process_one(store, settings, catalog, client)
     assert len(calls) == 1
     assert store.operational_counts()["inference_pause"] is None
+    assert store.list_rows("SELECT state FROM jobs") == [{"state": "review"}]
+
+
+def test_provider_failure_preserved_while_budget_blocks_retry(config: Settings) -> None:
+    settings = replace(config, demo=False, api_key="mock", ai_daily_call_limit=1)
+    store = Store(settings.data / "orders.sqlite3")
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    store.ingest([("msg", "customer", "2 kg de patata", 100)])
+    calls = []
+
+    def generate(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(503) if len(calls) == 1 else _success()
+
+    with httpx.Client(transport=httpx.MockTransport(generate)) as client:
+        assert process_one(store, settings, catalog, client)
+        original = store.operational_counts()["inference_pause"]
+        assert original["category"] == "unavailable"
+        job = store.list_rows("SELECT * FROM jobs")[0]
+        store = Store(settings.data / "orders.sqlite3")
+        store.recover()
+        for _ in range(3):
+            _due(store)
+            assert not process_one(store, settings, catalog, client)
+            pause = store.operational_counts()["inference_pause"]
+            for field in ("category", "code", "since", "last_failure_at", "failures"):
+                assert pause[field] == original[field]
+            assert store.list_rows("SELECT * FROM jobs") == [job]
+            assert len(calls) == 1
+        _due(store)
+        assert process_one(
+            store, replace(settings, ai_daily_call_limit=2), catalog, client
+        )
+    assert len(calls) == 2
+    assert store.operational_counts()["inference_pause"] is None
+    assert store.list_rows("SELECT state,attempts FROM jobs") == [
+        {"state": "review", "attempts": 2}
+    ]
+
+
+@pytest.mark.parametrize("manual_settings", [{"demo": True}, {"max_chars": 1}])
+def test_deferred_text_can_still_go_to_manual_review(
+    config: Settings, manual_settings: dict
+) -> None:
+    settings = replace(config, demo=False, api_key="mock", ai_daily_call_limit=1)
+    store = Store(settings.data / "orders.sqlite3")
+    catalog = read_catalog(
+        settings.data / "catalog.xlsx", read_mapping(settings.config)
+    )
+    store.ingest([("msg", "customer", "2 kg de patata", 100)])
+    assert store.reserve_inference(1, 0, 0, 0)
+    calls = []
+
+    def generate(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return _success()
+
+    with httpx.Client(transport=httpx.MockTransport(generate)) as client:
+        assert process_one(store, settings, catalog, client)
+        _due(store)
+        assert process_one(store, replace(settings, **manual_settings), catalog, client)
+    assert not calls
     assert store.list_rows("SELECT state FROM jobs") == [{"state": "review"}]
 
 

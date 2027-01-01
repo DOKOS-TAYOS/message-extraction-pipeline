@@ -311,7 +311,14 @@ class Store:
     ) -> tuple[str, list[str]] | None:
         return select_next_batch(db, now, debounce, max_wait, limit)
 
-    def claim(self, debounce: int, max_wait: int, max_messages: int) -> dict | None:
+    def claim(
+        self,
+        debounce: int,
+        max_wait: int,
+        max_messages: int,
+        *,
+        retry_budget: inference_store.TextRetryBudget | None = None,
+    ) -> dict | None:
         now = time.time()
         with self.tx(True) as db:
             return claim_next(
@@ -323,6 +330,7 @@ class Store:
                 capture_context=self._capture,
                 needs_recapture=order_context.needs_recapture,
                 select_batch=self._next_batch,
+                retry_budget=retry_budget,
             )
 
     _context = staticmethod(order_context.context)

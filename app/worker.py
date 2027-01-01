@@ -19,6 +19,7 @@ from app.audio import (
 )
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
+from app.inference_store import TextRetryBudget
 from app.llm import extract, prepare, prompt_version
 from app.observability import Telemetry, failure_code, issue_codes
 from app.order_processing import fallback_improves, review_alternatives
@@ -50,7 +51,27 @@ def process_one(
         [Extraction, Order | None, str, Catalog], tuple[Order | None, list[str]]
     ] = validate_result,
 ) -> bool:
-    job = store.claim(settings.debounce, settings.max_wait, settings.max_messages)
+    limits = (
+        settings.ai_daily_call_limit,
+        settings.ai_monthly_call_limit,
+        settings.ai_daily_token_limit,
+        settings.ai_monthly_token_limit,
+    )
+    retry_budget = (
+        TextRetryBudget(
+            *limits,
+            max_chars=settings.max_chars,
+            check_seconds=min(60, settings.ai_recovery_action_seconds),
+        )
+        if not settings.demo and any(limits)
+        else None
+    )
+    job = store.claim(
+        settings.debounce,
+        settings.max_wait,
+        settings.max_messages,
+        retry_budget=retry_budget,
+    )
     if job is None:
         return False
     stage = "storage"

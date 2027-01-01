@@ -9,6 +9,7 @@ from typing import Literal, NoReturn
 from app.desktop_service import DesktopService
 from app.desktop_state import (
     CLOUD_PROVIDERS,
+    ConnectedPilotDesktopStore,
     DesktopStore,
     KeylessDesktopStore,
     ProtectedStore,
@@ -35,18 +36,34 @@ ENDPOINTS = {
 }
 
 
-def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) -> None:
+def launch(
+    directory: Path,
+    store: DesktopStore,
+    *,
+    local_only: bool = False,
+    connected_pilot: bool = False,
+) -> None:
     import tkinter as tk
     from tkinter import messagebox, ttk
 
     saved = store.load_or_create()
     if local_only:
         saved.require_keyless_local()
+    if connected_pilot:
+        saved.require_connected_pilot()
     service = DesktopService(
-        directory, ROOT / "config" / "mapping.json", local_only=local_only
+        directory,
+        ROOT / "config" / "mapping.json",
+        local_only=local_only,
+        connected_pilot=connected_pilot,
     )
     root = tk.Tk()
-    root.title("Message Extraction Pipeline" + (" · Solo local" if local_only else ""))
+    variant = ""
+    if local_only:
+        variant = " · Solo local"
+    elif connected_pilot:
+        variant = " · Piloto conectado"
+    root.title("Message Extraction Pipeline" + variant)
     root.minsize(630, 650)
     root.columnconfigure(0, weight=1)
     frame = ttk.Frame(root, padding=18)
@@ -130,7 +147,10 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
 
     def refresh_profile() -> None:
         name = selected_slot()
-        choices = ("llama_cpp",) if name == "local" else CLOUD_PROVIDERS
+        if name == "local":
+            choices = ("llama_cpp",)
+        else:
+            choices = ("openai",) if connected_pilot else CLOUD_PROVIDERS
         provider_select.configure(values=choices)
         profile = saved.profiles.profiles.get(name)
         provider.set(profile.provider if profile else choices[0])
@@ -171,6 +191,7 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
             "El proveedor configurado podría recibir los mensajes y cobrar por la API "
             "en modo conectado. ¿Guardar esta selección?",
             parent=root,
+            default="no",
         ):
             return
         try:
@@ -188,6 +209,8 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
             )
             if local_only:
                 candidate.require_keyless_local()
+            if connected_pilot:
+                candidate.require_connected_pilot()
             store.save(candidate)
         except (ValueError, OSError):
             messagebox.showerror(
@@ -212,14 +235,39 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
     def start() -> None:
         if service.running:
             return
+        remote = (
+            connected_pilot
+            and saved.mode == "connected"
+            and saved.profiles.active == "cloud"
+        )
+        if remote and not messagebox.askyesno(
+            "Autorizar fuentes para OpenAI",
+            "Se enviarán a la API de OpenAI los datos necesarios de los pedidos, "
+            "su contexto y catálogo en esta carpeta conectada, incluidos los "
+            "mensajes pendientes de esta misma carpeta. Podrán llegar por JSON "
+            "autenticado, correo importado y WhatsApp si está habilitado. "
+            "No se importarán automáticamente las carpetas de otros perfiles. "
+            "Puede haber retención de datos y costes. Los límites de llamadas "
+            "son por carpeta, no un tope de euros o dólares. Usa solo datos "
+            "ficticios en este piloto. ¿Autorizar esta sesión?",
+            parent=root,
+            default="no",
+        ):
+            return
         try:
-            service.start(saved)
+            service.start(saved, allow_remote=remote)
         except Exception:
             messagebox.showerror(
                 "No se pudo iniciar",
                 "Comprueba que el puerto local 8765 (y 8766 si WhatsApp está activado) esté libre y, en modo conectado, "
                 "que catalog.xlsx y template.xlsx sean válidos en la carpeta de datos. "
-                "Revisa la configuración guardada y el registro en logs/desktop.log.",
+                "Revisa la configuración guardada y el registro en logs/desktop.log."
+                + (
+                    " En el piloto de OpenAI, activa límites diario y mensual de llamadas "
+                    "y prepara el catálogo y la plantilla en la carpeta del perfil guardado."
+                    if connected_pilot
+                    else ""
+                ),
                 parent=root,
             )
             return
@@ -240,6 +288,11 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
 
     def connected_folder() -> None:
         folder = directory / "connected"
+        if connected_pilot:
+            pending = saved.model_copy(update={"mode": "connected"})
+            folder = pending.settings(
+                directory, ROOT / "config" / "mapping.json", connected_pilot=True
+            ).data
         folder.mkdir(parents=True, exist_ok=True)
         os.startfile(str(folder))
 
@@ -298,7 +351,7 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
     ).grid(row=16, column=1, sticky="ew", pady=10)
 
     def outlook() -> None:
-        if local_only:
+        if local_only or connected_pilot:
             return
         open_outlook_dialog(
             root,
@@ -310,7 +363,7 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
         )
 
     outlook_button = ttk.Button(frame, text="Importar Outlook", command=outlook)
-    if not local_only:
+    if not local_only and not connected_pilot:
         outlook_button.grid(row=17, column=0, sticky="ew", pady=5)
     email_button = ttk.Button(
         frame,
@@ -337,7 +390,7 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
 
     def options(kind: str) -> None:
         nonlocal saved
-        if local_only and kind != "Límites":
+        if (local_only or connected_pilot) and kind != "Límites":
             return
         previous = saved
         configure = (
@@ -368,6 +421,8 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
     visible_options = (
         (budget_button,)
         if local_only
+        else (whatsapp_button, budget_button)
+        if connected_pilot
         else (whatsapp_button, audio_button, budget_button)
     )
     for button in visible_options:
@@ -421,7 +476,9 @@ def launch(directory: Path, store: DesktopStore, *, local_only: bool = False) ->
             and not closing
             else "disabled"
         )
-        outlook_button.configure(state="disabled" if local_only else import_state)
+        outlook_button.configure(
+            state="disabled" if local_only or connected_pilot else import_state
+        )
         email_button.configure(state=import_state)
         for button in visible_options:
             button.configure(state="disabled" if closing else "normal")
@@ -457,16 +514,19 @@ def _fail_startup(message: str) -> NoReturn:
     raise SystemExit(message) from None
 
 
-def main(*, local_only: bool = False) -> None:
+def main(*, local_only: bool = False, connected_pilot: bool = False) -> None:
+    if local_only and connected_pilot:
+        raise SystemExit("Choose only one restricted desktop variant.")
     if os.name != "nt":
         raise SystemExit("The desktop launcher requires Windows and DPAPI.")
     import msvcrt
 
-    directory = (
-        Path(os.environ["LOCALAPPDATA"])
-        / "MessageExtractionPipeline"
-        / ("DesktopLocalOnly" if local_only else "Desktop")
-    )
+    variant = "Desktop"
+    if local_only:
+        variant = "DesktopLocalOnly"
+    elif connected_pilot:
+        variant = "DesktopConnectedPilot"
+    directory = Path(os.environ["LOCALAPPDATA"]) / "MessageExtractionPipeline" / variant
     try:
         directory.mkdir(parents=True, exist_ok=True)
         lock = (directory / "desktop.lock").open("a+b")
@@ -488,11 +548,16 @@ def main(*, local_only: bool = False) -> None:
                 "instancia antes de volver a intentarlo."
             )
         try:
-            store_type = KeylessDesktopStore if local_only else DesktopStore
+            store_type = DesktopStore
+            if local_only:
+                store_type = KeylessDesktopStore
+            elif connected_pilot:
+                store_type = ConnectedPilotDesktopStore
             launch(
                 directory,
                 store_type(directory / "desktop-state.bin", WindowsDPAPI()),
                 local_only=local_only,
+                connected_pilot=connected_pilot,
             )
         except (OSError, ValueError):
             _fail_startup(
@@ -511,7 +576,12 @@ def main(*, local_only: bool = False) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument(
         "--local-only", action="store_true", help="Separate keyless local preview"
     )
-    main(local_only=parser.parse_args().local_only)
+    variants.add_argument(
+        "--connected-pilot", action="store_true", help="Isolated connected text pilot"
+    )
+    args = parser.parse_args()
+    main(local_only=args.local_only, connected_pilot=args.connected_pilot)

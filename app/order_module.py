@@ -27,4 +27,6 @@ def load_catalog_and_output(
 
 def open_order_store(settings: Settings) -> Store:
     module = select_module(settings.module)
-    return Store(settings.data / module.database_filename)
+    return Store(
+        settings.data / module.database_filename, data_scope=settings.data_scope
+    )

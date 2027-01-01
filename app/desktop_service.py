@@ -9,6 +9,7 @@ import uvicorn
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.data_scope import validate_scoped_settings
 from app.desktop_state import INGRESS_KEY, DesktopState
 from app.main import create_app
 from app.security import private_file
@@ -76,12 +77,16 @@ class DesktopService:
         webhook_port: int = WEBHOOK_PORT,
         *,
         local_only: bool = False,
+        connected_pilot: bool = False,
     ) -> None:
         self.directory = directory
         self.mapping = mapping
         self.port = port
         self.webhook_port = webhook_port
+        if local_only and connected_pilot:
+            raise ValueError("Choose only one restricted desktop variant.")
         self.local_only = local_only
+        self.connected_pilot = connected_pilot
         self.server: uvicorn.Server | None = None
         self.thread: threading.Thread | None = None
         self.address = ""
@@ -100,14 +105,22 @@ class DesktopService:
     def ready(self) -> bool:
         return self.running and self.server is not None and self.server.started
 
-    def start(self, state: DesktopState) -> None:
+    def start(self, state: DesktopState, *, allow_remote: bool = False) -> None:
         if self.running:
             raise ValueError("The desktop service is already running.")
         if self.local_only:
             state.require_keyless_local()
         self.error = ""
         self.webhook_address = ""
-        settings = state.settings(self.directory, self.mapping)
+        settings = state.settings(
+            self.directory, self.mapping, connected_pilot=self.connected_pilot
+        )
+        if self.connected_pilot and not settings.demo:
+            if settings.ai_provider == "openai" and not allow_remote:
+                raise ValueError(
+                    "Connected OpenAI sources require explicit authorization."
+                )
+            validate_scoped_settings(settings)
         if settings.demo:
             create_examples(settings.data)
         else:

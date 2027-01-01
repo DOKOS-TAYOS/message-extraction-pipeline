@@ -1,0 +1,165 @@
+"""Offline restricted connected profile, database and consent regressions."""
+
+import sqlite3
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from app import desktop_service
+from app.data_scope import validate_scoped_settings
+from app.desktop_state import DesktopBudget, DesktopState
+from app.store import Store
+from app.worker import process_one
+
+
+def configured(
+    state: DesktopState,
+    *,
+    slot: str = "local",
+    model: str = "fixture",
+    key: str = "",
+    endpoint: str = "",
+) -> DesktopState:
+    local = slot == "local"
+    return state.configure(
+        mode="connected",
+        slot=slot,
+        provider="llama_cpp" if local else "openai",
+        model=model,
+        endpoint=endpoint
+        or ("http://127.0.0.1:8080/v1" if local else "https://api.openai.com/v1"),
+        fallback="",
+        timeout=120,
+        credential=key,
+        clear_credential=False,
+        allow_remote=not local,
+    ).configure_budget(
+        DesktopBudget(ai_daily_call_limit=1, ai_monthly_call_limit=2)
+    )
+
+
+def settings(state: DesktopState, path: Path):
+    return state.settings(path, path / "mapping.json", connected_pilot=True)
+
+
+def test_scopes_bind_recipient_source_and_credentials(tmp_path: Path) -> None:
+    local = configured(DesktopState.initial())
+    cloud = configured(local, slot="cloud", key="fictional-credential")
+    first = settings(local, tmp_path)
+    second = settings(cloud, tmp_path)
+    assert first.data_scope != second.data_scope
+    assert first.data != second.data
+    assert second.data.parent == first.data.parent == tmp_path / "connected"
+    validate_scoped_settings(first)
+    validate_scoped_settings(second)
+    assert "fictional-credential" not in second.data.name
+    assert settings(configured(cloud), tmp_path).data == first.data
+    assert (
+        settings(
+            cloud.configure_budget(
+                DesktopBudget(ai_daily_call_limit=2, ai_monthly_call_limit=4)
+            ),
+            tmp_path,
+        ).data
+        == second.data
+    )
+    for different in (
+        configured(cloud, slot="cloud", key="replacement-credential"),
+        configured(cloud, slot="cloud", model="different-model"),
+        configured(
+            cloud, slot="cloud", key="fixture-eu", endpoint="https://eu.api.openai.com/v1"
+        ),
+        cloud.configure_whatsapp("12345", "a" * 32, allow_public=True),
+    ):
+        assert settings(different, tmp_path).data != second.data
+    with_meta = cloud.configure_whatsapp("12345", "a" * 32, allow_public=True)
+    assert settings(with_meta.disable_whatsapp(), tmp_path).data == second.data
+    assert settings(with_meta, tmp_path).data != settings(
+        with_meta.configure_whatsapp("12345", "b" * 32, allow_public=True), tmp_path
+    ).data
+    demo = cloud.model_copy(update={"mode": "demo"})
+    assert settings(demo, tmp_path).data_scope == ""
+
+
+def test_scoped_database_rejects_unscoped_or_wrong_workspace(tmp_path: Path) -> None:
+    local = configured(DesktopState.initial())
+    cloud = configured(local, slot="cloud", key="fictional-credential")
+    a, b = settings(local, tmp_path), settings(cloud, tmp_path)
+    path = a.data / "orders.sqlite3"
+    original = Store(path, data_scope=a.data_scope)
+    original.ingest([("first", "synthetic", "private local fixture", 1)])
+    with pytest.raises(ValueError):
+        Store(path)
+    with pytest.raises(ValueError, match="different connected workspace"):
+        Store(path, data_scope=b.data_scope)
+
+    clone = b.data / "orders.sqlite3"
+    clone.parent.mkdir(parents=True)
+    with sqlite3.connect(path) as src, sqlite3.connect(clone) as dst:
+        src.backup(dst)
+    before = clone.read_bytes()
+    with pytest.raises(ValueError, match="different connected workspace"):
+        Store(clone, data_scope=b.data_scope)
+    assert clone.read_bytes() == before
+    reopened = Store(path, data_scope=a.data_scope)
+    assert reopened.list_rows("SELECT text FROM messages") == [
+        {"text": "private local fixture"}
+    ]
+
+
+def test_old_database_cannot_be_relabelled(tmp_path: Path) -> None:
+    scoped = settings(configured(DesktopState.initial()), tmp_path)
+    path = tmp_path / "old.sqlite3"
+    original = Store(path)
+    original.ingest([("old", "fixture", "old message", 1)])
+    with pytest.raises(ValueError):
+        Store(path, data_scope=scoped.data_scope)
+    assert original.list_rows("SELECT text FROM messages") == [{"text": "old message"}]
+
+
+def test_worker_rejects_wrong_scope_or_modified_recipient_before_claim(
+    tmp_path: Path,
+) -> None:
+    local = configured(DesktopState.initial())
+    cloud = configured(local, slot="cloud", key="fictional-credential")
+    a, b = settings(local, tmp_path), settings(cloud, tmp_path)
+    store = Store(a.data / "orders.sqlite3", data_scope=a.data_scope)
+    store.ingest([("first", "fixture", "local text", 1)])
+    with pytest.raises(ValueError, match="workspaces do not match"):
+        process_one(store, b, None, None)
+    with pytest.raises(ValueError, match="configuration changed"):
+        process_one(store, replace(a, model="different-model"), None, None)
+    assert not store.list_rows("SELECT id FROM jobs")
+    assert not store.list_rows("SELECT day FROM inference_calls")
+    assert store.list_rows("SELECT job_id FROM messages") == [{"job_id": None}]
+
+
+def test_cloud_session_requires_consent_and_limits_before_files_or_listener(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "not-created"
+    cloud = configured(DesktopState.initial(), slot="cloud", key="fictional-key")
+
+    def unexpected_listener(*_args):
+        pytest.fail("No unapproved cloud listener.")
+
+    monkeypatch.setattr(desktop_service, "_listener", unexpected_listener)
+    service = desktop_service.DesktopService(
+        root, root / "mapping.json", connected_pilot=True
+    )
+    with pytest.raises(ValueError, match="explicit authorization"):
+        service.start(cloud)
+    assert not root.exists()
+    with pytest.raises(ValueError, match="positive call limits"):
+        service.start(cloud.configure_budget(DesktopBudget()), allow_remote=True)
+    assert not root.exists()
+
+
+def test_transaction_rejects_replaced_scope(tmp_path: Path) -> None:
+    config = settings(configured(DesktopState.initial()), tmp_path)
+    store = Store(config.data / "orders.sqlite3", data_scope=config.data_scope)
+    with sqlite3.connect(store.path) as db:
+        db.execute("UPDATE processing_scope SET scope=?", ("local-" + "0" * 64,))
+    with pytest.raises(ValueError, match="different connected workspace"):
+        store.ingest([("first", "fixture", "text", 1)])

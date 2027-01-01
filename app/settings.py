@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 from app.ai_profiles import load_profiles
+from app.data_scope import validate_scoped_settings
 from app.module_spec import select_module
 from app.pipeline_config import load_pipeline_config, read_task_instructions
 from app.sources import audio_source_names, source_configs
@@ -78,6 +79,7 @@ class Settings:
     ai_profile_file: Path | None = None
     ai_profile_name: str = ""
     desktop_managed: bool = False
+    data_scope: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls, *, allow_pilot: bool = False) -> "Settings":
@@ -181,6 +183,7 @@ class Settings:
         from zoneinfo import ZoneInfo
 
         module = select_module(self.module)
+        validate_scoped_settings(self)
         ZoneInfo(self.timezone)
         recovery_intervals = (
             self.ai_recovery_transient_seconds,

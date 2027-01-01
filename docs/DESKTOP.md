@@ -58,6 +58,49 @@ production privacy or Store eligibility guarantee; use synthetic fixtures only
 until the independent release gates are resolved. It does not change the default
 launcher or server deployment.
 
+## Separate connected text pilot (source development only)
+
+The experimental `python -m scripts.desktop --connected-pilot` launcher uses
+`%LOCALAPPDATA%/MessageExtractionPipeline/DesktopConnectedPilot`. It does not
+replace the ordinary desktop or the keyless local preview. The initial demo
+still performs no inference. Connected mode supports loopback llama.cpp or
+the approved OpenAI Responses endpoints, signed desktop JSON/EML imports and
+optional inbound WhatsApp text. No Outlook access, audio, alternate model,
+automatic acceptance or other cloud provider is available in this variant.
+
+**Synthetic data only until connected acceptance and recipient/privacy review.**
+The OpenAI session requires positive daily/monthly call limits and a new
+explicit authorization before start (including restart). That authorization
+covers current enabled sources, pending messages in the same workspace,
+order context and relevant catalog information. It is not consent from
+message senders or a determination of compliance. The existing per-source
+import/WhatsApp consent and authentication checks still apply.
+
+Each recipient/source configuration has its own connected data folder,
+database, orders, captured context, usage history and exports. The opaque
+folder identity is derived from the protected per-user state, active provider,
+endpoint, model, credential and enabled Meta source configuration. Changing
+any of these can select a different folder; returning to the same exact
+configuration reopens the prior one. No automatic transfer or merge occurs.
+The data-folder button opens the folder for the **saved** configuration,
+which may be pending restart. Put the synthetic catalog.xlsx and template.xlsx
+in each folder explicitly, not the old shared connected folder. Budget limits
+are per workspace, not a global monetary or cross-workspace cap.
+
+An empty SQLite database is bound transactionally to the workspace. Older,
+unbound or differently bound databases are rejected before migration;
+copying a database to another folder does not authorize it. The worker
+validates settings and workspace binding before claiming a job. This is
+protection against accidental cross-profile dispatch within the trusted
+desktop/application data model, not an authentication boundary against an
+attacker who can edit the protected configuration or database.
+
+The existing generic backup/restore and ordinary launcher must not be used
+to migrate scoped pilot databases; recovery and explicit scope-preserving
+backup/export need dedicated acceptance before production. Preserve the
+protected state and all workspaces. Do not copy real correspondence, enable
+a live public webhook, or send paid requests as part of source/mock tests.
+
 ## Configure and switch inference profiles
 
 The desktop control provides two independent persistent slots: **Local**

@@ -12,6 +12,7 @@ from typing import Generic, Literal, Protocol, TypeVar
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.ai_profiles import AIProfile, AIProfiles
+from app.data_scope import scope_id
 from app.settings import Settings
 
 INGRESS_KEY = "MEP_DESKTOP_INGRESS_SECRET"
@@ -239,6 +240,17 @@ class DesktopState(BaseModel):
         # Also validate the endpoint for snapshots constructed in memory.
         profile.apply(Settings(), {})
 
+    def require_connected_pilot(self) -> None:
+        """Only local llama.cpp and OpenAI text profiles enter this variant."""
+        if self.audio is not None:
+            raise ValueError("Connected pilot does not support audio.")
+        for profile in self.profiles.profiles.values():
+            if (
+                profile.provider not in {"llama_cpp", "openai"} or profile.fallback_model
+            ):
+                raise ValueError("Unsupported connected pilot profile.")
+            profile.apply(Settings(), self.keys)
+
     def configure(
         self,
         *,
@@ -426,7 +438,11 @@ class DesktopState(BaseModel):
         )
         return DesktopState.model_validate(self.model_dump() | {"audio": audio})
 
-    def settings(self, directory: Path, mapping: Path) -> Settings:
+    def settings(
+        self, directory: Path, mapping: Path, *, connected_pilot: bool = False
+    ) -> Settings:
+        if connected_pilot:
+            self.require_connected_pilot()
         demo = self.mode == "demo"
         whatsapp = (
             self.whatsapp
@@ -456,7 +472,11 @@ class DesktopState(BaseModel):
         if whatsapp and self.audio and self.audio.enabled:
             config = self.audio.apply(config, f"desktop-wa-{whatsapp.phone_id}")
         config = self.profiles.profiles[self.profiles.active].apply(config, self.keys)
-        return replace(config, ai_profile_name=self.profiles.active)
+        config = replace(config, ai_profile_name=self.profiles.active)
+        if connected_pilot and not demo:
+            scope = scope_id(config)
+            config = replace(config, data=config.data / scope, data_scope=scope)
+        return config
 
 
 Snapshot = TypeVar("Snapshot", bound=BaseModel)
@@ -535,4 +555,17 @@ class KeylessDesktopStore(DesktopStore):
 
     def save(self, state: DesktopState) -> None:
         state.require_keyless_local()
+        super().save(state)
+
+
+class ConnectedPilotDesktopStore(DesktopStore):
+    """Keep the restricted text-only variant separate from ordinary desktop state."""
+
+    def load(self) -> DesktopState:
+        state = super().load()
+        state.require_connected_pilot()
+        return state
+
+    def save(self, state: DesktopState) -> None:
+        state.require_connected_pilot()
         super().save(state)

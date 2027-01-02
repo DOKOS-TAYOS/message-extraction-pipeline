@@ -17,6 +17,7 @@ from app.audio import (
     transcribe_whatsapp_api,
     transcribe_whatsapp_contrast,
 )
+from app.data_scope import validate_scoped_settings
 from app.domain import Catalog, Extraction, Order
 from app.flow import record as record_flow
 from app.inference_store import TextRetryBudget
@@ -51,6 +52,9 @@ def process_one(
         [Extraction, Order | None, str, Catalog], tuple[Order | None, list[str]]
     ] = validate_result,
 ) -> bool:
+    if store.data_scope != settings.data_scope:
+        raise ValueError("Worker and database connected workspaces do not match.")
+    validate_scoped_settings(settings)
     limits = (
         settings.ai_daily_call_limit,
         settings.ai_monthly_call_limit,
@@ -480,10 +484,14 @@ def run_worker(
         [Extraction, Order | None, str, Catalog], tuple[Order | None, list[str]]
     ] = validate_result,
 ) -> None:
+    trust_env = not settings.data_scope and settings.ai_provider not in {
+        "llama_cpp",
+        "copilot_studio_gateway",
+    }
     with httpx.Client(
         timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10),
         follow_redirects=False,
-        trust_env=settings.ai_provider not in {"llama_cpp", "copilot_studio_gateway"},
+        trust_env=trust_env,
     ) as client:
 
         def process_next() -> bool:

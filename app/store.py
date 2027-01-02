@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 from app import inference_store, order_context, order_store
+from app.data_scope import SCOPE_SCHEMA, check_database_scope, validate_scope_value
 from app.db_identity import (
     mark_orders_database,
     require_orders_identity,
@@ -119,8 +120,10 @@ CREATE INDEX IF NOT EXISTS jobs_customer_state ON jobs(customer, state);
 
 
 class Store:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, data_scope: str = "") -> None:
+        validate_scope_value(data_scope)
         self.path = path
+        self.data_scope = data_scope
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         private_file(path)
         for suffix in ("-wal", "-shm"):
@@ -131,7 +134,9 @@ class Store:
             # Validate and migrate under one write lock. executescript would
             # implicitly commit the existing transaction.
             db.execute("BEGIN IMMEDIATE")
-            validate_orders_database(db, SCHEMA)
+            schema = SCHEMA + SCOPE_SCHEMA if data_scope else SCHEMA
+            validate_orders_database(db, schema)
+            check_database_scope(db, data_scope, initialize=True)
             # SCHEMA contains only static table/index DDL, not trigger bodies.
             for statement in SCHEMA.split(";"):
                 if statement.strip():
@@ -185,6 +190,7 @@ class Store:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             require_orders_identity(db)
+            check_database_scope(db, self.data_scope)
             yield db
             db.commit()
         except BaseException:

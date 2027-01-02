@@ -246,7 +246,8 @@ class DesktopState(BaseModel):
             raise ValueError("Connected pilot does not support audio.")
         for profile in self.profiles.profiles.values():
             if (
-                profile.provider not in {"llama_cpp", "openai"} or profile.fallback_model
+                profile.provider not in {"llama_cpp", "openai"}
+                or profile.fallback_model
             ):
                 raise ValueError("Unsupported connected pilot profile.")
             profile.apply(Settings(), self.keys)

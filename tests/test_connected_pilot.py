@@ -40,9 +40,7 @@ def configured(
         credential=key,
         clear_credential=False,
         allow_remote=not local,
-    ).configure_budget(
-        DesktopBudget(ai_daily_call_limit=1, ai_monthly_call_limit=2)
-    )
+    ).configure_budget(DesktopBudget(ai_daily_call_limit=1, ai_monthly_call_limit=2))
 
 
 def settings(state: DesktopState, path: Path):
